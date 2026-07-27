@@ -216,11 +216,6 @@ void register_libgles(ImportTable &t);
 bool gl_strict_enabled();
 void gl_check_error_after(GuestCall &c, const char *name);
 
-/* The real drawable size, which the GL layer needs for exactly one thing: the
- * composite-to-screen pass arrives with a zero-width viewport, and a viewport
- * of width 0 turns every following draw into a silent no-op. See
- * gl_glViewport in libgles.cpp. */
-void set_drawable_size(std::uint32_t width, std::uint32_t height);
 void register_libstdcxx(ImportTable &t);
 void register_libopensles(ImportTable &t);
 void register_libdl(ImportTable &t);
@@ -243,6 +238,12 @@ void audio_pump_callbacks();
  * re-arms the shared main-thread context, so calling it while that context is
  * mid-call would clobber the call in progress. */
 std::uint32_t call_guest_between_frames(std::uint32_t fn, std::uint32_t a0, std::uint32_t a1);
+
+/* Same, for a callback taking more than two arguments, laid out AAPCS-style
+ * (r0-r3 then the stack). The caller owns the layout -- a jlong takes an even/odd
+ * register pair. Used by the emulated purchase driver to invoke the engine's
+ * FirePaymentComplete / FireDidRefresh natives between frames. */
+std::uint32_t call_guest_between_frames_n(std::uint32_t fn, const std::uint32_t *args, int nargs);
 
 /* Fills in the imported STT_OBJECT symbols (ctype tables, stack canary, stdio
  * handles) that the loader gave real guest memory, and registers the three
