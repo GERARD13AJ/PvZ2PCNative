@@ -38,7 +38,7 @@ LOG_FILE="${BUILD_DIR}/compile.log"
 BUILD_TYPE="Release"
 CLEAN="no"
 NO_ASSETS="no"
-JOBS=""
+JOBS="$(nproc 2>/dev/null || echo 4)"
 VERBOSE="no"
 
 # List of supported Android ABIs inside an APK archive. The script tries them
