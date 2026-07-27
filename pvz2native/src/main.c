@@ -1,16 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
-<<<<<<< HEAD
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <string.h>
 #ifdef __linux__
 #include <unistd.h>
 #include <pthread.h>
 #endif
-=======
-#include <string.h>
->>>>>>> origin/main
 #include <SDL.h>
 #include <glad/gl.h>
 #include <pvz2native/config.h>
