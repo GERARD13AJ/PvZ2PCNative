@@ -1333,25 +1333,20 @@ void gl_glUniformMatrix4fv(GuestCall &c) {
                                                      : "no finite matrix seen yet, dropping the upload");
             }
             if (it != last_good.end()) {
-                /* Magnitudes from the last good matrix, SIGNS from the one the
-                 * engine just tried to upload.
-                 *
-                 * An infinity keeps the sign of the division that produced it,
-                 * so the corrupt matrix still says what the engine meant. It
-                 * carries x-scale +inf, y-scale -inf, x-translate -inf,
-                 * y-translate +inf: an orthographic projection with the Y axis
-                 * FLIPPED, which is what a 2D engine with y-down screen
-                 * coordinates needs. The last good matrix happens to be an
-                 * unflipped one, and using it verbatim renders the whole game
-                 * upside down. Transferring the signs fixes that; NaN carries
-                 * no sign, so those entries are left as they are. */
                 std::array<GLfloat, 16> fixed = it->second;
-                for (int i = 0; i < 16; ++i) {
-                    const float bad = m[i];
-                    if (bad != bad) continue;                    /* NaN: no sign to take */
-                    if (bad <= 3.0e38f && bad >= -3.0e38f) continue; /* finite: nothing to fix */
-                    const bool want_negative = bad < 0.0f;
-                    if (want_negative != (fixed[i] < 0.0f)) fixed[i] = -fixed[i];
+                /* If the last good matrix was an unflipped matrix (such as the initial identity matrix
+                 * where m[5] > 0.0f), transfer signs so Y is flipped downwards as 2D orthographic projection
+                 * requires. But if fixed is ALREADY a valid Y-down orthographic projection (m[5] < 0.0f),
+                 * DO NOT alter its signs based on a corrupt non-finite upload! Altering signs of an
+                 * already Y-down matrix flips it upside down and renders the scene off-screen. */
+                if (fixed[5] > 0.0f) {
+                    for (int i = 0; i < 16; ++i) {
+                        const float bad = m[i];
+                        if (bad != bad) continue;                    /* NaN: no sign to take */
+                        if (bad <= 3.0e38f && bad >= -3.0e38f) continue; /* finite: nothing to fix */
+                        const bool want_negative = bad < 0.0f;
+                        if (want_negative != (fixed[i] < 0.0f)) fixed[i] = -fixed[i];
+                    }
                 }
                 glUniformMatrix4fv(loc, 1, (GLboolean)c.arg(2), fixed.data());
             }

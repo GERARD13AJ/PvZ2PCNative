@@ -427,6 +427,11 @@ int main(int argc, char **argv) {
      * shows something deliberate rather than uninitialised backbuffer, then
      * let the boot keep the message queue drained through host_pump. */
     g_window = window;
+    int dw = 0, dh = 0;
+    SDL_GL_GetDrawableSize(window, &dw, &dh);
+    if (dw > 0 && dh > 0) {
+        pvz2_surface_set((uint32_t)dw, (uint32_t)dh);
+    }
     glClearColor(0.06f, 0.07f, 0.10f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
     SDL_GL_SwapWindow(window);
