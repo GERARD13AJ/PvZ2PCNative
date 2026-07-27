@@ -52,7 +52,7 @@ void GuestHeap::init(uint32_t base, uint32_t size) {
 uint32_t GuestHeap::alloc(uint32_t n, uint32_t lr) {
     std::lock_guard<std::mutex> lock(lock_);
     if (n == 0) n = 1;
-    n = (n + 7u) & ~7u;
+    n = (n + 15u) & ~15u;
 
     /* Smallest block that fits, rather than the first one that does: the
      * size index makes best-fit the cheap option, and it leaves the large
@@ -92,7 +92,7 @@ uint32_t GuestHeap::alloc_aligned(uint32_t n, uint32_t align, uint32_t lr) {
 
     std::lock_guard<std::mutex> lock(lock_);
     if (n == 0) n = 1;
-    n = (n + 7u) & ~7u;
+    n = (n + 15u) & ~15u;
 
     /* memalign is rare -- the engine uses it for vertex and texture staging
      * buffers -- so a scan is affordable here in a way it is not in alloc().

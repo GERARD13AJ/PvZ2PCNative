@@ -1,5 +1,12 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#ifdef __linux__
+#include <unistd.h>
+#include <pthread.h>
+#endif
 #include <SDL.h>
 #include <glad/gl.h>
 #include <pvz2native/config.h>
@@ -164,8 +171,74 @@ static void host_pump(void) {
      * draining the message queue is all that is needed to keep it alive. */
 }
 
+#ifdef __linux__
+static int g_orig_stdout = -1;
+static FILE *g_log_file = NULL;
+static int g_pipe_fds[2] = {-1, -1};
+static pthread_t g_logger_thread;
+
+static void *logger_thread_func(void *arg) {
+    char buf[1024];
+    ssize_t n;
+    while ((n = read(g_pipe_fds[0], buf, sizeof(buf))) > 0) {
+        if (g_orig_stdout >= 0) {
+            write(g_orig_stdout, buf, n);
+        }
+        if (g_log_file) {
+            fwrite(buf, 1, n, g_log_file);
+            fflush(g_log_file);
+        }
+    }
+    return NULL;
+}
+#endif
+
+static void init_session_logger(const char *base_path) {
+    char log_dir[1024];
+    SDL_snprintf(log_dir, sizeof(log_dir), "%slog", base_path ? base_path : "");
+#ifdef _WIN32
+    _mkdir(log_dir);
+#else
+    mkdir(log_dir, 0777);
+#endif
+
+    time_t now = time(NULL);
+    struct tm *tm_info = localtime(&now);
+    char timestamp[64];
+    if (tm_info) {
+        strftime(timestamp, sizeof(timestamp), "%Y-%m-%d_%H-%M-%S", tm_info);
+    } else {
+        SDL_snprintf(timestamp, sizeof(timestamp), "%ld", (long)now);
+    }
+
+    char log_path[1024];
+    SDL_snprintf(log_path, sizeof(log_path), "%s/pvz2_session_%s.log", log_dir, timestamp);
+
+#ifdef __linux__
+    g_orig_stdout = dup(STDOUT_FILENO);
+    g_log_file = fopen(log_path, "w");
+    if (g_log_file) {
+        fprintf(g_log_file, "=== PvZ2Native Session Log (%s) ===\n", timestamp);
+        fflush(g_log_file);
+    }
+    if (pipe(g_pipe_fds) == 0) {
+        pthread_create(&g_logger_thread, NULL, logger_thread_func, NULL);
+        dup2(g_pipe_fds[1], STDOUT_FILENO);
+        dup2(g_pipe_fds[1], STDERR_FILENO);
+        setvbuf(stdout, NULL, _IOLBF, 0);
+        setvbuf(stderr, NULL, _IOLBF, 0);
+    }
+#else
+    freopen(log_path, "w", stdout);
+    freopen(log_path, "w", stderr);
+#endif
+}
+
 int main(int argc, char **argv) {
     parse_game_parameters(argc, argv);
+    char *base_path_log = SDL_GetBasePath();
+    init_session_logger(base_path_log ? base_path_log : "");
+    if (base_path_log) SDL_free(base_path_log);
 
     printf("pvz2native skeleton build OK\n");
     printf("game_path=%s home_path=%s\n", game_parameters.game_path, game_parameters.home_path);

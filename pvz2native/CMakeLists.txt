@@ -4,11 +4,15 @@ project(pvz2native-core)
 
 file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS src/*.c src/*.cpp)
 
-add_executable(pvz2native ${SOURCE_FILES} ../stb/stb_vorbis.c)
+add_executable(pvz2native ${SOURCE_FILES})
 target_include_directories(pvz2native PUBLIC include/)
-target_link_libraries(pvz2native ${CMAKE_DL_LIBS} zlibstatic SDL2::SDL2 SDL2main glad dynarmic)
+target_link_libraries(pvz2native ${CMAKE_DL_LIBS} ZLIB::ZLIB SDL2::SDL2 SDL2::SDL2main glad dynarmic)
 include_directories(pvz2native PUBLIC include/)
 set_target_properties(pvz2native PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+if(NOT MSVC)
+    target_compile_options(pvz2native PRIVATE -O3 -fno-strict-aliasing)
+endif()
+
 
 # Link the MinGW runtime statically so the .exe runs on a machine that has no
 # toolchain installed. Everything else here is already static (SDL_STATIC is
@@ -22,6 +26,3 @@ set_target_properties(pvz2native PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRE
 # DetectArchitecture report "x86", no backend sources are compiled at all, and
 # the link fails on every Dynarmic::A32::Jit symbol. A static x86_64 build runs
 # on any 64-bit Windows anyway, which is what -m32 would have been for.
-if (MINGW)
-    target_link_options(pvz2native PRIVATE -static)
-endif()
