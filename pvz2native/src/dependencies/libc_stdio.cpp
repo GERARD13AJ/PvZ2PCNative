@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <stdio.h>, plus the printf/scanf grammar shared with liblog.
  *
  * Guest FILE* values are opaque tokens (see kFileTokenBase), never real guest
@@ -40,16 +41,32 @@ VaSource VaSource::from_registers(GuestCall &c, int first_arg) {
     return v;
 }
 
-VaSource VaSource::from_va_list(GuestCall &c, std::uint32_t va_addr) {
+VaSource VaSource::from_va_list(GuestCall &c, std::uint64_t va_addr) {
     VaSource v;
     v.c_ = &c;
     v.from_regs_ = false;
-    v.va_addr_ = va_addr;
+    if (c.regs64 != nullptr) {
+        v.aapcs64_va_ = true;
+        v.stack_ptr_ = c.read64(va_addr + 0);
+        v.gr_top_    = c.read64(va_addr + 8);
+        v.vr_top_    = c.read64(va_addr + 16);
+        v.gr_offs_   = (int)(std::int32_t)c.read32(va_addr + 24);
+        v.vr_offs_   = (int)(std::int32_t)c.read32(va_addr + 28);
+    } else {
+        v.aapcs64_va_ = false;
+        v.va_addr_   = (std::uint32_t)va_addr;
+    }
     return v;
 }
 
 std::uint32_t VaSource::next_u32() {
-    if (from_regs_) return c_->arg(arg_index_++);
+    if (from_regs_) {
+        if (c_->regs64) return (std::uint32_t)c_->arg64(arg_index_++);
+        return c_->arg(arg_index_++);
+    }
+    if (aapcs64_va_) {
+        return (std::uint32_t)next_u64();
+    }
     std::uint32_t v = c_->read32(va_addr_);
     va_addr_ += 4;
     return v;
@@ -57,6 +74,7 @@ std::uint32_t VaSource::next_u32() {
 
 std::uint64_t VaSource::next_u64() {
     if (from_regs_) {
+        if (c_->regs64) return c_->arg64(arg_index_++);
         /* AAPCS 8-byte alignment: a 64-bit value never starts in an odd
          * register, and once the registers run out it is 8-byte aligned on the
          * stack too. arg() already indexes both halves uniformly. */
@@ -66,6 +84,17 @@ std::uint64_t VaSource::next_u64() {
         arg_index_ += 2;
         return (std::uint64_t)lo | ((std::uint64_t)hi << 32);
     }
+    if (aapcs64_va_) {
+        std::uint64_t result;
+        if (gr_offs_ < 0) {
+            result = c_->read64(gr_top_ + gr_offs_);
+            gr_offs_ += 8;
+        } else {
+            result = c_->read64(stack_ptr_);
+            stack_ptr_ += 8;
+        }
+        return result;
+    }
     va_addr_ = (va_addr_ + 7) & ~7u;
     std::uint64_t lo = c_->read32(va_addr_);
     std::uint64_t hi = c_->read32(va_addr_ + 4);
@@ -74,6 +103,22 @@ std::uint64_t VaSource::next_u64() {
 }
 
 double VaSource::next_double() {
+    if (from_regs_ && c_->regs64) {
+        return c_->argd(arg_index_++);
+    }
+    if (aapcs64_va_) {
+        std::uint64_t bits;
+        if (vr_offs_ < 0) {
+            bits = c_->read64(vr_top_ + vr_offs_);
+            vr_offs_ += 16;
+        } else {
+            bits = c_->read64(stack_ptr_);
+            stack_ptr_ += 8;
+        }
+        double d;
+        std::memcpy(&d, &bits, 8);
+        return d;
+    }
     /* softfp: a double in a variadic call is just its 64-bit pattern in core
      * registers -- no VFP involved, so the bits are taken verbatim. */
     std::uint64_t bits = next_u64();
@@ -598,14 +643,14 @@ void c_snprintf(GuestCall &c) {
 }
 
 void c_vsprintf(GuestCall &c) {
-    VaSource args = VaSource::from_va_list(c, c.arg(2));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(2) : c.arg(2));
     std::string s = libc::format(c, c.arg(1), args);
     store(c, c.arg(0), s, 0, false);
     c.set_result((std::uint32_t)s.size());
 }
 
 void c_vsnprintf(GuestCall &c) {
-    VaSource args = VaSource::from_va_list(c, c.arg(3));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(3) : c.arg(3));
     std::string s = libc::format(c, c.arg(2), args);
     store(c, c.arg(0), s, c.arg(1), true);
     c.set_result((std::uint32_t)s.size());
@@ -614,7 +659,7 @@ void c_vsnprintf(GuestCall &c) {
 /* vswprintf writes 4-byte wchar_t units, not bytes. */
 void c_vswprintf(GuestCall &c) {
     std::uint32_t dst = c.arg(0), cap = c.arg(1);
-    VaSource args = VaSource::from_va_list(c, c.arg(3));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(3) : c.arg(3));
     std::string s = libc::format(c, c.arg(2), args);
     if (dst != 0 && cap > 0) {
         std::uint32_t n = std::min<std::uint32_t>((std::uint32_t)s.size(), cap - 1);
@@ -642,7 +687,7 @@ void c_fprintf(GuestCall &c) {
 
 void c_vfprintf(GuestCall &c) {
     std::FILE *f = c.file(c.arg(0));
-    VaSource args = VaSource::from_va_list(c, c.arg(2));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(2) : c.arg(2));
     std::string s = libc::format(c, c.arg(1), args);
     if (f != nullptr) std::fwrite(s.data(), 1, s.size(), f);
     else c.log("[guest stdout] %s", s.c_str());
@@ -669,7 +714,7 @@ void c_sscanf(GuestCall &c) {
 /* int vsscanf(const char *s, const char *fmt, va_list ap) -- sscanf with the
  * arguments already packed into a va_list rather than still in registers. */
 void c_vsscanf(GuestCall &c) {
-    VaSource args = VaSource::from_va_list(c, c.arg(2));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(2) : c.arg(2));
     c.set_result((std::uint32_t)libc::scan(c, c.cstr(c.arg(0), 4096), c.arg(1), args));
 }
 
@@ -681,7 +726,7 @@ void c_vsscanf(GuestCall &c) {
  * corrupt it. Returns -1 without touching *strp when the heap is exhausted,
  * which is exactly what the real one does on ENOMEM. */
 void c_vasprintf(GuestCall &c) {
-    VaSource args = VaSource::from_va_list(c, c.arg(2));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(2) : c.arg(2));
     const std::string s = libc::format(c, c.arg(1), args);
     const std::uint32_t buf = c.dup_cstr(s);
     if (buf == 0) {

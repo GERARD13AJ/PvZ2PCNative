@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <pthread.h>, <semaphore.h>, <sched.h>. On bionic these live in
  * libc itself rather than a separate libpthread.
  *
@@ -34,8 +35,9 @@ constexpr std::uint32_t kETIMEDOUT = 110;
 
 /* Absolute deadlines in the guest's timespec are CLOCK_REALTIME seconds+nanos,
  * which is the same epoch the host's system_clock uses. */
-std::chrono::system_clock::time_point deadline_from(GuestCall &c, std::uint32_t ts) {
-    std::uint32_t sec = c.read32(ts), nsec = c.read32(ts + 4);
+std::chrono::system_clock::time_point deadline_from(GuestCall &c, std::uint64_t ts) {
+    std::int64_t sec = c.regs64 ? (std::int64_t)c.read64(ts) : (std::int64_t)(std::int32_t)c.read32(ts);
+    std::int64_t nsec = c.regs64 ? (std::int64_t)c.read64(ts + 8) : (std::int64_t)(std::int32_t)c.read32(ts + 4);
     return std::chrono::system_clock::time_point(std::chrono::seconds(sec) +
                                                  std::chrono::nanoseconds(nsec));
 }
@@ -182,7 +184,7 @@ void c_cond_timedwait(GuestCall &c) {
     GuestCond *gc = c.rt->get_or_create_cond(c.arg(0));
     GuestMutex *gm = mutex_for(c, c.arg(1));
     std::uint32_t self = guest_tls::self_id;
-    auto deadline = deadline_from(c, c.arg(2));
+    auto deadline = deadline_from(c, c.regs64 ? c.arg64(2) : c.arg(2));
     std::unique_lock<std::mutex> lk(gc->m);
     std::uint64_t gen = gc->generation;
     gm->unlock(self);

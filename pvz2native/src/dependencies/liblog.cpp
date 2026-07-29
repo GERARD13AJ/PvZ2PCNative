@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* liblog.so -- Android's logging library.
  *
  * This is the engine's own voice. Everything it reports about resource loading,
@@ -79,7 +80,7 @@ void log_print(GuestCall &c) {
 
 /* int __android_log_vprint(int prio, const char *tag, const char *fmt, va_list) */
 void log_vprint(GuestCall &c) {
-    VaSource args = VaSource::from_va_list(c, c.arg(3));
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(3) : c.arg(3));
     std::string text = libc::format(c, c.arg(2), args);
     guest_log(c, priority_name(c.arg(0)), c.cstr(c.arg(1), 128), text);
     c.set_result(1);

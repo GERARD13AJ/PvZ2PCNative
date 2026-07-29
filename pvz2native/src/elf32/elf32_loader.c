@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <pvz2native/elf32/elf32_loader.h>
 #include <pvz2native/elf32/elf32_defs.h>
 
@@ -37,14 +38,7 @@ static void write32(uint8_t *p, uint32_t v) {
     memcpy(p, &v, sizeof(v));
 }
 
-static char *dup_str(const char *s) {
-    size_t len = strlen(s) + 1;
-    char *copy = (char *)malloc(len);
-    if (copy) {
-        memcpy(copy, s, len);
-    }
-    return copy;
-}
+
 
 /* Finds (or creates) the trampoline stub for an imported symbol name and
  * returns its address in the emulated address space. Deliberately shared across
@@ -64,7 +58,7 @@ static uint32_t get_or_create_trampoline(pvz2_elf_image_t *img, const char *name
         return 0;
     }
     uint32_t idx = img->trampoline_count++;
-    img->trampoline_names[idx] = dup_str(name);
+    img->trampoline_names[idx] = strdup(name);
     write32(img->mem + img->trampoline_base + idx * 4, 0xEF000000u | (idx & 0x00FFFFFFu)); /* SVC #idx */
     return img->trampoline_base + idx * 4;
 }
@@ -72,7 +66,7 @@ static uint32_t get_or_create_trampoline(pvz2_elf_image_t *img, const char *name
 /* Public wrapper -- see the header. Deduplication by name is what we want here
  * too: every OpenSL vtable slot gets its own unique name, so each ends up with
  * its own index, which is how the handler knows which method was called. */
-uint32_t pvz2_elf_add_trampoline(pvz2_elf_image_t *img, const char *name) {
+uint32_t pvz2_elf32_add_trampoline(pvz2_elf_image_t *img, const char *name) {
     if (img == NULL || name == NULL) return 0;
     return get_or_create_trampoline(img, name);
 }
@@ -93,7 +87,7 @@ static uint32_t get_or_create_data_import(pvz2_elf_image_t *img, const char *nam
         return 0;
     }
     uint32_t idx = img->data_import_count++;
-    img->data_import_names[idx] = dup_str(name);
+    img->data_import_names[idx] = strdup(name);
     img->data_import_addrs[idx] = PVZ2_DATA_IMPORT_BASE + idx * PVZ2_DATA_IMPORT_SLOT;
     return img->data_import_addrs[idx];
 }
@@ -309,6 +303,7 @@ static int map_module(pvz2_elf_image_t *img, const char *path, uint32_t base, ui
 
     pvz2_elf_module_t *m = &img->modules[index];
     memset(m, 0, sizeof(*m));
+    m->is_64bit = 0;
     m->base = base;
 
     const Elf32_Phdr *phdrs = (const Elf32_Phdr *)(file_buf + eh->e_phoff);
@@ -525,6 +520,7 @@ static void order_inits(const pvz2_elf_image_t *img, uint32_t index, uint8_t *st
 
 int pvz2_elf_load(const char *path, uint32_t space_size, pvz2_elf_image_t *out) {
     memset(out, 0, sizeof(*out));
+    out->is_64bit = 0;
 
     /* Peek at the main image's span before allocating, so "space too small" is
      * still reported up front rather than as a failed mapping. Headers only --
@@ -562,14 +558,14 @@ int pvz2_elf_load(const char *path, uint32_t space_size, pvz2_elf_image_t *out) 
     /* Reserve trampoline index 0 as a "$halt" sentinel: callers can point an
      * emulated LR at (trampoline_base + 0) to detect "the guest function
      * returned" via CallSVC(0), without it colliding with a real import. */
-    out->trampoline_names[0] = dup_str("$halt");
+    out->trampoline_names[0] = strdup("$halt");
     out->trampoline_count = 1;
     write32(out->mem + out->trampoline_base, 0xEF000000u);
 
     /* --- map the main image, then everything it needs that ships with it --- */
     uint32_t entry = 0;
     if (map_module(out, path, PVZ2_SO_BASE, 0, &entry) != 0) {
-        pvz2_elf_free(out);
+        pvz2_elf32_free(out);
         return -1;
     }
     out->module_count = 1;
@@ -586,7 +582,7 @@ int pvz2_elf_load(const char *path, uint32_t space_size, pvz2_elf_image_t *out) 
     }
     uint32_t next_base = PVZ2_SO_BASE + out->modules[0].span;
     if (map_dependencies(out, dir, &next_base) != 0) {
-        pvz2_elf_free(out);
+        pvz2_elf32_free(out);
         return -1;
     }
 
@@ -618,7 +614,7 @@ int pvz2_elf_load(const char *path, uint32_t space_size, pvz2_elf_image_t *out) 
     if (out->import_overflow) {
         fprintf(stderr, "elf32_loader: refusing to run '%s': the import tables overflowed and the "
                 "symbols named above are bound to address 0\n", path);
-        pvz2_elf_free(out);
+        pvz2_elf32_free(out);
         return -1;
     }
 
@@ -668,7 +664,7 @@ int pvz2_elf_load(const char *path, uint32_t space_size, pvz2_elf_image_t *out) 
     return 0;
 }
 
-uint32_t pvz2_elf_find_symbol(const pvz2_elf_image_t *img, const char *name) {
+uint32_t pvz2_elf32_find_symbol(const pvz2_elf_image_t *img, const char *name) {
     for (uint32_t i = 0; i < img->module_count; ++i) {
         uint32_t addr = module_lookup(&img->modules[i], name);
         if (addr != 0) return addr;
@@ -676,11 +672,11 @@ uint32_t pvz2_elf_find_symbol(const pvz2_elf_image_t *img, const char *name) {
     return 0;
 }
 
-uint32_t pvz2_elf_find_symbol_in(const pvz2_elf_module_t *m, const char *name) {
+uint32_t pvz2_elf32_find_symbol_in(const pvz2_elf_module_t *m, const char *name) {
     return module_lookup(m, name);
 }
 
-const pvz2_elf_module_t *pvz2_elf_module_for_pc(const pvz2_elf_image_t *img, uint32_t pc) {
+const pvz2_elf_module_t *pvz2_elf32_module_for_pc(const pvz2_elf_image_t *img, uint32_t pc) {
     for (uint32_t i = 0; i < img->module_count; ++i) {
         const pvz2_elf_module_t *m = &img->modules[i];
         if (pc >= m->base && pc < m->base + m->span) return m;
@@ -688,7 +684,7 @@ const pvz2_elf_module_t *pvz2_elf_module_for_pc(const pvz2_elf_image_t *img, uin
     return NULL;
 }
 
-void pvz2_elf_free(pvz2_elf_image_t *img) {
+void pvz2_elf32_free(pvz2_elf_image_t *img) {
     if (img->trampoline_names) {
         for (uint32_t i = 0; i < img->trampoline_count; ++i) {
             free(img->trampoline_names[i]);

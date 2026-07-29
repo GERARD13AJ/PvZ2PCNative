@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <string.h> and the __aeabi_mem* helpers the ARM compiler emits.
  *
  * Everything works directly on the flat guest buffer. Where the operands are
@@ -107,45 +108,17 @@ void c_memchr(GuestCall &c) {
 /* ----------------------------------------------------------------- strings */
 
 std::uint32_t guest_strlen(GuestCall &c, std::uint32_t s) {
-    std::uint32_t len = 0;
-    while (c.in_bounds(s + len, 1) && c.img->mem[s + len] != 0) ++len;
-    return len;
+    return libc::guest_strlen_impl<1>(c, s);
 }
 
 void c_strlen(GuestCall &c) { c.set_result(guest_strlen(c, c.arg(0))); }
 
-void c_strcpy(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint8_t ch = c.read8(src + i);
-        c.write8(dst + i, ch);
-        if (ch == 0) break;
-    }
-    c.set_result(dst);
-}
+void c_strcpy(GuestCall &c) { libc::guest_strcpy_impl<1>(c, c.arg(0), c.arg(1)); }
 
-void c_strncpy(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1), n = c.arg(2);
-    bool ended = false;
-    for (std::uint32_t i = 0; i < n; ++i) {
-        std::uint8_t ch = ended ? 0 : c.read8(src + i);
-        if (ch == 0) ended = true; /* strncpy pads the whole tail with NULs */
-        c.write8(dst + i, ch);
-    }
-    c.set_result(dst);
-}
+void c_strncpy(GuestCall &c) { libc::guest_strncpy_impl<1>(c, c.arg(0), c.arg(1), c.arg(2)); }
 
 void append(GuestCall &c, std::uint32_t max_n) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1);
-    std::uint32_t dlen = guest_strlen(c, dst);
-    std::uint32_t i = 0;
-    for (; i < max_n; ++i) {
-        std::uint8_t ch = c.read8(src + i);
-        if (ch == 0) break;
-        c.write8(dst + dlen + i, ch);
-    }
-    c.write8(dst + dlen + i, 0);
-    c.set_result(dst);
+    libc::guest_strcat_impl<1>(c, c.arg(0), c.arg(1), max_n);
 }
 
 void c_strcat(GuestCall &c) { append(c, 0xFFFFFFFFu); }
@@ -157,27 +130,9 @@ void c_strncmp(GuestCall &c) { libc::compare_bytes(c, c.arg(2), true, false); }
 void c_strcasecmp(GuestCall &c) { libc::compare_bytes(c, libc::kUnbounded, true, true); }
 void c_strncasecmp(GuestCall &c) { libc::compare_bytes(c, c.arg(2), true, true); }
 
-void c_strchr(GuestCall &c) {
-    std::uint32_t s = c.arg(0);
-    std::uint8_t want = (std::uint8_t)c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint8_t ch = c.read8(s + i);
-        if (ch == want) { c.set_result(s + i); return; } /* a NUL search finds the terminator, per the standard */
-        if (ch == 0) break;
-    }
-    c.set_result(0);
-}
+void c_strchr(GuestCall &c) { libc::guest_strchr_impl<1>(c, c.arg(0), c.arg(1)); }
 
-void c_strrchr(GuestCall &c) {
-    std::uint32_t s = c.arg(0), found = 0;
-    std::uint8_t want = (std::uint8_t)c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint8_t ch = c.read8(s + i);
-        if (ch == want) found = s + i;
-        if (ch == 0) break;
-    }
-    c.set_result(found);
-}
+void c_strrchr(GuestCall &c) { libc::guest_strrchr_impl<1>(c, c.arg(0), c.arg(1)); }
 
 void c_strstr(GuestCall &c) {
     std::string hay = c.cstr(c.arg(0)), needle = c.cstr(c.arg(1), 256);
@@ -311,29 +266,11 @@ void c_strsep(GuestCall &c) {
 
 /* size_t strspn(const char *s, const char *accept) -- length of the initial run
  * made ONLY of characters from accept. */
-void c_strspn(GuestCall &c) {
-    const std::uint32_t s = c.arg(0);
-    const std::string accept = c.cstr(c.arg(1), 256);
-    std::uint32_t n = 0;
-    for (;; ++n) {
-        const std::uint8_t ch = c.read8(s + n);
-        if (ch == 0 || accept.find((char)ch) == std::string::npos) break;
-    }
-    c.set_result(n);
-}
+void c_strspn(GuestCall &c) { libc::guest_strspn_impl<1>(c, c.arg(0), c.arg(1)); }
 
 /* size_t strcspn(const char *s, const char *reject) -- length of the initial run
  * containing NONE of the characters in reject. The complement of strspn. */
-void c_strcspn(GuestCall &c) {
-    const std::uint32_t s = c.arg(0);
-    const std::string reject = c.cstr(c.arg(1), 256);
-    std::uint32_t n = 0;
-    for (;; ++n) {
-        const std::uint8_t ch = c.read8(s + n);
-        if (ch == 0 || reject.find((char)ch) != std::string::npos) break;
-    }
-    c.set_result(n);
-}
+void c_strcspn(GuestCall &c) { libc::guest_strcspn_impl<1>(c, c.arg(0), c.arg(1)); }
 
 /* void *memrchr(const void *s, int c, size_t n) -- LAST occurrence in the first
  * n bytes, or NULL. Unlike memchr it does not stop at a NUL. */

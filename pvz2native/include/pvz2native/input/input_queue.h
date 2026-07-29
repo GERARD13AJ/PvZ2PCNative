@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_INPUT_INPUT_QUEUE_H
 #define PVZ2NATIVE_INPUT_INPUT_QUEUE_H
 

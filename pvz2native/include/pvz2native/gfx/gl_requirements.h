@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_GFX_GL_REQUIREMENTS_H
 #define PVZ2NATIVE_GFX_GL_REQUIREMENTS_H
 

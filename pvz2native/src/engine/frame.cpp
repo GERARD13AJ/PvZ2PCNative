@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* One frame of the game.
  *
  * Native_onDrawFrame is the whole steady state: it drains the AndroidAppEvent

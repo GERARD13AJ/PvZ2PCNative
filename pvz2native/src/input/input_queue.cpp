@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* The host-to-guest input queue -- see include/pvz2native/input/input_queue.h.
  *
  * Record layouts were read out of the engine's own dispatch handlers

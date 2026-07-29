@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_ELF32_DEFS_H
 #define PVZ2NATIVE_ELF32_DEFS_H
 

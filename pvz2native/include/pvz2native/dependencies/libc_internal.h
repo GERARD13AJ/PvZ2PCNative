@@ -1,8 +1,10 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_DEPENDENCIES_LIBC_INTERNAL_H
 #define PVZ2NATIVE_DEPENDENCIES_LIBC_INTERNAL_H
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <pvz2native/dependencies/dependency.h>
 
@@ -29,7 +31,7 @@ public:
     /* first_arg is the AAPCS argument index the varargs start at: 1 for
      * printf(fmt, ...), 2 for sprintf(dst, fmt, ...), 3 for snprintf. */
     static VaSource from_registers(GuestCall &c, int first_arg);
-    static VaSource from_va_list(GuestCall &c, std::uint32_t va_addr);
+    static VaSource from_va_list(GuestCall &c, std::uint64_t va_addr);
 
     std::uint32_t next_u32();
     std::uint64_t next_u64();  /* 8-byte aligned, per AAPCS */
@@ -38,8 +40,15 @@ public:
 private:
     GuestCall *c_ = nullptr;
     bool from_regs_ = false;
+    bool aapcs64_va_ = false;
     int arg_index_ = 0;        /* register/stack mode */
-    std::uint32_t va_addr_ = 0; /* va_list mode */
+    std::uint32_t va_addr_ = 0; /* ARM32 va_list mode */
+    /* ARM64 AAPCS64 va_list mode (32-byte struct layout) */
+    std::uint64_t stack_ptr_ = 0;
+    std::uint64_t gr_top_ = 0;
+    std::uint64_t vr_top_ = 0;
+    int gr_offs_ = 0;
+    int vr_offs_ = 0;
 };
 
 /* Runs a guest format string against a source of arguments, returning what
@@ -75,6 +84,131 @@ constexpr std::uint32_t kUnbounded = 0xFFFFFFFFu;
 
 void compare_bytes(GuestCall &c, std::uint32_t limit, bool stop_at_nul, bool fold_case);
 void compare_wide(GuestCall &c, std::uint32_t limit, bool stop_at_nul);
+
+/* --- templated string helpers (stride 1 = narrow, stride 4 = wide) ------- *
+ *
+ * The narrow (char) and wide (wchar_t) string functions are identical except
+ * for the element size. These templates factor out the duplication. */
+template <std::uint32_t Stride>
+std::uint32_t guest_strlen_impl(GuestCall &c, std::uint32_t s) {
+    std::uint32_t len = 0;
+    while (c.in_bounds(s + len * Stride, Stride)) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(s + len) : c.read32(s + len * 4);
+        if (ch == 0) break;
+        ++len;
+    }
+    return len;
+}
+
+template <std::uint32_t Stride>
+void guest_strcpy_impl(GuestCall &c, std::uint32_t dst, std::uint32_t src) {
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(src + i) : c.read32(src + i * 4);
+        if (Stride == 1) c.write8(dst + i, (std::uint8_t)ch);
+        else c.write32(dst + i * 4, ch);
+        if (ch == 0) break;
+    }
+    c.set_result(dst);
+}
+
+template <std::uint32_t Stride>
+void guest_strncpy_impl(GuestCall &c, std::uint32_t dst, std::uint32_t src, std::uint32_t n) {
+    bool ended = false;
+    for (std::uint32_t i = 0; i < n; ++i) {
+        std::uint32_t ch = ended ? 0 : ((Stride == 1) ? c.read8(src + i) : c.read32(src + i * 4));
+        if (ch == 0) ended = true;
+        if (Stride == 1) c.write8(dst + i, (std::uint8_t)ch);
+        else c.write32(dst + i * 4, ch);
+    }
+    c.set_result(dst);
+}
+
+template <std::uint32_t Stride>
+void guest_strcat_impl(GuestCall &c, std::uint32_t dst, std::uint32_t src, std::uint32_t max_n) {
+    std::uint32_t dlen = guest_strlen_impl<Stride>(c, dst);
+    std::uint32_t i = 0;
+    for (; i < max_n; ++i) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(src + i) : c.read32(src + i * 4);
+        if (ch == 0) break;
+        if (Stride == 1) c.write8(dst + dlen + i, (std::uint8_t)ch);
+        else c.write32(dst + (dlen + i) * 4, ch);
+    }
+    if (Stride == 1) c.write8(dst + dlen + i, 0);
+    else c.write32(dst + (dlen + i) * 4, 0);
+    c.set_result(dst);
+}
+
+template <std::uint32_t Stride>
+void guest_strchr_impl(GuestCall &c, std::uint32_t s, std::uint32_t want) {
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(s + i) : c.read32(s + i * 4);
+        if (ch == want) { c.set_result(s + i * Stride); return; }
+        if (ch == 0) break;
+    }
+    c.set_result(0);
+}
+
+template <std::uint32_t Stride>
+void guest_strrchr_impl(GuestCall &c, std::uint32_t s, std::uint32_t want) {
+    std::uint32_t found = 0;
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(s + i) : c.read32(s + i * 4);
+        if (ch == want) found = s + i * Stride;
+        if (ch == 0) break;
+    }
+    c.set_result(found);
+}
+
+template <std::uint32_t Stride>
+void guest_strspn_impl(GuestCall &c, std::uint32_t s, std::uint32_t accept) {
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(s + i) : c.read32(s + i * 4);
+        if (ch == 0) { c.set_result(i); return; }
+        bool ok = false;
+        for (std::uint32_t j = 0;; ++j) {
+            std::uint32_t a = (Stride == 1) ? c.read8(accept + j) : c.read32(accept + j * 4);
+            if (a == 0) break;
+            if (a == ch) { ok = true; break; }
+        }
+        if (!ok) { c.set_result(i); return; }
+    }
+}
+
+template <std::uint32_t Stride>
+void guest_strcspn_impl(GuestCall &c, std::uint32_t s, std::uint32_t reject) {
+    for (std::uint32_t i = 0;; ++i) {
+        std::uint32_t ch = (Stride == 1) ? c.read8(s + i) : c.read32(s + i * 4);
+        if (ch == 0) { c.set_result(i); return; }
+        for (std::uint32_t j = 0;; ++j) {
+            std::uint32_t r = (Stride == 1) ? c.read8(reject + j) : c.read32(reject + j * 4);
+            if (r == 0) break;
+            if (r == ch) { c.set_result(i); return; }
+        }
+    }
+}
+
+template <std::uint32_t Stride>
+void guest_wmemcpy_impl(GuestCall &c, std::uint32_t dst, std::uint32_t src, std::uint32_t n) {
+    // Use a temporary buffer to handle overlap correctly (memmove semantics)
+    std::vector<std::uint32_t> tmp(n);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        tmp[i] = (Stride == 1) ? c.read8(src + i) : c.read32(src + i * 4);
+    }
+    for (std::uint32_t i = 0; i < n; ++i) {
+        if (Stride == 1) c.write8(dst + i, (std::uint8_t)tmp[i]);
+        else c.write32(dst + i * 4, tmp[i]);
+    }
+    c.set_result(dst);
+}
+
+template <std::uint32_t Stride>
+void guest_wmemset_impl(GuestCall &c, std::uint32_t dst, std::uint32_t ch, std::uint32_t n) {
+    for (std::uint32_t i = 0; i < n; ++i) {
+        if (Stride == 1) c.write8(dst + i, (std::uint8_t)ch);
+        else c.write32(dst + i * 4, ch);
+    }
+    c.set_result(dst);
+}
 
 }  // namespace libc
 }  // namespace pvz2native

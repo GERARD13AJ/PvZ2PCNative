@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_GFX_VIDEO_MODE_H
 #define PVZ2NATIVE_GFX_VIDEO_MODE_H
 

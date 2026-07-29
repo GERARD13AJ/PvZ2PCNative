@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* The session: everything the guest needs to stay alive between frames, and
  * nothing else.
  *
@@ -34,7 +35,7 @@
 #include <pvz2native/surface.h>
 
 extern "C" {
-#include <pvz2native/elf32/elf32_loader.h>
+#include <pvz2native/elf/elf_loader.h>
 }
 
 namespace {
@@ -93,7 +94,7 @@ extern "C" void pvz2_session_status(char *out, size_t n) { rt_::copy_status(out,
 
 extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
     auto *s = new pvz2_session();
-    if (pvz2_elf_load(so_path, rt_::kAddressSpaceSize, &s->img) != 0) {
+    if (pvz2_elf_load_any(so_path, rt_::kAddressSpaceSize, &s->img) != 0) {
         std::printf("pvz2: failed to load '%s'\n", so_path);
         delete s;
         return nullptr;
@@ -104,7 +105,7 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
      * would land in the middle of an unrelated function with no diagnosable
      * symptom. Refusing to start is the only honest outcome. */
     if (!pvz2native::game_symbols_detect(&s->img)) {
-        pvz2_elf_free(&s->img);
+        pvz2_elf_free_any(&s->img);
         delete s;
         return nullptr;
     }
@@ -128,7 +129,7 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
     s->rt.img = &s->img;
     const rt_::HeapLayout heap = rt_::heap_layout_for(&s->img);
     if (heap.size == 0) {
-        pvz2_elf_free(&s->img);
+        pvz2_elf_free_any(&s->img);
         delete s;
         return nullptr;
     }
@@ -276,7 +277,7 @@ extern "C" void pvz2_session_end(pvz2_session_t *s) {
     /* The shared main-thread Jit points at rt->monitor and its Env points at
      * img, so it has to go before either -- see GuestThreadCtx. */
     rt_::release_main_ctx();
-    pvz2_elf_free(&s->img);
+    pvz2_elf_free_any(&s->img);
     rt_::set_session_image(nullptr, nullptr);
     delete s;
 }

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libGLESv2.so / libGLESv1_CM.so -- the OpenGL ES entry points.
  *
  * PvZ2 uses BOTH: fixed-function GLES1 calls (glMatrixMode, glLoadMatrixf,
@@ -678,7 +679,7 @@ void gl_glBlendFunc(GuestCall &c) {
 }
 
 void gl_glCheckFramebufferStatus(GuestCall &c) {
-    c.regs[0] = glCheckFramebufferStatus(c.arg(0));
+    c.set_result(glCheckFramebufferStatus(c.arg(0)));
 }
 
 void gl_glClear(GuestCall &c) {
@@ -932,11 +933,11 @@ void gl_glCompressedTexImage2D(GuestCall &c) {
 }
 
 void gl_glCreateProgram(GuestCall &c) {
-    c.regs[0] = glCreateProgram();
+    c.set_result(glCreateProgram());
 }
 
 void gl_glCreateShader(GuestCall &c) {
-    c.regs[0] = glCreateShader(c.arg(0));
+    c.set_result(glCreateShader(c.arg(0)));
 }
 
 void gl_glCullFace(GuestCall &c) {
@@ -1012,7 +1013,7 @@ void gl_glGenTextures(GuestCall &c) {
 }
 
 void gl_glGetError(GuestCall &c) {
-    c.regs[0] = glGetError();
+    c.set_result(glGetError());
 }
 
 void gl_glGetIntegerv(GuestCall &c) {
@@ -1044,19 +1045,19 @@ void gl_glGetString(GuestCall &c) {
      * address space before handing its address back, unlike every other pointer
      * here which already lives in c.img->mem and can be passed through as-is. */
     if (addr) std::memcpy(&c.img->mem[addr], cs, len);
-    c.regs[0] = addr;
+    c.set_result(addr);
 }
 
 void gl_glIsProgram(GuestCall &c) {
-    c.regs[0] = glIsProgram(c.arg(0));
+    c.set_result(glIsProgram(c.arg(0)));
 }
 
 void gl_glIsShader(GuestCall &c) {
-    c.regs[0] = glIsShader(c.arg(0));
+    c.set_result(glIsShader(c.arg(0)));
 }
 
 void gl_glIsTexture(GuestCall &c) {
-    c.regs[0] = glIsTexture(c.arg(0));
+    c.set_result(glIsTexture(c.arg(0)));
 }
 
 void gl_glLineWidth(GuestCall &c) {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* The surface size -- see include/pvz2native/surface.h for why it is one store
  * and not the four it replaced. */
 
@@ -17,22 +18,12 @@ namespace {
 std::atomic<std::uint32_t> g_width{960};
 std::atomic<std::uint32_t> g_height{540};
 
-std::atomic<std::uint32_t> g_touch_width{960};
-std::atomic<std::uint32_t> g_touch_height{540};
-std::atomic<bool> g_touch_frozen{false};
-
 }  // namespace
 
 extern "C" void pvz2_surface_set(std::uint32_t width, std::uint32_t height) {
     if (width == 0 || height == 0) return; /* a zero-size surface is never meant */
     g_width.store(width, std::memory_order_relaxed);
     g_height.store(height, std::memory_order_relaxed);
-
-    /* First call wins, permanently -- see pvz2_touch_space_width. */
-    if (!g_touch_frozen.exchange(true, std::memory_order_relaxed)) {
-        g_touch_width.store(width, std::memory_order_relaxed);
-        g_touch_height.store(height, std::memory_order_relaxed);
-    }
 }
 
 extern "C" std::uint32_t pvz2_surface_width(void) {
@@ -42,8 +33,8 @@ extern "C" std::uint32_t pvz2_surface_height(void) {
     return g_height.load(std::memory_order_relaxed);
 }
 extern "C" std::uint32_t pvz2_touch_space_width(void) {
-    return g_touch_width.load(std::memory_order_relaxed);
+    return g_width.load(std::memory_order_relaxed);
 }
 extern "C" std::uint32_t pvz2_touch_space_height(void) {
-    return g_touch_height.load(std::memory_order_relaxed);
+    return g_height.load(std::memory_order_relaxed);
 }

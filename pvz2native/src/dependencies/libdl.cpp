@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libdl.so -- the dynamic loader interface.
  *
  * libPVZ2.so lists libdl in DT_NEEDED (every Android .so does) but this build

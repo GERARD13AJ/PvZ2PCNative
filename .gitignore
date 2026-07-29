@@ -5,3 +5,35 @@ game/
 *~
 .DS_Store
 Thumbs.db
+
+# Binarios del juego y archivos protegidos por copyright (EA/PopCap)
+*.apk
+*.obb
+*.rsb
+*.so
+lib/
+lib1/
+frida_test/
+classesdex/
+
+# Archivos temporales, logs y scripts de depuración local
+*.log
+*.ini
+MetricsCache
+zalo.txt
+compact_trace.py
+
+# Configuración e historiales de agentes / IDE
+.antigravity.md
+.opencode/
+.kilo/
+.codebase-memory/
+.gemini/
+.vscode/
+.idea/
+cursor.svg
+docs/
+userdata/
+
+# Archivos del juego Android / APK
+PvZ2 Reflourished 1.4.2.apk

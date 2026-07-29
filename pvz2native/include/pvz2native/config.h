@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_CONFIG_H
 #define PVZ2NATIVE_CONFIG_H
 
@@ -106,6 +107,7 @@ typedef struct pvz2_config {
     char so_path[512];
     char obb_path[512];
     char save_dir[512];
+    char cursor_path[512];
 } pvz2_config_t;
 
 /* Base height the "auto" video mode scales the display aspect to. 540 keeps the

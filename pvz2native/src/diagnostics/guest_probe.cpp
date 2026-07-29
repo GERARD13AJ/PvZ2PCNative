@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Reading a guest global, and handing the guest a std::string -- see
  * diagnostics.h. */
 

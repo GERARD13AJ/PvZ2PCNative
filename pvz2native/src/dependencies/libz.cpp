@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libz.so -- zlib.
  *
  * The engine decompresses RSG payloads and every .PTX texture through this,

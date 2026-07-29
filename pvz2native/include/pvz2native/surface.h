@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_SURFACE_H
 #define PVZ2NATIVE_SURFACE_H
 
@@ -36,16 +37,8 @@ void pvz2_surface_set(uint32_t width, uint32_t height);
 uint32_t pvz2_surface_width(void);
 uint32_t pvz2_surface_height(void);
 
-/* The touch coordinate space, frozen at the FIRST pvz2_surface_set -- i.e. the
- * launch resolution -- and never updated afterwards.
- *
- * This is not a caching trick, it is what the engine does: LawnApp's touch scaler
- * keys off mOrigScreenWidth, which SetWidthHeight fills in once at startup and
- * the resize path never revisits. onSurfaceChanged updates the projection but not
- * that. So window pixels must always be mapped back into this fixed space; making
- * it follow the window (identity mapping) puts every click in the wrong place
- * once the window is not exactly the launch size. Freezing it here rather than in
- * the host means no caller has to remember the rule. */
+/* The touch coordinate space dimensions, synchronized with the live surface
+ * resolution so input events always align with the active GL drawable. */
 uint32_t pvz2_touch_space_width(void);
 uint32_t pvz2_touch_space_height(void);
 

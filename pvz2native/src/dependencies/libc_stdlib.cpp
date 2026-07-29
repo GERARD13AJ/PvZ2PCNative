@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <stdlib.h>: the allocator, numeric conversion, sorting, exit.
  *
  * The allocator is GuestHeap (src/runtime/), which hands out addresses inside

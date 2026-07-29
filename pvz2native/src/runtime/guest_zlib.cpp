@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <pvz2native/runtime/guest_zlib.h>
 
 #include <cstring>

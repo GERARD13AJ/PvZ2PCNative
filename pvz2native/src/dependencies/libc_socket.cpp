@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <sys/socket.h> and friends.
  *
  * New in 4.5.2, which links Crashlytics and EA's analytics; 1.6 imports none of

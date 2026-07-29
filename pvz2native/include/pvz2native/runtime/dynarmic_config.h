@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_RUNTIME_DYNARMIC_CONFIG_H
 #define PVZ2NATIVE_RUNTIME_DYNARMIC_CONFIG_H
 
@@ -420,10 +421,10 @@ void run_export(pvz2_elf_image_t *img, GuestRuntime *rt, const char *entry_name,
  * is what it used to be -- a strncmp against "Native_onDrawFrame" that silently
  * stopped covering the per-frame calls the moment a version added another. */
 void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
-                    std::uint32_t offset, std::uint32_t r0,
+                    std::uint64_t offset, std::uint32_t r0,
                     const std::vector<std::uint32_t> &extra_args, bool per_frame = false);
 void run_at_offset(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
-                   std::uint32_t offset, const std::vector<std::uint32_t> &extra_args,
+                   std::uint64_t offset, const std::vector<std::uint32_t> &extra_args,
                    bool per_frame = false);
 
 /* What the last top-level guest call actually cost.

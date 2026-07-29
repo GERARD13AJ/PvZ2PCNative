@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_AUDIO_AUDIO_OUTPUT_H
 #define PVZ2NATIVE_AUDIO_AUDIO_OUTPUT_H
 

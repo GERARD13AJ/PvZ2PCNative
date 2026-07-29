@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <locale.h>, collation, and the imported DATA symbols.
  *
  * Ten of libPVZ2.so's imports are STT_OBJECT: the guest reads THROUGH them
@@ -114,6 +115,26 @@ void c_setlocale(GuestCall &c) {
     c.set_result(name);
 }
 
+void c_newlocale(GuestCall &c) {
+    /* newlocale(int category_mask, const char* locale, locale_t base)
+     * Return a dummy non-null locale pointer so C++ stream/locale init succeeds. */
+    static std::uint32_t dummy_locale = 0;
+    if (dummy_locale == 0) dummy_locale = c.dup_cstr("C");
+    c.set_result64(dummy_locale);
+}
+
+void c_uselocale(GuestCall &c) {
+    /* uselocale(locale_t newloc) -> returns the previous locale handle (non-null). */
+    static std::uint32_t dummy_locale = 0;
+    if (dummy_locale == 0) dummy_locale = c.dup_cstr("C");
+    c.set_result64(dummy_locale);
+}
+
+void c_freelocale(GuestCall &c) {
+    /* freelocale(locale_t loc) -> no-op */
+    c.set_result(0);
+}
+
 void c_localeconv(GuestCall &c) {
     /* struct lconv, C locale: "." for the decimal point and empty strings for
      * everything else. One persistent block, since callers keep the pointer. */
@@ -156,6 +177,9 @@ void c_wcsxfrm(GuestCall &c) {
 
 void register_libc_locale(ImportTable &t) {
     t.add("setlocale", c_setlocale);
+    t.add("newlocale", c_newlocale);
+    t.add("uselocale", c_uselocale);
+    t.add("freelocale", c_freelocale);
     t.add("localeconv", c_localeconv);
     t.add("strcoll", c_strcoll);
     t.add("strxfrm", c_strxfrm);

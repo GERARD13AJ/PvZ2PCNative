@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: MIT
 /* The emulator: dynarmic's configuration, one JIT per guest thread, and the
  * primitives that enter guest code. See runtime/dynarmic_config.h for why this
  * layer holds no address into libPVZ2.so.
  */
 
 #include <pvz2native/runtime/dynarmic_config.h>
+#include <pvz2native/runtime/dynarmic_config64.h>
+#include "runtime_internal.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -19,7 +22,6 @@
 
 namespace pvz2native {
 namespace runtime {
-namespace {
 
 namespace dex = pvz2native::dex;
 namespace guest_tls = pvz2native::guest_tls;
@@ -30,6 +32,7 @@ std::atomic<std::uint32_t> g_slice_override{0};
 /* Host callback run between JIT slices on the main thread. */
 std::atomic<pvz2_host_pump_fn> g_host_pump{nullptr};
 
+namespace {
 std::mutex g_status_lock;
 char g_status[160] = "starting";
 
@@ -37,6 +40,7 @@ char g_status[160] = "starting";
 std::uint32_t g_watch_lo = 0;
 std::uint32_t g_watch_hi = 0;
 std::uint32_t g_watch_budget = 0;
+} // namespace
 
 /* Imported-symbol handlers, cached by trampoline id.
  *
@@ -77,6 +81,7 @@ ImportHandler resolve_import(std::uint32_t idx) {
 using Pvz2PageTable = std::array<std::uint8_t *, Dynarmic::A32::UserConfig::NUM_PAGE_TABLE_ENTRIES>;
 std::unique_ptr<Pvz2PageTable> g_page_table;
 
+namespace {
 std::unique_ptr<GuestThreadCtx> g_main_ctx;
 
 Dynarmic::A32::UserConfig make_arm_user_config(GuestRuntime *rt, Pvz2Env *env,
@@ -119,8 +124,7 @@ Dynarmic::A32::UserConfig make_arm_user_config(GuestRuntime *rt, Pvz2Env *env,
 
     return config;
 }
-
-}  // namespace
+} // namespace
 
 /* --- small shared services -------------------------------------------------- */
 
@@ -622,7 +626,10 @@ GuestThreadCtx &main_ctx(pvz2_elf_image_t *img, GuestRuntime *rt) {
     return *g_main_ctx;
 }
 
-void release_main_ctx() { g_main_ctx.reset(); }
+void release_main_ctx() {
+    g_main_ctx.reset();
+    release_main_ctx64();
+}
 
 void apply_call_setup(Dynarmic::A32::Jit &jit, Pvz2Env &env, pvz2_elf_image_t *img,
                       const GuestCallSetup &setup) {
@@ -924,6 +931,10 @@ void run_one_ctor(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t entry_a
 }  // namespace
 
 void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
+    if (img->is_64bit) {
+        run_init_array64(img, rt);
+        return;
+    }
     /* Every mapped module, in dependency order: libc++_shared.so's single
      * constructor has to have run before libPVZ2.so's 1044 do, or the engine's
      * first use of a libc++ global (a locale, an iostream) touches uninitialised
@@ -984,6 +995,10 @@ void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
  * In init_order, i.e. dependency before dependent -- the same order the
  * constructors ran in, and the order the Java side would load them. */
 void run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt) {
+    if (img->is_64bit) {
+        run_jni_onload64(img, rt);
+        return;
+    }
     unsigned ran = 0;
     for (std::uint32_t i = 0; i < img->module_count; ++i) {
         const pvz2_elf_module_t &m = img->modules[img->init_order[i]];
@@ -1023,6 +1038,10 @@ void run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt) {
 
 void run_export(pvz2_elf_image_t *img, GuestRuntime *rt, const char *entry_name,
                 std::uint32_t arg2, std::uint32_t arg3) {
+    if (img->is_64bit) {
+        run_export64(img, rt, entry_name, arg2, arg3);
+        return;
+    }
     std::uint32_t entry_addr = pvz2_elf_find_symbol(img, entry_name);
     if (entry_addr == 0) {
         std::printf("pvz2: symbol '%s' not found, skipping\n", entry_name);
@@ -1052,13 +1071,19 @@ void run_export(pvz2_elf_image_t *img, GuestRuntime *rt, const char *entry_name,
 }
 
 void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
-                    std::uint32_t offset, std::uint32_t r0,
+                    std::uint64_t offset, std::uint32_t r0,
                     const std::vector<std::uint32_t> &extra_args, bool per_frame) {
-    std::uint32_t entry_addr = img->so_base + offset;
+    if (img->is_64bit) {
+        std::vector<std::uint64_t> args64(extra_args.size());
+        for (size_t i = 0; i < extra_args.size(); ++i) args64[i] = extra_args[i];
+        run_guest_call64(img, rt, label, offset, r0, args64, per_frame);
+        return;
+    }
+    std::uint32_t entry_addr = (std::uint32_t)(img->so_base + offset);
     const bool chatty = verbose_boot() || !per_frame;
     if (chatty) {
-        std::printf("pvz2: ---- running %s at 0x%08x (offset 0x%x) ----\n", label, entry_addr,
-                    offset);
+        std::printf("pvz2: ---- running %s at 0x%08x (offset 0x%llx) ----\n", label, entry_addr,
+                    (unsigned long long)offset);
         /* Only the non-per-frame calls (the boot phases) update the window-title
          * status; a per-frame onDrawFrame doing it churned a mutex and a
          * vsnprintf every frame for a string nothing shows once booted -- the
@@ -1098,7 +1123,7 @@ void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
         /* Keyed on the ENTRY OFFSET, not on `label`: the per-frame callers
          * build labels like "Native_onDrawFrame[3076]", so a label-keyed set
          * never matches twice and dedupes nothing. */
-        static std::set<std::uint32_t> seen;
+        static std::set<std::uint64_t> seen;
         if (seen.insert(offset).second) {
             std::printf("pvz2: [!] %s did NOT return -- it halted with sp=0x%08x, expected 0x%08x "
                         "(%u words deep). Any 'returned' line for it is a return that did not "
@@ -1118,13 +1143,25 @@ void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
 const CallStats &last_call_stats() { return g_last_call_stats; }
 
 void run_at_offset(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
-                   std::uint32_t offset, const std::vector<std::uint32_t> &extra_args,
+                   std::uint64_t offset, const std::vector<std::uint32_t> &extra_args,
                    bool per_frame) {
+    if (img->is_64bit) {
+        std::vector<std::uint64_t> args64(extra_args.size());
+        for (size_t i = 0; i < extra_args.size(); ++i) args64[i] = extra_args[i];
+        run_at_offset64(img, rt, label, offset, args64, per_frame);
+        return;
+    }
     run_guest_call(img, rt, label, offset, dex::kJniEnvPtrAddr, extra_args, per_frame);
 }
 
 std::uint32_t call_guest_quiet_args(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t offset,
                                     const std::uint32_t *args, int nargs) {
+    if (img->is_64bit) {
+        std::vector<std::uint64_t> args64(nargs);
+        for (int i = 0; i < nargs; ++i) args64[i] = args[i];
+        return static_cast<std::uint32_t>(
+            call_guest_quiet_args64(img, rt, offset, args64.data(), nargs));
+    }
     GuestThreadCtx &ctx = main_ctx(img, rt);
     GuestCallSetup setup;
     if (nargs > 0) setup.r0 = args[0];
@@ -1160,7 +1197,7 @@ std::uint32_t call_guest_quiet(pvz2_elf_image_t *img, GuestRuntime *rt, std::uin
 std::uint32_t make_guest_callback(const char *name, ImportHandler fn) {
     pvz2_elf_image_t *img = runtime::g_image;
     if (img == nullptr || fn == nullptr) return 0;
-    const std::uint32_t addr = pvz2_elf_add_trampoline(img, name);
+    const std::uint32_t addr = (std::uint32_t)pvz2_elf_add_trampoline_any(img, name);
     if (addr == 0) return 0;
     const std::uint32_t idx = (addr - img->trampoline_base) / 4;
     if (idx >= runtime::g_import_handlers.size()) return 0;

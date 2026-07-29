@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -12,24 +13,33 @@
 #include <glad/gl.h>
 #include <pvz2native/config.h>
 #include <pvz2native/gfx/frame_limiter.h>
+#include <pvz2native/gfx/cursor.h>
 #include <pvz2native/gfx/gl_requirements.h>
 #include <pvz2native/gfx/video_mode.h>
 #include <pvz2native/input/input_queue.h>
 #include <pvz2native/pvz2_session.h>
 #include <pvz2native/surface.h>
 
-/* Input arrives in window pixels, but the engine's touch space is frozen at the
- * launch resolution, so every coordinate has to be mapped back into it or a click
- * lands somewhere else once the window is not exactly that size. Both sizes come
- * from the surface module -- see pvz2_touch_space_width for why the numerator
- * deliberately does NOT follow the window. */
+/* Set once the window exists, so coordinate mapping and boot-time pump can read it. */
+static SDL_Window *g_window = NULL;
+
+/* Input arrives in logical window pixels (SDL_GetWindowSize), but the GL
+ * surface and engine render at the drawable size (SDL_GL_GetDrawableSize). On
+ * HiDPI / Retina or Wayland scaled displays, these differ, so mouse coordinates
+ * must be scaled to drawable coordinates so clicks land on the rendered pixels. */
 static int to_render_x(int x) {
-    const unsigned w = pvz2_surface_width();
-    return w > 0 ? (int)((unsigned)x * pvz2_touch_space_width() / w) : x;
+    if (!g_window) return x;
+    int ww = 0, wh = 0, dw = 0, dh = 0;
+    SDL_GetWindowSize(g_window, &ww, &wh);
+    SDL_GL_GetDrawableSize(g_window, &dw, &dh);
+    return (ww > 0 && dw > 0) ? (int)((int64_t)x * dw / ww) : x;
 }
 static int to_render_y(int y) {
-    const unsigned h = pvz2_surface_height();
-    return h > 0 ? (int)((unsigned)y * pvz2_touch_space_height() / h) : y;
+    if (!g_window) return y;
+    int ww = 0, wh = 0, dw = 0, dh = 0;
+    SDL_GetWindowSize(g_window, &ww, &wh);
+    SDL_GL_GetDrawableSize(g_window, &dw, &dh);
+    return (wh > 0 && dh > 0) ? (int)((int64_t)y * dh / wh) : y;
 }
 
 /* Turns one SDL event into a guest input event.
@@ -95,8 +105,6 @@ static void sync_text_input(void) {
     }
 }
 
-/* Set once the window exists, so the boot-time pump can present to it. */
-static SDL_Window *g_window = NULL;
 static int g_quit_requested = 0;
 
 /* Current borderless-fullscreen state; F11 toggles it. */
@@ -131,6 +139,7 @@ static void update_window_size(void) {
  * finishes. Exiting straight from the event handler is the only way to make the
  * X button respond during startup; the OS reclaims everything. */
 static void handle_quit(void) {
+    pvz2_cleanup_custom_cursor();
     fflush(stdout);
     exit(0);
 }
@@ -157,7 +166,10 @@ static void handle_sdl_event(const SDL_Event *e) {
     } else if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F11 && e->key.repeat == 0) {
         toggle_fullscreen();
     } else if (e->type == SDL_WINDOWEVENT &&
-               e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
+               (e->window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                e->window.event == SDL_WINDOWEVENT_RESIZED ||
+                e->window.event == SDL_WINDOWEVENT_MAXIMIZED ||
+                e->window.event == SDL_WINDOWEVENT_RESTORED)) {
         update_window_size();
     }
     /* Also fed to the input queue: F11/ESC map to no guest key, so this is safe,
@@ -180,7 +192,7 @@ static void update_fps_title(void) {
     if (elapsed >= 500) {
         double fps = (double)frames * 1000.0 / (double)elapsed;
         char title[64];
-        SDL_snprintf(title, sizeof(title), "PvZ2Native - %.0f FPS", fps);
+        SDL_snprintf(title, sizeof(title), "PvZ 2: RE - %.0f FPS", fps);
         if (g_window) SDL_SetWindowTitle(g_window, title);
         frames = 0;
         window_start = now;
@@ -217,7 +229,7 @@ static void host_pump(void) {
         char status[160];
         char title[224];
         pvz2_session_status(status, sizeof(status));
-        SDL_snprintf(title, sizeof(title), "PvZ2Native - %s", status);
+        SDL_snprintf(title, sizeof(title), "PvZ 2: RE - %s", status);
         SDL_SetWindowTitle(g_window, title);
     }
 
@@ -276,7 +288,7 @@ static void init_session_logger(const char *base_path) {
     g_orig_stdout = dup(STDOUT_FILENO);
     g_log_file = fopen(log_path, "w");
     if (g_log_file) {
-        fprintf(g_log_file, "=== PvZ2Native Session Log (%s) ===\n", timestamp);
+        fprintf(g_log_file, "=== PvZ 2: RE Session Log (%s) ===\n", timestamp);
         fflush(g_log_file);
     }
     if (pipe(g_pipe_fds) == 0) {
@@ -361,7 +373,7 @@ int main(int argc, char **argv) {
     pvz2_surface_set((uint32_t)launch_w, (uint32_t)launch_h);
     printf("video: launching at %dx%d%s\n", launch_w, launch_h,
            start_fullscreen ? " (fullscreen)" : "");
-    SDL_Window *window = SDL_CreateWindow("PvZ2Native", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    SDL_Window *window = SDL_CreateWindow("PvZ 2: RE", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                            launch_w, launch_h,
                                            SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE);
     if (!window) {
@@ -427,6 +439,7 @@ int main(int argc, char **argv) {
      * shows something deliberate rather than uninitialised backbuffer, then
      * let the boot keep the message queue drained through host_pump. */
     g_window = window;
+    pvz2_init_custom_cursor();
     int dw = 0, dh = 0;
     SDL_GL_GetDrawableSize(window, &dw, &dh);
     if (dw > 0 && dh > 0) {
@@ -486,6 +499,7 @@ int main(int argc, char **argv) {
         pvz2_session_end(session);
     }
 
+    pvz2_cleanup_custom_cursor();
     SDL_GL_DeleteContext(gl_context);
     SDL_DestroyWindow(window);
     SDL_Quit();

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <time.h> and the sleeping primitives.
  *
  * bionic's `struct tm` matches glibc's first nine ints, which is all the engine
@@ -180,6 +181,10 @@ void c_strftime(GuestCall &c) {
     c.set_result((std::uint32_t)n);
 }
 
+void c_strftime_l(GuestCall &c) {
+    c_strftime(c);
+}
+
 /* wcsftime writes 4-byte wchar_t units. */
 void c_wcsftime(GuestCall &c) {
     std::uint32_t dst = c.arg(0), maxsize = c.arg(1);
@@ -292,6 +297,7 @@ void register_libc_time(ImportTable &t) {
     t.add("timegm", c_timegm);
     t.add("difftime", c_difftime);
     t.add("strftime", c_strftime);
+    t.add("strftime_l", c_strftime_l);
     t.add("wcsftime", c_wcsftime);
     t.add("asctime", c_asctime);
     t.add("ctime", c_ctime);

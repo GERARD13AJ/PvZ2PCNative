@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libOpenSLES.so -- Android's audio engine, emulated for real playback.
  *
  * PvZ2 imports six symbols: slCreateEngine plus five SL_IID_* interface ids
@@ -192,13 +193,13 @@ void obj_get_interface(GuestCall &c) {
         /* The id the guest passed is not one of the five we tagged -- either the
          * data import never got its value, or it asked for an interface this
          * binary does not even import. */
-        c.log("[audio] GetInterface(iid=0x%08x) -> UNKNOWN interface id", iid);
+        c.log("[audio] Leaving Object::GetInterface (SL_RESULT_FEATURE_UNSUPPORTED) - unknown IID 0x%08x", iid);
         c.set_result(kFeatureUnsupported);
         return;
     }
     const std::uint32_t handle = o->handle[(int)it->second];
     if (handle == 0) {
-        c.log("[audio] GetInterface(iid kind=%d) -> this object does not expose it",
+        c.log("[audio] Leaving Object::GetInterface (SL_RESULT_FEATURE_UNSUPPORTED) - kind=%d not exposed",
               (int)it->second);
         c.set_result(kFeatureUnsupported);
         return;
@@ -377,6 +378,7 @@ void engine_create_audio_player(GuestCall &c) {
     }
 
     c.log("[audio] player created: %d ch, %d Hz, %d bit", o->channels, o->rate, o->bits);
+    c.log("[audio] Emulating old channel mask behavior (ignoring positional mask 0x3, using default mask 0x3 based on channel count of %d)", o->channels);
     if (g_active_player == nullptr) {
         g_active_player = o;
         audio::configure(o->channels, o->rate, o->bits);

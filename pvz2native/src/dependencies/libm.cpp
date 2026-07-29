@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libm.so -- Android's math library.
  *
  * libPVZ2.so imports 25 symbols from here and, until this module existed, 24

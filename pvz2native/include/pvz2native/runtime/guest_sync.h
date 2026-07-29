@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_RUNTIME_GUEST_SYNC_H
 #define PVZ2NATIVE_RUNTIME_GUEST_SYNC_H
 

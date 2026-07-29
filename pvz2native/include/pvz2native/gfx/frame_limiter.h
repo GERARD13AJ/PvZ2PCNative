@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_GFX_FRAME_LIMITER_H
 #define PVZ2NATIVE_GFX_FRAME_LIMITER_H
 

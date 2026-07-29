@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Guest-code patches -- see include/pvz2native/game/patches.h for why. */
 
 #include <pvz2native/game/patches.h>
@@ -27,18 +28,18 @@ constexpr std::uint32_t kMovR1One  = 0xE3A01001u;
 constexpr std::uint32_t kMovR1Zero = 0xE3A01000u;
 constexpr std::uint32_t kMovR0Zero = 0xE3A00000u;
 
-bool in_image(const pvz2_elf_image_t *img, std::uint32_t offset) {
+bool in_image(const pvz2_elf_image_t *img, std::uint64_t offset) {
     const std::uint64_t addr = (std::uint64_t)img->so_base + offset;
     return offset != 0 && addr + 4 <= img->mem_size;
 }
 
-std::uint32_t read_word(const pvz2_elf_image_t *img, std::uint32_t offset) {
+std::uint32_t read_word(const pvz2_elf_image_t *img, std::uint64_t offset) {
     std::uint32_t w = 0;
     std::memcpy(&w, &img->mem[img->so_base + offset], 4);
     return w;
 }
 
-void write_word(pvz2_elf_image_t *img, std::uint32_t offset, std::uint32_t word) {
+void write_word(pvz2_elf_image_t *img, std::uint64_t offset, std::uint32_t word) {
     std::memcpy(&img->mem[img->so_base + offset], &word, 4);
 }
 
@@ -46,16 +47,16 @@ void write_word(pvz2_elf_image_t *img, std::uint32_t offset, std::uint32_t word)
  * read "connected" without changing what the callee returns to anyone else.
  * Refuses -- loudly -- if the instruction is not the BL the table promised,
  * because writing over something else would corrupt the engine silently. */
-bool force_online_call(pvz2_elf_image_t *img, std::uint32_t offset) {
+bool force_online_call(pvz2_elf_image_t *img, std::uint64_t offset) {
     if (!in_image(img, offset)) {
-        std::printf("pvz2: [patch] purchase gate 0x%x is outside the image -- skipped\n", offset);
+        std::printf("pvz2: [patch] purchase gate 0x%llx is outside the image -- skipped\n", (unsigned long long)offset);
         return false;
     }
     const std::uint32_t word = read_word(img, offset);
     if ((word & kOpcodeMask) != kOpcodeBl) {
-        std::printf("pvz2: [patch] purchase gate 0x%x is not a BL (found 0x%08x) -- skipped; the "
+        std::printf("pvz2: [patch] purchase gate 0x%llx is not a BL (found 0x%08x) -- skipped; the "
                     "address in src/game/symbols.cpp is wrong for this build\n",
-                    offset, word);
+                    (unsigned long long)offset, word);
         return false;
     }
     write_word(img, offset, kMovR0One);
@@ -65,18 +66,18 @@ bool force_online_call(pvz2_elf_image_t *img, std::uint32_t offset) {
 /* Replaces one instruction, but only if it is exactly the one the table
  * promised -- a mismatch means the address belongs to another build and writing
  * over it would corrupt the engine silently, so it is reported and skipped. */
-bool rewrite_word(pvz2_elf_image_t *img, std::uint32_t offset, std::uint32_t expect,
+bool rewrite_word(pvz2_elf_image_t *img, std::uint64_t offset, std::uint32_t expect,
                   std::uint32_t replace, const char *what) {
     if (offset == 0) return false;
     if (!in_image(img, offset)) {
-        std::printf("pvz2: [patch] %s (0x%x) is outside the image -- skipped\n", what, offset);
+        std::printf("pvz2: [patch] %s (0x%llx) is outside the image -- skipped\n", what, (unsigned long long)offset);
         return false;
     }
     const std::uint32_t word = read_word(img, offset);
     if (word != expect) {
-        std::printf("pvz2: [patch] %s (0x%x) is 0x%08x, expected 0x%08x -- skipped; the address in "
+        std::printf("pvz2: [patch] %s (0x%llx) is 0x%08x, expected 0x%08x -- skipped; the address in "
                     "src/game/symbols.cpp is wrong for this build\n",
-                    what, offset, word, expect);
+                    what, (unsigned long long)offset, word, expect);
         return false;
     }
     write_word(img, offset, replace);
@@ -111,7 +112,7 @@ void game_apply_patches(pvz2_elf_image_t *img) {
      * and "no connection" is a perfectly good reason for it to say so. */
     if (pvz2_config()->emulate_iap == 0) return;
 
-    const std::uint32_t *gates = sym().patch.purchase_online_gate;
+    const std::uint64_t *gates = sym().patch.purchase_online_gate;
     const std::size_t count = sizeof(sym().patch.purchase_online_gate) / sizeof(gates[0]);
     unsigned patched = 0, refused = 0;
     for (std::size_t i = 0; i < count && gates[i] != 0; ++i) {

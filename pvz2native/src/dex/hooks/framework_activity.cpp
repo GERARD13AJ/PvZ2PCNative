@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* com.popcap.SexyAppFramework.SexyAppFrameworkActivity
  *
  * The Activity itself. The engine only asks it one thing that matters, but it
@@ -12,6 +13,7 @@ namespace dex {
 namespace {
 
 constexpr const char *kClass = "com/popcap/SexyAppFramework/SexyAppFrameworkActivity";
+constexpr const char *kClassPvZ2 = "com/popcap/PvZ2/PvZ2GameActivity";
 
 /* static String FrameworkInfo_SysGetMainExpansionFilePath()
  *
@@ -28,10 +30,29 @@ void main_expansion_file_path(DexCall &d) {
     d.ret_string(vfs::obb_guest_path());
 }
 
+void ret_true(DexCall &d) { d.ret_bool(true); }
+void ret_false(DexCall &d) { d.ret_bool(false); }
+
 }  // namespace
 
 void register_framework_activity(HookTable &t) {
     t.add(kClass, "FrameworkInfo_SysGetMainExpansionFilePath", main_expansion_file_path);
+    t.add(kClassPvZ2, "FrameworkInfo_SysGetMainExpansionFilePath", main_expansion_file_path);
+
+    t.add(kClass, "expansionFileDelivered", ret_true);
+    t.add(kClassPvZ2, "expansionFileDelivered", ret_true);
+
+    t.add(kClass, "isGooglePlayExpansionEnabled", ret_true);
+    t.add(kClassPvZ2, "isGooglePlayExpansionEnabled", ret_true);
+
+    t.add(kClass, "needsToUpdateDB", ret_false);
+    t.add(kClassPvZ2, "needsToUpdateDB", ret_false);
+
+    t.add(kClass, "fetchExpansionFile", ret_true);
+    t.add(kClassPvZ2, "fetchExpansionFile", ret_true);
+
+    t.add(kClass, "needToDownloadExpansionFile", ret_false);
+    t.add(kClassPvZ2, "needToDownloadExpansionFile", ret_false);
 }
 
 }  // namespace dex

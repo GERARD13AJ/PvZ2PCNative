@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Launch-resolution selection -- see include/pvz2native/gfx/video_mode.h.
  *
  * Kept apart from main.c because "which resolution do we start at" is its own

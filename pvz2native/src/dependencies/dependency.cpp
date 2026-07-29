@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <pvz2native/dependencies/dependency.h>
 
 #include <pvz2native/config.h>
@@ -17,13 +18,26 @@ namespace pvz2native {
  * exactly like the integer types of the same size -- so the same indexing
  * works for both. */
 
-std::uint32_t GuestCall::arg(int i) const {
+std::uint64_t GuestCall::arg64(int i) const {
+    if (regs64) {
+        if (i < 8) return regs64[i];
+        return read64(sp_val + (std::uint64_t)(i - 8) * 8);
+    }
     if (i < 4) return regs[i];
-    std::uint32_t sp = regs[13];
-    return read32(sp + (std::uint32_t)(i - 4) * 4);
+    std::uint32_t sp_addr = regs[13];
+    return read32(sp_addr + (std::uint32_t)(i - 4) * 4);
+}
+
+std::uint32_t GuestCall::arg(int i) const {
+    return (std::uint32_t)arg64(i);
 }
 
 float GuestCall::argf(int i) const {
+    if (fpregs64) {
+        float f;
+        std::memcpy(&f, &fpregs64[i], 4);
+        return f;
+    }
     std::uint32_t bits = arg(i);
     float f;
     std::memcpy(&f, &bits, 4);
@@ -31,6 +45,12 @@ float GuestCall::argf(int i) const {
 }
 
 double GuestCall::argd(int i) const {
+    if (fpregs64) {
+        int reg_idx = (i > 0) ? ((i >= 2) ? (i / 2) : i) : 0;
+        double d;
+        std::memcpy(&d, &fpregs64[reg_idx], 8);
+        return d;
+    }
     /* 64-bit arguments are 8-byte aligned, so they start on an even index. */
     int idx = (i + 1) & ~1;
     std::uint64_t bits = (std::uint64_t)arg(idx) | ((std::uint64_t)arg(idx + 1) << 32);
@@ -40,48 +60,68 @@ double GuestCall::argd(int i) const {
 }
 
 void GuestCall::set_resultf(float v) {
+    if (fpregs64) {
+        std::uint32_t bits;
+        std::memcpy(&bits, &v, 4);
+        fpregs64[0] = bits;
+        return;
+    }
     std::uint32_t bits;
     std::memcpy(&bits, &v, 4);
     regs[0] = bits;
 }
 
 void GuestCall::set_resultd(double v) {
+    if (fpregs64) {
+        std::uint64_t bits;
+        std::memcpy(&bits, &v, 8);
+        fpregs64[0] = bits;
+        return;
+    }
     std::uint64_t bits;
     std::memcpy(&bits, &v, 8);
     set_result64(bits);
 }
 
-bool GuestCall::in_bounds(std::uint32_t addr, std::uint32_t size) const {
-    return addr < img->mem_size && (std::uint64_t)addr + size <= img->mem_size;
+bool GuestCall::in_bounds(std::uint64_t addr, std::uint32_t size) const {
+    return addr < img->mem_size && addr + size <= img->mem_size;
 }
 
-std::uint8_t GuestCall::read8(std::uint32_t addr) const {
+std::uint8_t GuestCall::read8(std::uint64_t addr) const {
     return in_bounds(addr, 1) ? img->mem[addr] : 0;
 }
-std::uint16_t GuestCall::read16(std::uint32_t addr) const {
+std::uint16_t GuestCall::read16(std::uint64_t addr) const {
     std::uint16_t v = 0;
     if (in_bounds(addr, 2)) std::memcpy(&v, &img->mem[addr], 2);
     return v;
 }
-std::uint32_t GuestCall::read32(std::uint32_t addr) const {
+std::uint32_t GuestCall::read32(std::uint64_t addr) const {
     std::uint32_t v = 0;
     if (in_bounds(addr, 4)) std::memcpy(&v, &img->mem[addr], 4);
     return v;
 }
-void GuestCall::write8(std::uint32_t addr, std::uint8_t v) {
+std::uint64_t GuestCall::read64(std::uint64_t addr) const {
+    std::uint64_t v = 0;
+    if (in_bounds(addr, 8)) std::memcpy(&v, &img->mem[addr], 8);
+    return v;
+}
+void GuestCall::write8(std::uint64_t addr, std::uint8_t v) {
     if (in_bounds(addr, 1)) img->mem[addr] = v;
 }
-void GuestCall::write16(std::uint32_t addr, std::uint16_t v) {
+void GuestCall::write16(std::uint64_t addr, std::uint16_t v) {
     if (in_bounds(addr, 2)) std::memcpy(&img->mem[addr], &v, 2);
 }
-void GuestCall::write32(std::uint32_t addr, std::uint32_t v) {
+void GuestCall::write32(std::uint64_t addr, std::uint32_t v) {
     if (in_bounds(addr, 4)) std::memcpy(&img->mem[addr], &v, 4);
 }
+void GuestCall::write64(std::uint64_t addr, std::uint64_t v) {
+    if (in_bounds(addr, 8)) std::memcpy(&img->mem[addr], &v, 8);
+}
 
-std::string GuestCall::cstr(std::uint32_t addr, std::size_t max) const {
+std::string GuestCall::cstr(std::uint64_t addr, std::size_t max) const {
     std::string s;
     for (std::size_t i = 0; i < max; ++i) {
-        if (!in_bounds(addr + (std::uint32_t)i, 1)) break;
+        if (!in_bounds(addr + (std::uint64_t)i, 1)) break;
         char c = (char)img->mem[addr + i];
         if (c == '\0') break;
         s.push_back(c);
@@ -89,7 +129,7 @@ std::string GuestCall::cstr(std::uint32_t addr, std::size_t max) const {
     return s;
 }
 
-void GuestCall::put_cstr(std::uint32_t addr, const std::string &s) {
+void GuestCall::put_cstr(std::uint64_t addr, const std::string &s) {
     if (addr == 0 || !in_bounds(addr, (std::uint32_t)s.size() + 1)) return;
     std::memcpy(&img->mem[addr], s.data(), s.size());
     img->mem[addr + s.size()] = 0;
@@ -101,7 +141,7 @@ std::uint32_t GuestCall::dup_cstr(const std::string &s) {
     return addr;
 }
 
-void *GuestCall::ptr(std::uint32_t addr, std::uint32_t size) const {
+void *GuestCall::ptr(std::uint64_t addr, std::uint32_t size) const {
     return in_bounds(addr, size) ? (void *)&img->mem[addr] : nullptr;
 }
 

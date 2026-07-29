@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* The per-version address tables, and the detection that picks one.
  *
  * Adding a release means adding one entry to kVersions below and nothing else:
@@ -280,6 +281,36 @@ const GameSymbols kVersions[] = {
         .game_app_init_args      = kGameAppInitArgs961,
         .game_app_init_arg_count = kCount(kGameAppInitArgs961),
     },
+
+    /* --- Reflourished 1.4.2 (versionCode 675, AArch64 / ELF64) ------------
+     *
+     * The 64-bit ARM64 build of PvZ 2 Reflourished 1.4.2. Uses AArch64
+     * instructions and ELF64 format. Natives discovered via JNINativeMethod
+     * stack construction in JNI_OnLoad (0x01664250). */
+    {
+        .version = "1.4.2-arm64",
+        .arch = ElfArch::ARM64,
+        .native = {
+            .game_app_initialize                = 0x016649fc,
+            .application_will_finish_launching  = 0x01665768,
+            .application_did_finish_launching   = 0x016658a4,
+            .application_will_become_foreground = 0x016658b0,
+            .application_did_become_active      = 0x016658b4,
+            .on_surface_created                 = 0x0166be60,
+            .on_surface_changed                 = 0x0166bf4c,
+            .on_draw_frame                      = 0x0166c038,
+            .pump_message_queue                 = 0x0166be54,
+            .create_lifecycle_observer          = 0x01664e5c,
+            .notify_surface_change              = 0x01665b18,
+            .notify_app_running                 = 0x01665b08,
+            .notify_focus_change                = 0x01665af8,
+        },
+        .surface_changed_pad = 1, /* JNI static methods take (JNIEnv*, jclass) before width/height */
+        .fingerprint_draw_frame    = 0xf9472900900079c8ull,
+        .fingerprint_game_app_init = 0xa9186ffcd10783ffull,
+        .game_app_init_args      = kGameAppInitArgs961,
+        .game_app_init_arg_count = kCount(kGameAppInitArgs961),
+    },
 };
 
 const GameSymbols *g_active = &kUnknown;
@@ -295,6 +326,7 @@ std::uint64_t fingerprint_at(const pvz2_elf_image_t *img, std::uint32_t offset) 
 }
 
 bool matches(const pvz2_elf_image_t *img, const GameSymbols &v) {
+    if ((img->is_64bit != 0) != (v.arch == ElfArch::ARM64)) return false;
     return fingerprint_at(img, v.native.on_draw_frame) == v.fingerprint_draw_frame &&
            fingerprint_at(img, v.native.game_app_initialize) == v.fingerprint_game_app_init;
 }

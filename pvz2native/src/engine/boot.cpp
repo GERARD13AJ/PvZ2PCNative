@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Load-time bring-up: what Android's linker and runtime do before the app's
  * own Java code gets a turn, plus EA's framework startup. */
 

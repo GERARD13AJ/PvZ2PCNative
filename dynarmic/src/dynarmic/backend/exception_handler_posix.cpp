@@ -15,6 +15,8 @@
 #    endif
 #endif
 
+#include <execinfo.h>
+#include <unistd.h>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -246,6 +248,9 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
     }
 
     fmt::print(stderr, "Unhandled {} at pc {:#018x}\n", sig == SIGSEGV ? "SIGSEGV" : "SIGBUS", CTX_PC);
+    void* callstack[32];
+    int frames = backtrace(callstack, 32);
+    backtrace_symbols_fd(callstack, frames, STDERR_FILENO);
 
 #elif defined(MCL_ARCHITECTURE_RISCV)
 

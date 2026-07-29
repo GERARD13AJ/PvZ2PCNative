@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Frame pacing -- see include/pvz2native/gfx/frame_limiter.h.
  *
  * Split out of main.c for the same reason as video_mode.c: the loop only wants

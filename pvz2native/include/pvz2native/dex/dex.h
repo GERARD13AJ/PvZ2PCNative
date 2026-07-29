@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_DEX_DEX_H
 #define PVZ2NATIVE_DEX_DEX_H
 
@@ -78,13 +79,13 @@ void dispatch_svc(GuestCall &c, std::uint32_t swi);
  * FirePaymentComplete / FireDidRefresh. Recorded generically; find returns 0 for
  * a pair that was never registered. */
 void register_native_method(const std::string &class_name, const std::string &method,
-                            std::uint32_t fn_addr);
-std::uint32_t find_native_method(const std::string &class_name, const std::string &method);
+                            std::uint64_t fn_addr);
+std::uint64_t find_native_method(const std::string &class_name, const std::string &method);
 
 /* Records the element count of an object array a hook built, so GetArrayLength
  * reports elements rather than bytes for it -- see the g_array_lengths note in
  * jni_env.cpp. Only affects the exact handle passed. */
-void set_array_length(std::uint32_t array, std::uint32_t count);
+void set_array_length(std::uint64_t array, std::uint32_t count);
 
 /* --- what a hook receives ------------------------------------------------ */
 
@@ -101,12 +102,12 @@ struct DexCall {
     /* The jobject (or jclass, for a static call) the method was invoked on. */
     std::uint32_t thiz = 0;
 
-    /* For the V/A call variants the Java arguments arrive through a va_list,
-     * which on AAPCS is just a pointer to the argument block. Zero means the
-     * plain variant was used and the arguments are spread across r3 + the
-     * stack -- no hooked method needs those yet, and reading them from the
-     * wrong place is silent, so `arg` reports instead of guessing. */
-    std::uint32_t va = 0;
+    /* For the V/A call variants the Java arguments arrive through a va_list or jvalue*,
+     * which on AAPCS/AAPCS64 is a pointer to the argument block or va_list struct. Zero
+     * means the plain variant was used. */
+    std::uint64_t va = 0;
+    bool is_va_list = false;
+    bool is_array = false;
 
     /* The i-th Java argument (0-based). */
     std::uint32_t arg(int i) const;
@@ -169,6 +170,7 @@ void register_framework_activity(HookTable &t);
 void register_google_play(HookTable &t);
 void register_facebook(HookTable &t);
 void register_purchase_driver(HookTable &t);
+void register_nimble(HookTable &t);
 
 const HookTable &hook_table();
 

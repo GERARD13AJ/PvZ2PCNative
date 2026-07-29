@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* config.ini reader and self-seeder -- see include/pvz2native/config.h.
  *
  * A tiny, dependency-free INI parser: `[section]` headers, `key = value` lines,
@@ -26,12 +27,14 @@
 
 #include <pvz2native/config.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -96,6 +99,10 @@ const Setting kSettings[] = {
      sizeof(g_config.save_dir),
      "Where persisted settings go (see persist_saves). Default <exe folder>/save.", nullptr,
      "save"},
+    {"paths", "cursor", nullptr, Kind::kPath, offsetof(pvz2_config_t, cursor_path),
+     sizeof(g_config.cursor_path),
+     "Custom mouse cursor image (.svg). Default cursor.svg.", nullptr,
+     "cursor.svg"},
 
     {"log", "verbose", nullptr, Kind::kBool, offsetof(pvz2_config_t, verbose), 0,
      "Blow-by-blow boot log: one banner per .init_array entry and lifecycle call.", "0", nullptr},
@@ -140,7 +147,7 @@ const Setting kSettings[] = {
     {"video", "height", nullptr, Kind::kInt, offsetof(pvz2_config_t, video_height), 0, nullptr,
      nullptr, "0"},
     {"video", "fullscreen", nullptr, Kind::kBool, offsetof(pvz2_config_t, video_fullscreen), 0,
-     "Start borderless-fullscreen (F11 toggles it at runtime either way).", "0", nullptr},
+     "Start borderless-fullscreen (F11 toggles it at runtime either way).", "1", nullptr},
     {"video", "fps_limit", "fpslimit", Kind::kFps, offsetof(pvz2_config_t, fps_limit), 0,
      "Frame-rate cap, in FPS. The simulation runs off the wall clock, so a lower\n"
      "cap does not slow the game down -- it only stops the loop from redrawing as\n"
@@ -174,16 +181,18 @@ const Setting kSettings[] = {
 
 /* --- small helpers --------------------------------------------------------- */
 
-std::string trim(const std::string &s) {
-    std::size_t a = 0, b = s.size();
-    while (a < b && std::isspace((unsigned char)s[a])) ++a;
-    while (b > a && std::isspace((unsigned char)s[b - 1])) --b;
-    return s.substr(a, b - a);
+static inline std::string trim(std::string_view s) {
+    auto a = s.find_first_not_of(" \t\r\n\f\v");
+    if (a == std::string_view::npos) return "";
+    auto b = s.find_last_not_of(" \t\r\n\f\v");
+    return std::string(s.substr(a, b - a + 1));
 }
 
-std::string lower(std::string s) {
-    for (char &c : s) c = (char)std::tolower((unsigned char)c);
-    return s;
+static inline std::string lower(std::string_view s) {
+    std::string r; r.resize(s.size());
+    std::transform(s.begin(), s.end(), r.begin(),
+                   [](unsigned char c) { return std::tolower(c); });
+    return r;
 }
 
 int parse_bool(const std::string &v) {
@@ -302,7 +311,7 @@ void seed_default(const char *ini_path) {
     FILE *f = std::fopen(ini_path, "wb");
     if (f == nullptr) return;
 
-    fputs("; PvZ2Native configuration.\n"
+    fputs("; PvZ 2: RE (v0.0.1) configuration.\n"
           ";\n"
           "; Written automatically on first run, with every switch at its default --\n"
           "; deleting the file changes nothing about how the game behaves. Set a value\n"

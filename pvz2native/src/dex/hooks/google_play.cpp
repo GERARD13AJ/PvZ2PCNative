@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* com.popcap.SexyAppFramework.GooglePlay.{GooglePlayConnect, GooglePlayAchievements,
  * GooglePlayLeaderboard} and com.popcap.SexyAppFramework.cloud.Cloud
  *

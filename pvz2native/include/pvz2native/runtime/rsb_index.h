@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_RUNTIME_RSB_INDEX_H
 #define PVZ2NATIVE_RUNTIME_RSB_INDEX_H
 

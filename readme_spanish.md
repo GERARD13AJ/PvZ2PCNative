@@ -1,293 +1,165 @@
-# PvZ2Native
+# PvZ 2: RE
 
 📖 **Español** · [English](README.md)
 
-**Ejecuta la librería nativa real de *Plants vs. Zombies 2* para Android (`libPVZ2.so`, ARM32) en PC.** Lo único que se emula es el **procesador**: PvZ2 solo existe compilado para ARM (no hay build x86/x64), así que un JIT traduce sus instrucciones ARM a x86_64. Todo lo demás —Android, JNI, libc, OpenGL ES, sistema de archivos— **no se emula, se reimplementa de forma nativa**, igual que hace **Wine** con Windows.
+**PvZ 2: RE (`PvZ-2-RE` v0.0.1)** ejecuta las librerías nativas reales de *Plants vs. Zombies 2* y **PvZ 2 Reflourished** para Android (`libPVZ2.so`, `libRFLib.so`, en arquitecturas **ARM32 y ARM64 / AArch64**) de forma nativa en PC.
+
+Lo único que se emula es el procesador **ARM / AArch64** mediante traducción JIT en tiempo real a x86_64 usando Dynarmic. Todo lo demás —interfaces del sistema Android, JNI, POSIX libc, OpenGL ES, VFS y audio— **no se emula; se reimplementa de manera nativa**, siguiendo la misma filosofía arquitectónica de **Wine** (*Wine Is Not an Emulator*).
 
 > [!WARNING]
-> Proyecto experimental y en desarrollo activo. Arranca hasta la carga del menú principal; el renderizado, el audio y la entrada están en progreso. **No incluye el juego**: debes aportar tu propio `libPVZ2.so` y tu propio `.obb`.
+> Proyecto experimental (v0.0.1) en desarrollo activo. Soporta librerías nativas del juego en 32 bits (ARMv7) y 64 bits (AArch64), incluyendo dependencias de Reflourished (`libRFLib.so` / `libRFLib64.so`). **No se incluyen los activos ni binarios del juego**: debes aportar tus propios archivos `.so` y `.obb` obtenidos legalmente.
 
 ---
 
 ## 📖 Qué es (y qué NO es)
 
-No es un *port* del código fuente del juego. Es un **híbrido de dos técnicas**, y la distinción importa:
+No es un port del código fuente en C++ del juego. Es una **capa de compatibilidad y traductor binario dinámico**:
 
-- **Solo la CPU se emula.** El binario del juego es código máquina ARM y PvZ2 nunca se compiló para x86/x64, así que no hay forma de ejecutarlo directamente en un procesador de PC. Un JIT (dynarmic) lee esas instrucciones ARM y las traduce a x86_64 sobre la marcha. Esta es la única parte "emulada".
-- **Android NO se emula: se reimplementa.** Cuando el juego llama a una función de Android (abrir un archivo, dibujar con OpenGL ES, reservar memoria, invocar Java…), esa llamada la atiende **código nativo de PC** que hace el trabajo real usando la API equivalente del escritorio. No hay un Android virtual corriendo debajo; hay una **reimplementación** de las funciones que el juego necesita.
-
-Es exactamente el enfoque de **Wine** — *"Wine Is Not an Emulator"* — llevado un paso más allá: Wine reimplementa las llamadas de Windows sin emular nada porque los `.exe` ya son x86; aquí, como el juego es ARM, además hay que emular la CPU. El resto de la filosofía es idéntica: **traducir llamadas, no simular una máquina completa.**
+- **Solo la CPU se emula.** Los binarios del juego son código máquina ARM32 o AArch64. Dynarmic JIT traduce las instrucciones ARM del huésped a instrucciones x86_64 del anfitrión sobre la marcha.
+- **Android NO se emula: se reimplementa.** Cuando el juego llama a una función de Android o POSIX (apertura de archivos, asignación de memoria, renderizado OpenGL ES, audio OpenSL ES, llamadas JNI), la llamada es capturada por nuestra capa nativa en C++ y resuelta con APIs de escritorio (SDL2, OpenGL 2.0 / GLAD, hilos y sistema de archivos POSIX/Win32).
 
 ```text
-┌──────────────────────────────────────────────┐
-│   libPVZ2.so  (ELF ARM32, EABI5, sin tocar)   │   ← el juego real de Android
-└───────────────────────┬──────────────────────┘
-                        │  instrucciones ARM
-                        ▼
-┌──────────────────────────────────────────────┐
-│   dynarmic  —  JIT ARM32 → x86_64             │   ← ÚNICO componente emulado
-└───────────────────────┬──────────────────────┘      (solo la CPU)
-                        │  llamadas a "Android"
-                        ▼
-┌──────────────────────────────────────────────┐
-│   Capa de compatibilidad (este proyecto)      │   ← reimplementación NATIVA,
-│                                               │      estilo Wine (nada emulado)
-│   JNI / JavaVM falso   ·   libc / libm / libz │
-│   OpenGL ES → OpenGL   ·   OpenSL ES → SDL    │
-│   GuestHeap propio     ·   VFS (rutas + .obb) │
-└───────────────────────┬──────────────────────┘
-                        │
-                        ▼
-┌──────────────────────────────────────────────┐
-│   Windows x64  ·  SDL2  ·  OpenGL 2.0 (glad)  │
-└──────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│   libPVZ2.so / libRFLib64.so  (ELF ARM32 / ARM64, intactos) │   ← Binarios reales del juego y mod
+└─────────────────────────────┬───────────────────────────────┘
+                              │  Instrucciones ARM / AArch64
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│   Dynarmic  —  JIT ARM32 / AArch64 → x86_64                │   ← ÚNICO componente emulado (CPU)
+└─────────────────────────────┬───────────────────────────────┘
+                              │  Llamadas a símbolos Android/POSIX
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│   Capa de Compatibilidad PvZ 2: RE (v0.0.1)                 │   ← Reimplementación nativa
+│                                                             │      (estilo Wine, sin emular SO)
+│   • JNIEnv y JavaVM simulados • libc / libm / libz / POSIX  │
+│   • OpenGL ES → OpenGL PC     • OpenSL ES → Audio SDL2      │
+│   • GuestHeap de 32/64 bits   • VFS (rutas PC + OBB/RSB)    │
+└─────────────────────────────┬───────────────────────────────┘
+                              │  APIs de Escritorio
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│   Linux / Windows x86_64  ·  SDL2  ·  OpenGL (glad)         │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-Cuando el juego pide algo del sistema operativo (abrir un archivo, reservar memoria, dibujar, reproducir sonido, llamar a Java), esa llamada sale del código emulado como una interrupción y la atiende un *handler* de esta capa, respaldado por la API equivalente de PC.
+---
+
+## 🧩 Arquitectura y Estructura del Proyecto
+
+El repositorio está estructurado manteniendo una estricta separación de responsabilidades:
+
+```text
+PvZ-2-RE/
+├── CMakeLists.txt           ← Configuración raíz de compilación CMake (PvZ-2-RE v0.0.1)
+├── compile.sh               ← Script automatizado de compilación y recursos en Linux
+├── compile.bat              ← Script de compilación en Windows (MinGW)
+├── .gitignore               ← Excluye archivos temporales, volcados de ingeniería inversa y assets
+└── pvz2native/              ← Árbol de código fuente principal en C++
+    ├── include/pvz2native/  ← Cabeceras públicas de todos los subsistemas del motor
+    └── src/
+        ├── elf32/           ← Cargador ELF ARM32 (relocalizaciones, DT_NEEDED, .init_array)
+        ├── elf64/           ← Cargador ELF AArch64 (relocalizaciones 64 bits, R_AARCH64_RELATIVE)
+        ├── runtime/         ← Infraestructura del runtime virtual:
+        │   ├── dynarmic_config.cpp     ← Configuración de JIT ARM32, mapas de memoria y callbacks
+        │   ├── dynarmic_config64.cpp   ← Configuración de JIT AArch64 y setup de 64 bits
+        │   ├── guest_heap.cpp          ← Asignador de memoria del huésped alineado a páginas
+        │   └── guest_runtime.cpp       ← Planificación de slices de CPU, hilos y señales
+        ├── dependencies/    ← Reimplementaciones de librerías nativas Android/POSIX:
+        │   ├── libc_stdio.cpp          ← c_fopen, c_fclose, tabla de tokens y traducción VFS
+        │   ├── libc_unistd.cpp         ← c_open, c_read, c_lseek, mapeo de códigos errno
+        │   ├── libc_time.cpp           ← shims de strftime, strftime_l, gettimeofday y clock
+        │   ├── libc_wchar.cpp          ← Conversión multibyte y caracteres anchos (mbsrtowcs)
+        │   ├── libc_misc.cpp           ← Intercepción de señales (SIGRTMIN+6 / Señal 34)
+        │   ├── libopensles.cpp         ← Mock de audio OpenSL ES y fallback controlado
+        │   ├── libgles.cpp             ← Traducción de OpenGL ES 2.0 a OpenGL de escritorio
+        │   └── vfs.cpp                 ← Sistema de archivos virtual (rutas y lectura de OBB/RSB)
+        ├── dex/             ← Máquina virtual Java y capa de compatibilidad JNI:
+        │   ├── jni_env.cpp             ← JNIEnv ficticio, tablas de referencias y JavaVM
+        │   └── hooks/                  ← Hooks de métodos Java por clase:
+        │       ├── framework_activity.cpp  ← Hooks de OBB en PvZ2GameActivity y base
+        │       ├── android_game_app.cpp    ← Modelo ("PvZ 2: RE PC"), versión OS y UUID
+        │       └── purchase_driver.cpp     ← Mocks de facturación y verificación de tienda
+        ├── engine/          ← Gestión del ciclo de vida del juego (arranque, pausa, bucle)
+        ├── game/            ← Direcciones de símbolos y tablas de parches (symbols.cpp)
+        ├── config.cpp       ← Lector y generador de config.ini (v0.0.1)
+        └── main.c           ← Creación de ventana SDL2, cola de eventos y bucle principal
+```
 
 ---
 
-## 🧩 Arquitectura
+## 🎮 Versiones y Arquitecturas Soportadas
 
-El código está en [pvz2native/](pvz2native/) y se divide en capas con una regla estricta: **solo una capa puede contener direcciones concretas del `.so`.** Eso es lo que hace que soportar otra versión del juego sea sumar datos, no reescribir lógica.
+El motor detecta automáticamente la huella binaria y soporta arquitecturas duales:
 
-| Capa | Pregunta que responde | ¿Puede tener una dirección del `.so`? |
-| --- | --- | :---: |
-| [runtime/](pvz2native/src/runtime/) | Cómo ejecutar código ARM (JIT, heap, hilos, sincronización) | **Nunca** |
-| [game/symbols.cpp](pvz2native/src/game/symbols.cpp) | Dónde está cada cosa en *este* binario | **La única que sí** |
-| [engine/](pvz2native/src/engine/) | Qué llamar y en qué orden (boot, lifecycle, frame) | Solo vía `sym()` |
-| [dependencies/](pvz2native/src/dependencies/) | Cómo responder a cada `.so` de Android (libc, libm, GLES, …) | No |
-| [dex/](pvz2native/src/dex/) | Cómo responder al lado Java (JNIEnv falso + hooks por clase) | No |
-| [diagnostics/](pvz2native/src/diagnostics/) | Cómo interrogar al invitado (watchpoints, muestreo de PC) | Solo vía `sym()` |
-
-Piezas destacadas:
-
-- **JIT:** [dynarmic](dynarmic/) (solo frontend A32). Un JIT por hilo invitado, con *page table* de identidad sobre la memoria del `.so` para velocidad.
-- **Dependencias nativas:** un módulo por `.so` de Android que el juego enlaza. La libc está partida por cabecera (`string`, `stdio`, `stdlib`, `time`, `pthread`, `locale`, `ctype`, …), más `libm`, `libz`, `liblog`, `libgles`, `libstdcxx`, `libopensles`, `libdl`. Cada handler es un `void(GuestCall&)` registrado por nombre.
-- **Lado Java:** [jni_env.cpp](pvz2native/src/dex/jni_env.cpp) implementa un `JNIEnv`/`JavaVM` falso (objetos, strings, arrays, referencias); [dex/hooks/](pvz2native/src/dex/hooks/) tiene un archivo por clase Java (`AndroidGameApp`, `AndroidSurfaceView`, HTTP, Google Play, Facebook…).
-- **Gráficos:** las llamadas GLES del juego se traducen a **OpenGL 2.0 (perfil de compatibilidad)** vía `glad`; SDL provee la ventana y el contexto GL, haciendo el papel del `GLSurfaceView` de Android.
-- **Recursos:** un VFS traduce rutas de Android a rutas de PC y lee los assets desde el `.obb` real del juego (formato RSB/RSG).
-
----
-
-## 🎮 Versiones del juego soportadas
-
-Se detecta la versión por **huella de bytes** en dos funciones nativas conocidas; si no coincide ninguna, el arranque se rechaza en vez de correr a ciegas.
-
-| Versión | APK / OBB | Estado |
-| --- | --- | --- |
-| **1.6.10** (2013) | `main.7.com.ea.game.pvz2_na.obb` | 🟢 Arranca al menú |
-| **4.5.2** (2016) | `main.147.com.ea.game.pvz2_row.obb` | 🟢 Arranca al menú |
-
-Añadir una versión nueva = una entrada en `kVersions` de [symbols.cpp](pvz2native/src/game/symbols.cpp). Nada de `runtime/` ni `engine/` cambia entre versiones.
+| Versión / Mod | Arquitectura | Librerías Clave | Estado |
+| --- | --- | --- | --- |
+| **PvZ 2 Reflourished (1.4.2+)** | **ARM64 (AArch64)** | `libPVZ2.so`, `libRFLib64.so` / `libRFLib.so`, `libNimble.so` | 🟢 Constructores y Ciclo de Vida Listos |
+| **PvZ 2 Android (1.6.10 / 4.5.2)** | **ARM32 (ARMv7)** | `libPVZ2.so` | 🟢 Arranca al menú principal |
 
 ---
 
 ## ⚙️ Requisitos
 
-- **(64 bits) Windows o Linux** (el ejecutable es x86_64 estático; no hay build de 32 bits — dynarmic solo trae backends para x86_64/arm64/riscv64).
-- **CMake** (3.1+).
-- **Windows:** MinGW-w64 (GCC con soporte C++20).
-- **Linux:** GCC o Clang con soporte C++20.
-- **GPU con OpenGL 2.0** o superior.
-- Tu propia copia de **`libPVZ2.so`** y del **`.obb`** correspondiente, extraídos del juego de Android.
+- **Sistema Operativo:** Linux x86_64 o Windows 10/11 x64
+- **Compilador:** GCC 11+, Clang 13+ o MSVC 2022 (con soporte C++20)
+- **Sistema de Compilación:** CMake 3.1+
+- **Gráficos:** GPU compatible con OpenGL 2.0 o superior
+- **Archivos del juego:** Tu propia copia legal de `libPVZ2.so` (y `.so` de mods opcionales) junto con el archivo de activos `.obb`.
 
 ---
 
 ## 🔨 Compilación
 
-El proyecto se compila con CMake.
+### Linux (Recomendado)
+```bash
+# Compilación rápida usando todos los núcleos
+./compile.sh --release
 
-### Windows (MinGW)
-La forma rápida es [compile.bat](compile.bat)
+# O manualmente con CMake
+mkdir -p build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release ..
+cmake --build . -j$(nproc)
+```
+
+El binario resultante se encontrará en `build/pvz2native/pvz2native`.
+
+### Windows (MinGW-w64)
 ```bat
 compile.bat
 ```
 
-> [!NOTE]
-> `compile.bat` tiene rutas de toolchain **fijadas a la máquina del autor** (`CMAKE_C_COMPILER`, `CMAKE_MAKE_PROGRAM`, `BOOST_ROOT`, `Python_EXECUTABLE`). Ajústalas a las de tu equipo antes de usarlo, o invoca CMake a mano:
-
-```bash
-mkdir build && cd build
-cmake -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release ..
-cmake --build .
-```
-
-El ejecutable queda en:
-
-```text
-build/pvz2native/pvz2native.exe
-```
-
-Recompilación incremental (tras el primer `cmake`):
-
-```bash
-cd build
-make pvz2native      # con el make de MinGW
-```
-
-### Linux
-La forma rápida es [compile.sh](compile.sh):
-
-```bash
-./compile.sh
-```
-
-`compile.sh` verifica las herramientas necesarias (`cmake`, un compilador de C++, `make`/`ninja`, `unzip`), configura una compilación Release, compila el proyecto y copia o extrae los archivos del juego desde `game/` si están disponibles. Por defecto guarda la salida completa de compilación en `build/compile.log` y muestra un resumen al final.
-
-Opciones útiles:
-
-| Opción | Descripción |
-| --- | --- |
-| `-c, --clean` | Borra `build/` antes de configurar |
-| `-d, --debug` | Configura una compilación Debug |
-| `-r, --release` | Configura una compilación Release (por defecto) |
-| `-j, --jobs N` | Compila usando `N` trabajos en paralelo |
-| `-n, --no-assets` | Omite copiar/extraer los archivos del juego |
-| `-v, --verbose` | Muestra la salida de CMake/compile en la terminal |
-| `-h, --help` | Muestra todas las opciones |
-
-Ejemplos:
-
-```bash
-./compile.sh                  # compilación Release normal
-./compile.sh --debug --clean  # compilación Debug limpia
-./compile.sh --jobs 4         # compilación Release con 4 hilos
-./compile.sh --no-assets      # solo compilar, sin tocar archivos del juego
-```
-
-O a mano:
-
-```bash
-mkdir build && cd build
-cmake -DCMAKE_BUILD_TYPE=Release ..
-cmake --build .
-```
-
-El ejecutable queda en:
-
-```text
-build/pvz2native/pvz2native
-```
-
-Recompilación incremental (tras el primer `cmake`):
-
-```bash
-cd build
-make pvz2native
-```
-
 ---
 
-## ▶️ Ejecución
+## ▶️ Ejecución y Configuración
 
-1. Coloca los archivos del juego junto al ejecutable, por defecto en una carpeta `lib/`:
-
+1. Crea una carpeta `lib/` junto al ejecutable y coloca ahí tus archivos `.so` y `.obb`:
    ```text
    build/pvz2native/
-   ├── pvz2native(.exe)
-   ├── config.ini            (se genera solo en el primer arranque)
+   ├── pvz2native
+   ├── config.ini            (generado automáticamente tras el primer inicio)
    └── lib/
        ├── libPVZ2.so
-       └── main.7.com.ea.game.pvz2_na.obb
+       ├── libRFLib64.so     (opcional, para Reflourished 64-bit)
+       └── main.obb          (renombrado o especificado en config.ini)
+   ```
+2. Ejecuta `./pvz2native`.
+3. Configura rutas personalizadas o flags de depuración en `config.ini`:
+   ```ini
+   ; PvZ 2: RE (v0.0.1) configuration.
+   [paths]
+   so  = lib/libPVZ2.so
+   obb = lib/main.obb
+
+   [log]
+   verbose = true
+   trace   = false
    ```
 
-2. Ejecuta `pvz2native(.exe)`. En el primer arranque escribe un `config.ini` con todas las opciones documentadas y desactivadas.
-
-Si tus archivos están en otro sitio o quieres probar la 4.5.2, edita `config.ini`:
-
-```ini
-[paths]
-so  = lib/libPVZ2.so
-obb = lib/main.7.com.ea.game.pvz2_na.obb
-```
-
 ---
 
-## 🔧 Configuración (`config.ini`)
+## 📜 Licencia y Aviso Legal
 
-Fuente única de verdad para rutas y depuración (las antiguas variables `PVZ2_*` ya no se leen). Extracto de las secciones más útiles:
+El código de este proyecto está distribuido bajo la **Licencia MIT**.
 
-| Sección | Clave | Para qué sirve |
-| --- | --- | --- |
-| `[paths]` | `so`, `obb` | Rutas al `.so` y al `.obb` (relativas al ejecutable o absolutas). |
-| `[log]` | `verbose` | Un banner por cada entrada de `.init_array` y llamada de ciclo de vida. |
-| `[log]` | `trace` | Traza por llamada a import. **Muy ruidoso** (~57 MB de stdout por run). |
-| `[log]` | `pc_sample` | Muestreo de PC / troceo de frames calientes. |
-| `[gl]` | `strict` | Consulta el estado de GL tras cada llamada sospechosa y reporta discrepancias. |
-| `[gl]` | `debug_clear` | Color de fondo llamativo en vez del negro opaco del motor. |
-| `[runtime]` | `heap_quarantine` | Retiene los N bloques recién liberados fuera del pool (caza use-after-free). |
-| `[game]` | `user_locale` | Locale que se le dice al juego, como `en_US`. |
-
----
-
-## ⌨️ Controles
-
-| Acción | Control |
-| --- | --- |
-| Tocar / seleccionar | Clic izquierdo |
-| Arrastrar (deslizar) | Clic izquierdo + mover |
-| Escribir texto | Teclado (solo cuando el juego abre un campo) |
-| Confirmar / Borrar | `Enter` / `Backspace` |
-| **Salir** | `ESC` o cerrar la ventana |
-
-La ventana es redimensionable: la escena se renderiza a resolución fija y el compositor la escala, remapeando los clics al espacio del juego.
-
----
-
-## 📊 Estado del proyecto
-
-| Área | Estado |
-| --- | --- |
-| Carga del `.so` y arranque del motor | 🟢 |
-| Ciclo de vida (init / surface / frames) | 🟢 |
-| Carga de recursos (RSB/RSG desde `.obb`) | 🟢 |
-| Imports nativos (libc/libm/GLES/…) | 🟢 Todos con handler |
-| Renderizado | 🟡 En progreso |
-| Audio (OpenSL ES → SDL) | 🟡 En progreso |
-| Entrada (touch/mouse/teclado) | 🟡 En progreso |
-| Guardado y servicios online | 🔴 No implementado (deliberadamente offline) |
-
----
-
-## 📁 Estructura del proyecto
-
-```text
-PvZ2Native/
-├── pvz2native/            ← código de este proyecto
-│   ├── src/
-│   │   ├── runtime/       ← JIT (dynarmic), GuestHeap, hilos, sincronización, RSB
-│   │   ├── dependencies/  ← un módulo por .so de Android (libc, libm, GLES, …) + VFS
-│   │   ├── dex/           ← JNIEnv/JavaVM falso + hooks por clase Java
-│   │   ├── engine/        ← boot / lifecycle / frame
-│   │   ├── game/          ← symbols.cpp: direcciones por versión del binario
-│   │   ├── diagnostics/   ← watchpoints, sondas, muestreo de PC
-│   │   ├── gfx/, audio/, input/, patch/, elf32/
-│   │   ├── config.cpp     ← lector de config.ini
-│   │   └── main.c         ← ventana SDL + bucle de frames
-│   └── include/pvz2native/
-├── dynarmic/              ← JIT ARM (submódulo/dependencia)
-├── SDL/  glad/  zlib/  stb/  third_party/
-├── compile.bat           ← build con MinGW
-├── compile.sh            ← build en Linux
-├── CMakeLists.txt
-└── README.md
-```
-
----
-
-## 📜 Licencia
-
-Código bajo **licencia MIT** (ver [LICENSE](LICENSE)). El proyecto reutiliza infraestructura de emulación de terceros (dynarmic, SDL, zlib, glad, stb), cada uno con su propia licencia.
-
-**Plants vs. Zombies 2**, sus marcas y todos sus recursos pertenecen a **Electronic Arts / PopCap Games**. Este proyecto **no distribuye ni reemplaza** ningún archivo del juego: debes aportar los tuyos, obtenidos legalmente.
-
-## ⚠️ Descargo de responsabilidad
-
-Proyecto independiente, **sin afiliación, respaldo ni patrocinio** de Electronic Arts, PopCap Games ni ninguna entidad relacionada con Plants vs. Zombies. Su fin es exclusivamente **técnico y educativo**: investigación de emulación de binarios ARM, capas de compatibilidad y traducción de APIs.
-
----
-
-<p align="center">
-  <b>PvZ2Native</b> — Ejecutando la <code>libPVZ2.so</code> de Android en PC mediante emulación ARM
-</p>
+**Plants vs. Zombies 2** es una marca registrada y propiedad intelectual de **Electronic Arts / PopCap Games**. **PvZ 2 Reflourished** es una modificación comunitaria. Este proyecto **no distribuye, incluye ni fomenta la piratería de activos o binarios protegidos por derechos de autor**. Su finalidad es exclusivamente la investigación técnica en recompilación dinámica ARM/AArch64, traducción de ABIs POSIX/Android y capas de compatibilidad.

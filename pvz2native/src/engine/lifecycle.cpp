@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* The RegisterNatives-only lifecycle natives, in the order AndroidGameApp.java
  * drives them. None of these appear in the dynamic symbol table -- JNI_OnLoad
  * registers them at runtime -- which is why they are reached by offset. */
@@ -164,7 +165,7 @@ void run_surface_changed(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t 
  * They must precede applicationDidBecomeActive, because it is the handler for
  * THAT message which reads all three and decides whether to start drawing. */
 void notify_app_state(pvz2_elf_image_t *img, GuestRuntime *rt) {
-    struct { std::uint32_t offset; const char *name; } kNotifies[] = {
+    struct { std::uint64_t offset; const char *name; } kNotifies[] = {
         {sym().native.notify_surface_change, "Native_NotifySurfaceChange"},
         {sym().native.notify_app_running,    "Native_NotifyAppRunning"},
         {sym().native.notify_focus_change,   "Native_NotifyFocusChange"},

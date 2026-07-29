@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* Host OpenGL capability detection and the startup requirement gate.
  *
  * See include/pvz2native/gfx/gl_requirements.h for why the floor is "OpenGL 2.0

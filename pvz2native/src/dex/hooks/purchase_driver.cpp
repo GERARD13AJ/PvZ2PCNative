@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* com.popcap.SexyAppFramework.GooglePlayPurchaseDriver -- emulated in-app store.
  *
  * On a device this class drives Google Play Billing (IabHelper): the engine
@@ -150,7 +151,7 @@ std::uint32_t alloc_gstr(pvz2_elf_image_t *img, GuestRuntime *rt, const std::str
 
 void deliver_complete(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t thiz,
                       std::uint32_t native_ptr, const std::string &sku) {
-    const std::uint32_t fn = find_native_method(kClass, "FirePaymentComplete");
+    const std::uint64_t fn = find_native_method(kClass, "FirePaymentComplete");
     if (fn == 0) {
         std::printf("pvz2: [iap] cannot grant \"%s\": FirePaymentComplete native not registered\n",
                     sku.c_str());
@@ -187,14 +188,14 @@ void deliver_complete(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t thi
         kJniEnvPtrAddr, thiz, native_ptr, 0u, g_receipt, g_base64,
         g_sku,          g_json, g_sig,    g_order, 1u /* originalPurchase */,
     };
-    std::printf("pvz2: [iap] granting \"%s\" -> FirePaymentComplete(fn=0x%08x, ptr=0x%08x)\n",
-                sku.c_str(), fn, native_ptr);
+    std::printf("pvz2: [iap] granting \"%s\" -> FirePaymentComplete(fn=0x%08llx, ptr=0x%08x)\n",
+                sku.c_str(), (unsigned long long)fn, native_ptr);
     call_guest_between_frames_n(fn, args, (int)(sizeof(args) / sizeof(args[0])));
 }
 
 void deliver_refresh(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t thiz,
                      std::uint32_t native_ptr, const std::vector<std::string> &skus) {
-    const std::uint32_t fn = find_native_method(kClass, "FireDidRefresh");
+    const std::uint64_t fn = find_native_method(kClass, "FireDidRefresh");
     if (fn == 0) {
         std::printf("pvz2: [iap] FireDidRefresh native not registered -- refresh dropped\n");
         return;

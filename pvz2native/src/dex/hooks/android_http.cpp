@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* com.popcap.SexyAppFramework.AndroidHttpTransaction
  *
  * The engine's HTTP client, and the reason 4.5.2 never finishes loading.

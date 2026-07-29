@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Guest path translation -- see vfs.h for why this layer exists at all. */
 
 #include <pvz2native/dependencies/vfs.h>
@@ -28,7 +29,11 @@ namespace vfs {
 const char *obb_host_path() { return pvz2_config()->obb_path; }
 
 const char *obb_guest_path() {
-    static const std::string guest = std::string("/") + pvz2_config()->obb_path;
+    static const std::string guest = [] {
+        std::string path = pvz2_config()->obb_path;
+        if (!path.empty() && path[0] == '/') return path;
+        return "/" + path;
+    }();
     return guest.c_str();
 }
 

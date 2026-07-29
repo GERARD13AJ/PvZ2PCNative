@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* Where a touch actually lands in app space -- see diagnostics.h. */
 
 #include <pvz2native/diagnostics/diagnostics.h>

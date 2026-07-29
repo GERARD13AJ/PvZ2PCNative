@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_DEPENDENCIES_DEPENDENCY_H
 #define PVZ2NATIVE_DEPENDENCIES_DEPENDENCY_H
 
@@ -40,40 +41,53 @@ struct GuestCall {
     pvz2_elf_image_t *img = nullptr;
     GuestRuntime *rt = nullptr;
     std::uint32_t *regs = nullptr;
+    std::uint64_t *regs64 = nullptr;
+    std::uint64_t *fpregs64 = nullptr;
+    std::uint64_t sp_val = 0;
+    std::uint64_t lr_val = 0;
 
-    /* --- integer arguments / result (AAPCS: r0..r3, then the stack) --- */
+    /* --- integer arguments / result --- */
     std::uint32_t arg(int i) const;
-    std::uint32_t lr() const { return regs[14]; }
-    std::uint32_t sp() const { return regs[13]; }
-    void set_result(std::uint32_t v) { regs[0] = v; }
+    std::uint64_t arg64(int i) const;
+    std::uint32_t lr() const { return regs64 ? (std::uint32_t)lr_val : regs[14]; }
+    std::uint64_t lr64() const { return regs64 ? lr_val : regs[14]; }
+    std::uint32_t sp() const { return regs64 ? (std::uint32_t)sp_val : regs[13]; }
+    std::uint64_t sp64() const { return regs64 ? sp_val : regs[13]; }
+    void set_result(std::uint32_t v) { if (regs64) regs64[0] = v; else regs[0] = v; }
     void set_result64(std::uint64_t v) {
-        regs[0] = (std::uint32_t)(v & 0xFFFFFFFFu);
-        regs[1] = (std::uint32_t)(v >> 32);
+        if (regs64) {
+            regs64[0] = v;
+        } else {
+            regs[0] = (std::uint32_t)(v & 0xFFFFFFFFu);
+            regs[1] = (std::uint32_t)(v >> 32);
+        }
     }
 
-    /* --- softfp floating point --- */
-    float argf(int i) const;                 /* one core register */
-    double argd(int i) const;                /* an even-aligned register pair */
+    /* --- softfp / fp floating point --- */
+    float argf(int i) const;                 /* one core/fp register */
+    double argd(int i) const;                /* an even-aligned pair or fp register */
     void set_resultf(float v);
     void set_resultd(double v);
 
     /* --- guest memory --- */
-    bool in_bounds(std::uint32_t addr, std::uint32_t size) const;
-    std::uint8_t read8(std::uint32_t addr) const;
-    std::uint16_t read16(std::uint32_t addr) const;
-    std::uint32_t read32(std::uint32_t addr) const;
-    void write8(std::uint32_t addr, std::uint8_t v);
-    void write16(std::uint32_t addr, std::uint16_t v);
-    void write32(std::uint32_t addr, std::uint32_t v);
-    std::string cstr(std::uint32_t addr, std::size_t max = 4096) const;
+    bool in_bounds(std::uint64_t addr, std::uint32_t size) const;
+    std::uint8_t read8(std::uint64_t addr) const;
+    std::uint16_t read16(std::uint64_t addr) const;
+    std::uint32_t read32(std::uint64_t addr) const;
+    std::uint64_t read64(std::uint64_t addr) const;
+    void write8(std::uint64_t addr, std::uint8_t v);
+    void write16(std::uint64_t addr, std::uint16_t v);
+    void write32(std::uint64_t addr, std::uint32_t v);
+    void write64(std::uint64_t addr, std::uint64_t v);
+    std::string cstr(std::uint64_t addr, std::size_t max = 4096) const;
     /* Copies a host string (with its terminator) into guest memory at addr. */
-    void put_cstr(std::uint32_t addr, const std::string &s);
+    void put_cstr(std::uint64_t addr, const std::string &s);
     /* Heap-allocates a copy of a host string in guest memory; returns 0 if the
      * heap is exhausted. */
     std::uint32_t dup_cstr(const std::string &s);
     /* Raw host pointer into guest memory, or nullptr if out of range. Use for
      * bulk operations; never hold it across a guest call. */
-    void *ptr(std::uint32_t addr, std::uint32_t size = 1) const;
+    void *ptr(std::uint64_t addr, std::uint32_t size = 1) const;
 
     /* --- host handles behind the guest's opaque FILE and fd tokens --- */
     std::FILE *file(std::uint32_t token) const;

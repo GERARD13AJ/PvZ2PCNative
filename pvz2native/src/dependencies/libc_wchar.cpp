@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <wchar.h> and <wctype.h>.
  *
  * On bionic/armeabi-v7a a wchar_t is **4 bytes**. The host toolchain (MinGW)
@@ -16,7 +17,6 @@
 #include <cctype>
 #include <cstdlib>
 #include <string>
-#include <vector>
 
 #include <pvz2native/dependencies/libc_internal.h>
 
@@ -38,95 +38,25 @@ std::string narrow(GuestCall &c, std::uint32_t s, std::size_t max = 256) {
 
 /* ------------------------------------------------------- wide C strings */
 
-void c_wcslen(GuestCall &c) {
-    std::uint32_t s = c.arg(0), len = 0;
-    while (c.read32(s + len * 4) != 0) ++len;
-    c.set_result(len);
-}
+void c_wcslen(GuestCall &c) { c.set_result(libc::guest_strlen_impl<4>(c, c.arg(0))); }
 
 /* The comparison loop itself is shared -- see libc/compare_wide. */
 void c_wcscmp(GuestCall &c) { libc::compare_wide(c, libc::kUnbounded, true); }
 void c_wcsncmp(GuestCall &c) { libc::compare_wide(c, c.arg(2), true); }
 
-void c_wcschr(GuestCall &c) {
-    std::uint32_t s = c.arg(0), want = c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint32_t ch = c.read32(s + i * 4);
-        if (ch == want) { c.set_result(s + i * 4); return; }
-        if (ch == 0) break;
-    }
-    c.set_result(0);
-}
+void c_wcschr(GuestCall &c) { libc::guest_strchr_impl<4>(c, c.arg(0), c.arg(1)); }
 
-void c_wcsrchr(GuestCall &c) {
-    std::uint32_t s = c.arg(0), want = c.arg(1), found = 0;
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint32_t ch = c.read32(s + i * 4);
-        if (ch == want) found = s + i * 4;
-        if (ch == 0) break;
-    }
-    c.set_result(found);
-}
+void c_wcsrchr(GuestCall &c) { libc::guest_strrchr_impl<4>(c, c.arg(0), c.arg(1)); }
 
-void c_wcscpy(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint32_t ch = c.read32(src + i * 4);
-        c.write32(dst + i * 4, ch);
-        if (ch == 0) break;
-    }
-    c.set_result(dst);
-}
+void c_wcscpy(GuestCall &c) { libc::guest_strcpy_impl<4>(c, c.arg(0), c.arg(1)); }
 
-void c_wcsncpy(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1), n = c.arg(2);
-    bool ended = false;
-    for (std::uint32_t i = 0; i < n; ++i) {
-        std::uint32_t ch = ended ? 0 : c.read32(src + i * 4);
-        if (ch == 0) ended = true;
-        c.write32(dst + i * 4, ch);
-    }
-    c.set_result(dst);
-}
+void c_wcsncpy(GuestCall &c) { libc::guest_strncpy_impl<4>(c, c.arg(0), c.arg(1), c.arg(2)); }
 
-void c_wcscat(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1), dlen = 0;
-    while (c.read32(dst + dlen * 4) != 0) ++dlen;
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint32_t ch = c.read32(src + i * 4);
-        c.write32(dst + (dlen + i) * 4, ch);
-        if (ch == 0) break;
-    }
-    c.set_result(dst);
-}
+void c_wcscat(GuestCall &c) { libc::guest_strcat_impl<4>(c, c.arg(0), c.arg(1), 0xFFFFFFFFu); }
 
-void c_wcsspn(GuestCall &c) {
-    std::uint32_t s = c.arg(0), accept = c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint32_t ch = c.read32(s + i * 4);
-        if (ch == 0) { c.set_result(i); return; }
-        bool ok = false;
-        for (std::uint32_t j = 0;; ++j) {
-            std::uint32_t a = c.read32(accept + j * 4);
-            if (a == 0) break;
-            if (a == ch) { ok = true; break; }
-        }
-        if (!ok) { c.set_result(i); return; }
-    }
-}
+void c_wcsspn(GuestCall &c) { libc::guest_strspn_impl<4>(c, c.arg(0), c.arg(1)); }
 
-void c_wcscspn(GuestCall &c) {
-    std::uint32_t s = c.arg(0), reject = c.arg(1);
-    for (std::uint32_t i = 0;; ++i) {
-        std::uint32_t ch = c.read32(s + i * 4);
-        if (ch == 0) { c.set_result(i); return; }
-        for (std::uint32_t j = 0;; ++j) {
-            std::uint32_t r = c.read32(reject + j * 4);
-            if (r == 0) break;
-            if (r == ch) { c.set_result(i); return; }
-        }
-    }
-}
+void c_wcscspn(GuestCall &c) { libc::guest_strcspn_impl<4>(c, c.arg(0), c.arg(1)); }
 
 void c_wcsstr(GuestCall &c) {
     std::uint32_t hay = c.arg(0), needle = c.arg(1);
@@ -159,21 +89,11 @@ void c_wcstol(GuestCall &c) {
  * Unlike the wcs* family these take a COUNT of wchars and never stop at a
  * null -- std::wstring's copy/assign path is built on wmemcpy. */
 
-void c_wmemcpy(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), src = c.arg(1), n = c.arg(2);
-    /* memmove semantics: the guest may legitimately overlap, and copying via a
-     * temporary costs nothing at these sizes. */
-    std::vector<std::uint32_t> tmp(n);
-    for (std::uint32_t i = 0; i < n; ++i) tmp[i] = c.read32(src + i * 4);
-    for (std::uint32_t i = 0; i < n; ++i) c.write32(dst + i * 4, tmp[i]);
-    c.set_result(dst);
-}
+void c_wmemcpy(GuestCall &c) { libc::guest_wmemcpy_impl<4>(c, c.arg(0), c.arg(1), c.arg(2)); }
 
-void c_wmemset(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), ch = c.arg(1), n = c.arg(2);
-    for (std::uint32_t i = 0; i < n; ++i) c.write32(dst + i * 4, ch);
-    c.set_result(dst);
-}
+void c_wmemmove(GuestCall &c) { libc::guest_wmemcpy_impl<4>(c, c.arg(0), c.arg(1), c.arg(2)); }
+
+void c_wmemset(GuestCall &c) { libc::guest_wmemset_impl<4>(c, c.arg(0), c.arg(1), c.arg(2)); }
 
 /* Same loop as wcsncmp but without the NUL stop: wmemcmp compares n elements
  * whatever they are. */
@@ -208,6 +128,36 @@ void c_mbstowcs(GuestCall &c) {
         std::uint8_t b = c.read8(src + i);
         if (dst != 0) c.write32(dst + i * 4, b);
         if (b == 0) break;
+    }
+    c.set_result(i);
+}
+
+void c_mbsrtowcs(GuestCall &c) {
+    std::uint32_t dst = (std::uint32_t)c.arg(0);
+    std::uint64_t psrc = c.arg(1);
+    std::uint32_t len = (std::uint32_t)c.arg(2);
+    if (psrc == 0) {
+        c.set_result(0);
+        return;
+    }
+    std::uint64_t s = c.regs64 ? c.read64(psrc) : (std::uint64_t)c.read32(psrc);
+    if (s == 0) {
+        c.set_result(0);
+        return;
+    }
+    std::uint32_t i = 0;
+    for (; i < len; ++i) {
+        std::uint8_t b = c.read8(s + i);
+        if (dst != 0) c.write32(dst + i * 4, b);
+        if (b == 0) {
+            if (c.regs64) c.write64(psrc, 0);
+            else c.write32(psrc, 0);
+            break;
+        }
+    }
+    if (i == len) {
+        if (c.regs64) c.write64(psrc, s + i);
+        else c.write32(psrc, (std::uint32_t)(s + i));
     }
     c.set_result(i);
 }
@@ -373,6 +323,7 @@ void register_libc_wchar(ImportTable &t) {
 
     t.add("wcstombs", c_wcstombs);
     t.add("mbstowcs", c_mbstowcs);
+    t.add("mbsrtowcs", c_mbsrtowcs);
     t.add("wcrtomb", c_wcrtomb);
     t.add("mbrtowc", c_mbrtowc);
     t.add("btowc", c_btowc);

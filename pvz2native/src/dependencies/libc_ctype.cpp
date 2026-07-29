@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <ctype.h>.
  *
  * These exist as real functions on bionic as well as macros, and 4.5.2 calls

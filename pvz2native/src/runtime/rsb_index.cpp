@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <pvz2native/runtime/rsb_index.h>
 
 #include <cctype>

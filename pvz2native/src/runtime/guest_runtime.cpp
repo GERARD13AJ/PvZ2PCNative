@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <pvz2native/runtime/guest_runtime.h>
 
 namespace pvz2native {
@@ -70,28 +71,28 @@ bool GuestRuntime::lookup_method(uint32_t method_id, std::string &out_class_name
     return true;
 }
 
-GuestMutex *GuestRuntime::get_or_create_mutex(uint32_t addr) {
+GuestMutex *GuestRuntime::get_or_create_mutex(uint64_t addr) {
     std::lock_guard<std::mutex> lock(mutexes_lock);
     auto &slot = guest_mutexes[addr];
     if (!slot) slot = std::make_unique<GuestMutex>();
     return slot.get();
 }
 
-GuestCond *GuestRuntime::get_or_create_cond(uint32_t addr) {
+GuestCond *GuestRuntime::get_or_create_cond(uint64_t addr) {
     std::lock_guard<std::mutex> lock(conds_lock);
     auto &slot = guest_conds[addr];
     if (!slot) slot = std::make_unique<GuestCond>();
     return slot.get();
 }
 
-GuestSem *GuestRuntime::get_or_create_sem(uint32_t addr) {
+GuestSem *GuestRuntime::get_or_create_sem(uint64_t addr) {
     std::lock_guard<std::mutex> lock(sems_lock);
     auto &slot = guest_sems[addr];
     if (!slot) slot = std::make_unique<GuestSem>();
     return slot.get();
 }
 
-GuestRwLock *GuestRuntime::get_or_create_rwlock(uint32_t addr) {
+GuestRwLock *GuestRuntime::get_or_create_rwlock(uint64_t addr) {
     std::lock_guard<std::mutex> lock(rwlocks_lock);
     auto &slot = guest_rwlocks[addr];
     if (!slot) slot = std::make_unique<GuestRwLock>();

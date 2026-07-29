@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* com.popcap.SexyAppFramework.AndroidGameApp
  *
  * The engine's main bridge into Android: device info, config storage, input
@@ -524,7 +525,7 @@ void country_code(DexCall &d) {
     for (char &c : country) c = (char)std::toupper((unsigned char)c);
     d.ret_string(country.empty() ? "US" : country);
 }
-void device_name(DexCall &d) { d.ret_string("PvZ2Native"); }
+void device_name(DexCall &d) { d.ret_string("PvZ 2: RE"); }
 void device_id(DexCall &d) { d.ret_string("UNKNOWN/EMULATOR"); } /* AndroidGameApp.java's own fallback */
 
 /* String Util_GetUUIDString()
@@ -536,7 +537,7 @@ void device_id(DexCall &d) { d.ret_string("UNKNOWN/EMULATOR"); } /* AndroidGameA
  * device each time. */
 void uuid_string(DexCall &d) { d.ret_string("6a8d1f2c-3b47-4e59-9c0a-pvz2native01"); }
 void os_version(DexCall &d) { d.ret_string("14"); }
-void hardware_model(DexCall &d) { d.ret_string("PvZ2Native PC"); }
+void hardware_model(DexCall &d) { d.ret_string("PvZ 2: RE PC"); }
 
 /* --- storage locations ---
  *

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_GAME_SYMBOLS_H
 #define PVZ2NATIVE_GAME_SYMBOLS_H
 
@@ -31,19 +32,25 @@ namespace pvz2native {
  * about; the symptom is a branch into the middle of an unrelated function. Naming
  * each field makes an omitted one simply absent, and absent means 0, which is
  * already the contract above. */
+enum class ElfArch {
+    ARM32 = 0,
+    ARM64 = 1,
+};
+
 struct GameSymbols {
     const char *version;
+    ElfArch arch;
 
     /* Registered natives -- offsets into the .so, called by run_at_offset. */
     struct {
-        std::uint32_t game_app_initialize;
-        std::uint32_t application_will_finish_launching;
-        std::uint32_t application_did_finish_launching;
-        std::uint32_t application_will_become_foreground;
-        std::uint32_t application_did_become_active;
-        std::uint32_t on_surface_created;
-        std::uint32_t on_surface_changed;
-        std::uint32_t on_draw_frame;
+        std::uint64_t game_app_initialize;
+        std::uint64_t application_will_finish_launching;
+        std::uint64_t application_did_finish_launching;
+        std::uint64_t application_will_become_foreground;
+        std::uint64_t application_did_become_active;
+        std::uint64_t on_surface_created;
+        std::uint64_t on_surface_changed;
+        std::uint64_t on_draw_frame;
 
         /* PumpMessageQueue: drains the lifecycle event queue and dispatches it.
          *
@@ -55,7 +62,7 @@ struct GameSymbols {
          * a fixed-cost branch that updates nothing. The window stays black with
          * no error anywhere; the giveaway is a frame that costs the same ticks
          * every time and makes zero imports. */
-        std::uint32_t pump_message_queue;
+        std::uint64_t pump_message_queue;
 
         /* Native_createNativeApplicationLifecycleObserver: new in 9.6.1, 0 for
          * 1.6 and 4.5.2. It is registered in a JNINativeMethod array of its own,
@@ -67,7 +74,7 @@ struct GameSymbols {
          * If a 9.6.1 boot misbehaves in the lifecycle, this speculative call is
          * the first thing to try removing: the ORDER is inferred from the name
          * and from what the natives around it became, not read off a trace. */
-        std::uint32_t create_lifecycle_observer;
+        std::uint64_t create_lifecycle_observer;
 
         /* Native_NotifySurfaceChange / NotifyAppRunning / NotifyFocusChange,
          * each `(Z)V`. New in 9.6.1; 0 for 1.6 and 4.5.2, which have no such
@@ -92,9 +99,9 @@ struct GameSymbols {
          * The giveaway in the log is a MISSING line -- "HandleApplicationWill-
          * BecomeForeground" appears, "HandleApplicationDidBecomeActive" does
          * not, because that debug print sits after the guard. */
-        std::uint32_t notify_surface_change;
-        std::uint32_t notify_app_running;
-        std::uint32_t notify_focus_change;
+        std::uint64_t notify_surface_change;
+        std::uint64_t notify_app_running;
+        std::uint64_t notify_focus_change;
     } native;
 
     /* How many dummy words precede (width, height) in the onSurfaceChanged
@@ -115,15 +122,15 @@ struct GameSymbols {
      * actually dereference (dword_DC8FD4) -- they are NOT the same object, and
      * assuming they were cost a long hunt once already. */
     struct {
-        std::uint32_t app;
-        std::uint32_t app_driver;
+        std::uint64_t app;
+        std::uint64_t app_driver;
     } global;
 
     /* Guest functions the harness calls directly rather than through a native. */
     struct {
         /* libstdc++ `string(const char*, const allocator&)`, for handing the
          * engine a real std::string argument. */
-        std::uint32_t string_ctor;
+        std::uint64_t string_ctor;
     } fn;
 
     /* Engine natives the PORT calls back INTO -- the reverse of `native`. These
@@ -140,7 +147,7 @@ struct GameSymbols {
      * never completes and the loading screen that waits on it never finishes.
      * 0 when not mapped (1.6, which already reaches the menu, is left untouched). */
     struct {
-        std::uint32_t http_transaction_error;
+        std::uint64_t http_transaction_error;
     } jni_native;
 
     /* Instructions the port rewrites in the loaded image -- see game/patches.h,
@@ -152,7 +159,7 @@ struct GameSymbols {
          * ARM `BL` that is rewritten to `MOV R0, #1`, which is what makes an
          * emulated store usable on a port with no network. 0 ends the list, and
          * an all-zero list simply patches nothing. */
-        std::uint32_t purchase_online_gate[8];
+        std::uint64_t purchase_online_gate[8];
 
         /* The receipt verdict, which takes two instructions because the engine
          * only ever reaches a "purchase finished" state through its validation
@@ -172,8 +179,8 @@ struct GameSymbols {
          * Together they are exactly the outcome of a server answering "passed",
          * without the round trip. Patching only the first ends at the engine's
          * "Unable to contact store" dialog, which is that branch being honest. */
-        std::uint32_t purchase_local_receipt;
-        std::uint32_t purchase_receipt_verdict;
+        std::uint64_t purchase_local_receipt;
+        std::uint64_t purchase_receipt_verdict;
     } patch;
 
     /* What diagnostics/guest_probe reads to explain a frame that draws nothing.
@@ -205,9 +212,9 @@ struct GameSymbols {
          * while still looking right -- so the probe verifies it against the live
          * object's vptr instead of trusting the arithmetic. That check is only
          * possible because all three are given together. */
-        std::uint32_t driver_vtable;
+        std::uint64_t driver_vtable;
         std::uint32_t publish_slot;
-        std::uint32_t publish_thunk;
+        std::uint64_t publish_thunk;
 
         /* The Sexy::AndroidAsyncIOFileDriver global, and THE bisector for a boot
          * that never publishes the app driver.
@@ -231,7 +238,7 @@ struct GameSymbols {
          * constructor that died leaves it 0 and that probe then walks a vtable
          * of zeroes -- so a failure anywhere above reappears as the executed
          * void, several frames from its cause. */
-        std::uint32_t file_driver;
+        std::uint64_t file_driver;
     } probe;
 
     /* Field offsets for the touch diagnostic -- see diagnostics/input_probe.

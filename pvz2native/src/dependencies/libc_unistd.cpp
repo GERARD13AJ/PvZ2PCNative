@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- <unistd.h>, <fcntl.h>, <sys/stat.h>, <dirent.h>: real host-backed
  * file I/O (doc 9.22).
  *
@@ -52,13 +53,20 @@ constexpr std::uint32_t kDirentSize = 19 + 256;
 constexpr std::uint8_t kDtDir = 4;
 constexpr std::uint8_t kDtReg = 8;
 
-void write_stat(GuestCall &c, std::uint32_t buf, std::uint32_t mode, std::uint64_t size,
-                std::uint32_t mtime) {
-    for (std::uint32_t i = 0; i < kStatSize; i += 4) c.write32(buf + i, 0);
-    c.write32(buf + kStatMode, mode);
-    c.write32(buf + kStatSizeLo, (std::uint32_t)(size & 0xFFFFFFFFu));
-    c.write32(buf + kStatSizeLo + 4, (std::uint32_t)(size >> 32));
-    c.write32(buf + kStatMtime, mtime);
+void write_stat(GuestCall &c, std::uint64_t buf, std::uint32_t mode, std::uint64_t size,
+                std::uint64_t mtime) {
+    if (c.regs64) {
+        for (std::uint32_t i = 0; i < 128; i += 8) c.write64(buf + i, 0);
+        c.write32(buf + 0x10, mode);
+        c.write64(buf + 0x30, size);
+        c.write64(buf + 0x58, mtime);
+    } else {
+        for (std::uint32_t i = 0; i < kStatSize; i += 4) c.write32(buf + i, 0);
+        c.write32(buf + kStatMode, mode);
+        c.write32(buf + kStatSizeLo, (std::uint32_t)(size & 0xFFFFFFFFu));
+        c.write32(buf + kStatSizeLo + 4, (std::uint32_t)(size >> 32));
+        c.write32(buf + kStatMtime, (std::uint32_t)mtime);
+    }
 }
 
 /* ----------------------------------------------------- file descriptors */
@@ -81,6 +89,7 @@ void write_stat(GuestCall &c, std::uint32_t buf, std::uint32_t mode, std::uint64
  * is harmless: fd tokens are never dereferenced, they only index a host table.
  * Do not "fix" the apparent overlap by moving it. */
 constexpr std::uint32_t kRandomFdToken = kFdTokenBase - 1;
+constexpr std::uint32_t kObbFdToken = 0x00004000;
 
 bool is_random_device(const std::string &path) {
     return path == "/dev/urandom" || path == "/dev/random";
@@ -99,6 +108,12 @@ void fill_random(GuestCall &c, std::uint32_t dst, std::uint32_t count) {
 
 void c_open(GuestCall &c) {
     std::string gpath = c.cstr(c.arg(0), 1024);
+    if (gpath.empty()) {
+        c.set_errno(2 /* ENOENT */);
+        if (c.regs64) c.set_result64((std::uint64_t)-1);
+        else c.set_result((std::uint32_t)-1);
+        return;
+    }
     if (is_random_device(gpath)) {
         c.log("open(\"%s\") -> OK (synthetic random device, token=0x%08x)", gpath.c_str(),
               kRandomFdToken);
@@ -111,17 +126,19 @@ void c_open(GuestCall &c) {
 #else
     int fd = open(hpath.c_str(), vfs::translate_open_flags(c.arg(1)), 0666);
 #endif
-    std::uint32_t token = (std::uint32_t)-1;
+    std::uint32_t token = 0;
     if (fd >= 0) {
         std::lock_guard<std::mutex> lk(c.rt->files_lock);
         token = c.rt->next_fd_token++;
         c.rt->host_fds[token] = fd;
+        c.log("open(\"%s\" [%s], 0x%x) -> OK (token=0x%08x)", gpath.c_str(), hpath.c_str(), c.arg(1), token);
+        c.set_result(token);
     } else {
         c.set_errno(2 /* ENOENT */);
+        c.log("open(\"%s\" [%s], 0x%x) -> FAIL (-1)", gpath.c_str(), hpath.c_str(), c.arg(1));
+        if (c.regs64) c.set_result64((std::uint64_t)-1);
+        else c.set_result((std::uint32_t)-1);
     }
-    c.log("open(\"%s\" [%s], 0x%x) -> %s (token=0x%08x)", gpath.c_str(), hpath.c_str(), c.arg(1),
-          fd >= 0 ? "OK" : "FAIL", token);
-    c.set_result(token);
 }
 
 void c_close(GuestCall &c) {
@@ -139,11 +156,17 @@ void c_close(GuestCall &c) {
 }
 
 void c_read(GuestCall &c) {
-    std::uint32_t dst = c.arg(1), count = c.arg(2);
+    if (c.arg(0) == kObbFdToken || c.arg(0) == 0x4000) {
+        c.log("pvz2: [trace] read llamado sobre el OBB (fd=0x4000, count=%zu)",
+              (std::size_t)(c.regs64 ? c.arg64(2) : c.arg(2)));
+    }
+    std::uint64_t dst = c.regs64 ? c.arg64(1) : c.arg(1);
+    std::size_t count = c.regs64 ? (std::size_t)c.arg64(2) : (std::size_t)c.arg(2);
     if (c.arg(0) == kRandomFdToken) {
         if (!c.in_bounds(dst, count)) {
             c.set_errno(14 /* EFAULT */);
-            c.set_result((std::uint32_t)-1);
+            if (c.regs64) c.set_result64((std::uint64_t)-1);
+            else c.set_result((std::uint32_t)-1);
             return;
         }
         /* /dev/urandom never short-reads and never blocks. */
@@ -160,12 +183,14 @@ void c_read(GuestCall &c) {
         got = (int)read(fd, &c.img->mem[dst], count);
 #endif
     }
-    c.set_result((std::uint32_t)got);
+    if (c.regs64) c.set_result64((std::uint64_t)(std::int64_t)got);
+    else c.set_result((std::uint32_t)got);
 }
 
 void c_write(GuestCall &c) {
     int fd = c.fd(c.arg(0));
-    std::uint32_t src = c.arg(1), count = c.arg(2);
+    std::uint64_t src = c.regs64 ? c.arg64(1) : c.arg(1);
+    std::size_t count = c.regs64 ? (std::size_t)c.arg64(2) : (std::size_t)c.arg(2);
     int put = -1;
     if (fd >= 0 && c.in_bounds(src, count)) {
 #if defined(_WIN32)
@@ -174,17 +199,30 @@ void c_write(GuestCall &c) {
         put = (int)write(fd, &c.img->mem[src], count);
 #endif
     }
-    c.set_result((std::uint32_t)put);
+    if (c.regs64) c.set_result64((std::uint64_t)(std::int64_t)put);
+    else c.set_result((std::uint32_t)put);
 }
 
 void c_lseek(GuestCall &c) {
+    if (c.arg(0) == kObbFdToken || c.arg(0) == 0x4000) {
+        c.log("pvz2: [trace] lseek llamado sobre el OBB (fd=0x4000, offset=%lld, whence=%d)",
+              (long long)(c.regs64 ? c.arg64(1) : (std::int32_t)c.arg(1)), (int)c.arg(2));
+    }
     int fd = c.fd(c.arg(0));
-    if (fd < 0) { c.set_result((std::uint32_t)-1); return; }
+    if (fd < 0) {
+        if (c.regs64) c.set_result64((std::uint64_t)-1);
+        else c.set_result((std::uint32_t)-1);
+        return;
+    }
+    std::int64_t offset = c.regs64 ? (std::int64_t)c.arg64(1) : (std::int32_t)c.arg(1);
+    int whence = (int)c.arg(2);
 #if defined(_WIN32)
-    c.set_result((std::uint32_t)_lseek(fd, (long)(std::int32_t)c.arg(1), (int)c.arg(2)));
+    std::int64_t res = _lseeki64(fd, offset, whence);
 #else
-    c.set_result((std::uint32_t)lseek(fd, (off_t)(std::int32_t)c.arg(1), (int)c.arg(2)));
+    std::int64_t res = lseek(fd, (off_t)offset, whence);
 #endif
+    if (c.regs64) c.set_result64((std::uint64_t)res);
+    else c.set_result((std::uint32_t)res);
 }
 
 /* writev(fd, iov, iovcnt): the iovec array lives in guest memory, two words per
@@ -241,8 +279,13 @@ void stat_path(GuestCall &c) {
     std::string hpath = vfs::translate(c.rt, c.cstr(c.arg(0), 1024));
     std::error_code ec;
     auto status = std::filesystem::status(hpath, ec);
+    std::uint64_t buf = c.regs64 ? c.arg64(1) : c.arg(1);
     if (ec) {
-        for (std::uint32_t i = 0; i < kStatSize; i += 4) c.write32(c.arg(1) + i, 0);
+        if (c.regs64) {
+            for (std::uint32_t i = 0; i < 128; i += 8) c.write64(buf + i, 0);
+        } else {
+            for (std::uint32_t i = 0; i < kStatSize; i += 4) c.write32(buf + i, 0);
+        }
         c.set_errno(2 /* ENOENT */);
         c.set_result((std::uint32_t)-1);
         return;
@@ -251,13 +294,16 @@ void stat_path(GuestCall &c) {
     std::uintmax_t size = is_dir ? 0 : std::filesystem::file_size(hpath, ec);
     if (ec) size = 0;
     /* S_IFDIR 0040000 / S_IFREG 0100000, plus rwxr-xr-x. */
-    write_stat(c, c.arg(1), (is_dir ? 0040000u : 0100000u) | 0755u, size, 0);
+    write_stat(c, buf, (is_dir ? 0040000u : 0100000u) | 0755u, size, 0);
     c.set_result(0);
 }
 
 void c_fstat(GuestCall &c) {
+    if (c.arg(0) == kObbFdToken || c.arg(0) == 0x4000) {
+        c.log("pvz2: [trace] fstat llamado sobre el OBB (fd=0x4000)");
+    }
     int fd = c.fd(c.arg(0));
-    std::uint32_t buf = c.arg(1);
+    std::uint64_t buf = c.regs64 ? c.arg64(1) : c.arg(1);
 #if defined(_WIN32)
     struct _stati64 st;
     if (fd >= 0 && _fstati64(fd, &st) == 0) {
@@ -266,11 +312,15 @@ void c_fstat(GuestCall &c) {
     if (fd >= 0 && fstat(fd, &st) == 0) {
 #endif
         write_stat(c, buf, (std::uint32_t)st.st_mode, (std::uint64_t)st.st_size,
-                   (std::uint32_t)st.st_mtime);
+                   (std::uint64_t)st.st_mtime);
         c.set_result(0);
         return;
     }
-    for (std::uint32_t i = 0; i < kStatSize; i += 4) c.write32(buf + i, 0);
+    if (c.regs64) {
+        for (std::uint32_t i = 0; i < 128; i += 8) c.write64(buf + i, 0);
+    } else {
+        for (std::uint32_t i = 0; i < kStatSize; i += 4) c.write32(buf + i, 0);
+    }
     c.set_errno(2 /* ENOENT */);
     c.set_result((std::uint32_t)-1);
 }
@@ -782,12 +832,16 @@ void register_libc_unistd(ImportTable &t) {
     t.add("write", c_write);
     t.add("writev", c_writev);
     t.add("lseek", c_lseek);
+    t.add("lseek64", c_lseek);
     t.add("ftruncate", c_ftruncate);
     t.add("fsync", c_fsync);
 
     t.add("stat", stat_path);
+    t.add("stat64", stat_path);
     t.add("lstat", stat_path);
+    t.add("lstat64", stat_path);
     t.add("fstat", c_fstat);
+    t.add("fstat64", c_fstat);
     t.add("access", c_access);
     t.add("mkdir", c_mkdir);
     t.add("rmdir", c_rmdir);

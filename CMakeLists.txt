@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.1)
 cmake_policy(SET CMP0144 NEW)
 cmake_policy(SET CMP0167 NEW)
-project(pvz2native)
+project(PvZ-2-RE VERSION 0.0.1)
 
 include_directories(${PROJECT_SOURCE_DIR}/stb)
 
@@ -21,8 +21,8 @@ glad_add_library(glad REPRODUCIBLE LOADER API egl=1.5 gl:compatibility=2.0)
 add_subdirectory(zlib)
 add_subdirectory(SDL)
 
-# PvZ2 is armeabi-v7a (32-bit ARM) only -- no need for the A64 frontend.
-set(DYNARMIC_FRONTENDS "A32" CACHE STRING "Selects which frontends to enable" FORCE)
+# PvZ2 supports both armeabi-v7a (32-bit ARM) and arm64-v8a (64-bit AArch64).
+set(DYNARMIC_FRONTENDS "A32;A64" CACHE STRING "Selects which frontends to enable" FORCE)
 add_subdirectory(dynarmic)
 
 add_subdirectory(pvz2native)

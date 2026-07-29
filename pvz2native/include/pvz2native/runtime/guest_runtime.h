@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_RUNTIME_GUEST_RUNTIME_H
 #define PVZ2NATIVE_RUNTIME_GUEST_RUNTIME_H
 
@@ -70,23 +71,23 @@ struct GuestRuntime {
     uint32_t next_fake_handle = kFakeHandleBase;
 
     std::mutex mutexes_lock;
-    std::unordered_map<uint32_t, std::unique_ptr<GuestMutex>> guest_mutexes;
+    std::unordered_map<uint64_t, std::unique_ptr<GuestMutex>> guest_mutexes;
 
     std::mutex conds_lock;
-    std::unordered_map<uint32_t, std::unique_ptr<GuestCond>> guest_conds;
+    std::unordered_map<uint64_t, std::unique_ptr<GuestCond>> guest_conds;
 
     std::mutex sems_lock;
-    std::unordered_map<uint32_t, std::unique_ptr<GuestSem>> guest_sems;
+    std::unordered_map<uint64_t, std::unique_ptr<GuestSem>> guest_sems;
 
     std::mutex rwlocks_lock;
-    std::unordered_map<uint32_t, std::unique_ptr<GuestRwLock>> guest_rwlocks;
+    std::unordered_map<uint64_t, std::unique_ptr<GuestRwLock>> guest_rwlocks;
 
     std::mutex once_lock;
-    std::unordered_map<uint32_t, bool> once_done;
+    std::unordered_map<uint64_t, bool> once_done;
 
     std::mutex threads_lock;
-    std::unordered_map<uint32_t, std::thread> threads;
-    std::unordered_map<uint32_t, uint32_t> thread_retvals;
+    std::unordered_map<uint64_t, std::thread> threads;
+    std::unordered_map<uint64_t, uint32_t> thread_retvals;
     uint32_t next_thread_id = 2; /* 1 is reserved for the initial/"main" thread */
     uint32_t next_stack_slot = 0;
 
@@ -153,10 +154,10 @@ struct GuestRuntime {
      * handle range and aliased to kFakeHandleBase). */
     bool lookup_method(uint32_t method_id, std::string &out_class_name, std::string &out_method_name);
 
-    GuestMutex *get_or_create_mutex(uint32_t addr);
-    GuestCond *get_or_create_cond(uint32_t addr);
-    GuestSem *get_or_create_sem(uint32_t addr);
-    GuestRwLock *get_or_create_rwlock(uint32_t addr);
+    GuestMutex *get_or_create_mutex(uint64_t addr);
+    GuestCond *get_or_create_cond(uint64_t addr);
+    GuestSem *get_or_create_sem(uint64_t addr);
+    GuestRwLock *get_or_create_rwlock(uint64_t addr);
 };
 
 }  // namespace pvz2native

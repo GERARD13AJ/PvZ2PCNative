@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 #ifndef PVZ2NATIVE_GAME_PATCHES_H
 #define PVZ2NATIVE_GAME_PATCHES_H
 

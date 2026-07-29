@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* The fake JNIEnv and JavaVM: everything that is JNI itself rather than a
  * particular Java class. The per-class behaviour lives in hooks/.
  *
@@ -113,7 +114,7 @@ static_assert(kSlotCount <= runtime::memmap::kJniTableSlots,
 /* (class, method) -> guest address of the engine native RegisterNatives bound.
  * Written during JNI_OnLoad, read when a hook calls a native back. */
 std::mutex g_natives_lock;
-std::map<std::pair<std::string, std::string>, std::uint32_t> g_native_methods;
+std::map<std::pair<std::string, std::string>, std::uint64_t> g_native_methods;
 
 /* Element counts for object arrays a hook builds and hands back to the engine.
  *
@@ -124,7 +125,7 @@ std::map<std::pair<std::string, std::string>, std::uint32_t> g_native_methods;
  * array registered here reports its real element count; everything else keeps
  * the byte-size answer, which is what the existing byte-array users rely on. */
 std::mutex g_arraylen_lock;
-std::map<std::uint32_t, std::uint32_t> g_array_lengths;
+std::map<std::uint64_t, std::uint32_t> g_array_lengths;
 
 /* --------------------------------------------------------------- census */
 
@@ -168,14 +169,17 @@ const char *unhooked_answer(char ret_kind) {
 /* --------------------------------------------------------- CallXxxMethod */
 
 /* Resolves the (class, method) the engine is invoking and runs its hook. */
-void dispatch_call(GuestCall &c, char ret_kind, std::uint32_t va) {
-    std::uint32_t method_id = c.regs[2];
+void dispatch_call(GuestCall &c, std::uint32_t thiz, char ret_kind, std::uint64_t va,
+                   bool is_va_list = false, bool is_array = false) {
+    std::uint32_t method_id = c.arg(2);
     std::string class_name, method_name;
 
     DexCall call{c, class_name, method_name};
     call.ret_kind = ret_kind;
-    call.thiz = c.regs[1];
+    call.thiz = thiz;
     call.va = va;
+    call.is_va_list = is_va_list;
+    call.is_array = is_array;
 
     if (c.rt->lookup_method(method_id, class_name, method_name)) {
         MethodHook hook = hook_table().find(class_name, method_name);
@@ -228,7 +232,13 @@ bool ends_with(const char *name, const char *suffix) {
 }
 
 void handle_jni(GuestCall &c, std::uint32_t slot) {
-    std::uint32_t *regs = c.regs;
+    std::uint32_t regs_local[16];
+    if (c.regs64) {
+        for (int i = 0; i < 16; ++i) regs_local[i] = c.arg(i);
+    } else {
+        for (int i = 0; i < 16; ++i) regs_local[i] = c.regs[i];
+    }
+    std::uint32_t *regs = regs_local;
     const char *name = slot < kSlotCount ? kSlotNames[slot] : "<beyond-known-table>";
 
     if (trace::enabled()) {
@@ -239,7 +249,11 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
     if (name_is(name, "GetVersion")) {
         regs[0] = 0x00010006; /* JNI_VERSION_1_6 */
     } else if (name_is(name, "GetJavaVM")) {
-        c.write32(regs[1], kJavaVmPtrAddr);
+        if (c.regs64) {
+            c.write64(c.arg(1), kJavaVmPtrAddr);
+        } else {
+            c.write32(regs[1], kJavaVmPtrAddr);
+        }
         regs[0] = 0; /* JNI_OK */
     }
     /* --- strings ---
@@ -299,10 +313,10 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
              name_is(name, "NewObjectA") || name_is(name, "AllocObject")) {
         const std::uint32_t obj = c.rt->new_object(regs[1]);
         if (!name_is(name, "AllocObject")) { /* AllocObject deliberately skips <init> */
-            const std::uint32_t saved_r1 = regs[1];
-            regs[1] = obj; /* dispatch_call reads `thiz` from r1 */
-            dispatch_call(c, 'v', ends_with(name, "V") || ends_with(name, "A") ? regs[3] : 0);
-            regs[1] = saved_r1;
+            bool is_v = ends_with(name, "V");
+            bool is_a = ends_with(name, "A");
+            std::uint64_t va = (is_v || is_a) ? (c.regs64 ? c.arg64(3) : regs[3]) : 0;
+            dispatch_call(c, obj, 'v', va, is_v, is_a);
         }
         regs[0] = obj;
     }
@@ -415,11 +429,15 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
         else kind = 'i'; /* Int/Short/Byte/Char/Float/Double all come back in r0 */
 
         /* The V and A suffixes are what say the arguments arrive as a list. */
-        bool has_va_list = ends_with(name, "V") || ends_with(name, "A");
-        dispatch_call(c, kind, has_va_list ? regs[3] : 0);
+        bool is_v = ends_with(name, "V");
+        bool is_a = ends_with(name, "A");
+        std::uint64_t va = (is_v || is_a) ? (c.regs64 ? c.arg64(3) : regs[3]) : 0;
+        dispatch_call(c, c.arg(1), kind, va, is_v, is_a);
+        return;
     } else {
         regs[0] = 0; /* every remaining slot: the JNI default */
     }
+    c.set_result(regs_local[0]);
 }
 
 /* ------------------------------------------------------------- the JavaVM */
@@ -438,7 +456,11 @@ void handle_javavm(GuestCall &c, std::uint32_t slot) {
      * landed on garbage: the "exception 0 at pc=0x6090" during
      * applicationWillFinishLaunching. */
     if (slot == 4 || slot == 6 || slot == 7) {
-        c.write32(c.regs[1], kJniEnvPtrAddr);
+        if (c.regs64) {
+            c.write64(c.arg(1), kJniEnvPtrAddr);
+        } else {
+            c.write32(c.arg(1), kJniEnvPtrAddr);
+        }
     }
     c.set_result(0); /* JNI_OK for all of them */
 }
@@ -454,27 +476,51 @@ const char *jni_slot_name(std::uint32_t slot) {
 }
 
 void register_native_method(const std::string &class_name, const std::string &method,
-                            std::uint32_t fn_addr) {
+                            std::uint64_t fn_addr) {
     std::lock_guard<std::mutex> lk(g_natives_lock);
     g_native_methods[std::make_pair(class_name, method)] = fn_addr;
 }
-std::uint32_t find_native_method(const std::string &class_name, const std::string &method) {
+std::uint64_t find_native_method(const std::string &class_name, const std::string &method) {
     std::lock_guard<std::mutex> lk(g_natives_lock);
     auto it = g_native_methods.find(std::make_pair(class_name, method));
     return it == g_native_methods.end() ? 0 : it->second;
 }
 
-void set_array_length(std::uint32_t array, std::uint32_t count) {
+void set_array_length(std::uint64_t array, std::uint32_t count) {
     std::lock_guard<std::mutex> lk(g_arraylen_lock);
     g_array_lengths[array] = count;
 }
 
 std::uint32_t DexCall::arg(int i) const {
+    if (c.regs64) {
+        if (is_array) {
+            /* Call*MethodA: const jvalue* array, 8 bytes per element on 64-bit */
+            return (std::uint32_t)c.read64(va + (std::uint64_t)i * 8);
+        } else if (is_va_list && va != 0) {
+            /* Call*MethodV: AArch64 AAPCS64 va_list struct:
+             * struct { void *__stack; void *__gr_top; void *__vr_top; int __gr_offs; int __vr_offs; }
+             * For JNI methods, the first 3 fixed arguments (env, thiz, methodID) occupy x0..x2.
+             * Vararg arguments start at register x3 (index 0 -> x3, index 1 -> x4... index 4 -> x7).
+             * Arguments 0..4 are in the register save area at (__gr_top - 40 + i * 8).
+             * Arguments 5+ are on the stack at (__stack + (i - 5) * 8). */
+            std::uint64_t stack_ptr = c.read64(va + 0);
+            std::uint64_t gr_top = c.read64(va + 8);
+            if (i < 5) {
+                return (std::uint32_t)c.read64(gr_top - 40 + (std::uint64_t)i * 8);
+            } else {
+                return (std::uint32_t)c.read64(stack_ptr + (std::uint64_t)(i - 5) * 8);
+            }
+        } else {
+            /* Plain Call*Method (no V/A): varargs start at x3 (i=0 -> x3 ... i=4 -> x7, i>=5 -> stack) */
+            if (i < 5) {
+                return (std::uint32_t)c.arg64(i + 3);
+            } else {
+                return (std::uint32_t)c.read64(c.sp64() + (std::uint64_t)(i - 5) * 8);
+            }
+        }
+    }
     if (va == 0) {
-        /* The plain CallXxxMethod variant: arguments start at r3 and spill onto
-         * the stack. Reading them there is possible but has never been needed,
-         * and silently reading the wrong word is exactly the failure mode this
-         * layer exists to avoid -- so say so. */
+        /* The plain CallXxxMethod variant on ARM32 */
         c.log("[dex] %s.%s wants argument %d but was called without a va_list",
               class_name.c_str(), method_name.c_str(), i);
         return 0;
@@ -571,6 +617,7 @@ const HookTable &hook_table() {
         register_google_play(t);
         register_facebook(t);
         register_purchase_driver(t);
+        register_nimble(t);
         return t;
     }();
     return table;
@@ -578,29 +625,54 @@ const HookTable &hook_table() {
 
 void install(pvz2_elf_image_t *img) {
     auto write32 = [&](std::uint32_t addr, std::uint32_t value) {
-        std::memcpy(&img->mem[addr], &value, sizeof(value));
+        std::memcpy(&img->mem[addr], &value, 4);
+    };
+    auto write64 = [&](std::uint32_t addr, std::uint64_t value) {
+        std::memcpy(&img->mem[addr], &value, 8);
     };
 
-    /* One "SVC #(base+i); BX LR" stub per slot, and a table of pointers to
-     * them. Two instructions per stub, 8 bytes apart. */
-    for (std::uint32_t i = 0; i < kSlotCount; ++i) {
-        std::uint32_t stub = kJniStubsAddr + i * 8;
-        write32(stub + 0, 0xEF000000u | (kJniSvcBase + i)); /* SVC #imm24 */
-        write32(stub + 4, 0xE12FFF1Eu);                     /* BX LR      */
-        write32(kJniTableAddr + i * 4, stub);
-    }
-    write32(kJniEnvPtrAddr, kJniTableAddr);
+    if (img->is_64bit) {
+        /* AArch64: SVC #imm16 (0xd4000001 | ((swi & 0xffff) << 5)) and RET (0xd65f03c0).
+         * Function table has 8-byte pointers. */
+        for (std::uint32_t i = 0; i < kSlotCount; ++i) {
+            std::uint32_t stub = kJniStubsAddr + i * 8;
+            std::uint32_t swi = kJniSvcBase + i;
+            write32(stub + 0, 0xd4000001u | ((swi & 0xffffu) << 5)); /* AArch64 SVC #swi */
+            write32(stub + 4, 0xd65f03c0u);                          /* AArch64 RET      */
+            write64(kJniTableAddr + i * 8, stub);
+        }
+        write64(kJniEnvPtrAddr, kJniTableAddr);
 
-    for (std::uint32_t i = 0; i < kJavaVmSlots; ++i) {
-        std::uint32_t stub = kJavaVmStubsAddr + i * 8;
-        write32(stub + 0, 0xEF000000u | (kJavaVmSvcBase + i));
-        write32(stub + 4, 0xE12FFF1Eu);
-        write32(kJavaVmTableAddr + i * 4, stub);
-    }
-    write32(kJavaVmPtrAddr, kJavaVmTableAddr);
+        for (std::uint32_t i = 0; i < kJavaVmSlots; ++i) {
+            std::uint32_t stub = kJavaVmStubsAddr + i * 8;
+            std::uint32_t swi = kJavaVmSvcBase + i;
+            write32(stub + 0, 0xd4000001u | ((swi & 0xffffu) << 5));
+            write32(stub + 4, 0xd65f03c0u);
+            write64(kJavaVmTableAddr + i * 8, stub);
+        }
+        write64(kJavaVmPtrAddr, kJavaVmTableAddr);
+    } else {
+        /* ARM32: SVC #imm24 and BX LR. Function table has 4-byte pointers. */
+        for (std::uint32_t i = 0; i < kSlotCount; ++i) {
+            std::uint32_t stub = kJniStubsAddr + i * 8;
+            write32(stub + 0, 0xEF000000u | (kJniSvcBase + i)); /* SVC #imm24 */
+            write32(stub + 4, 0xE12FFF1Eu);                     /* BX LR      */
+            write32(kJniTableAddr + i * 4, stub);
+        }
+        write32(kJniEnvPtrAddr, kJniTableAddr);
 
-    std::printf("pvz2: [dex] JNIEnv at 0x%08x (%u slots), JavaVM at 0x%08x, %zu method hooks\n",
-                kJniEnvPtrAddr, kSlotCount, kJavaVmPtrAddr, hook_table().size());
+        for (std::uint32_t i = 0; i < kJavaVmSlots; ++i) {
+            std::uint32_t stub = kJavaVmStubsAddr + i * 8;
+            write32(stub + 0, 0xEF000000u | (kJavaVmSvcBase + i));
+            write32(stub + 4, 0xE12FFF1Eu);
+            write32(kJavaVmTableAddr + i * 4, stub);
+        }
+        write32(kJavaVmPtrAddr, kJavaVmTableAddr);
+    }
+
+    std::printf("pvz2: [dex] JNIEnv at 0x%08x (%u slots), JavaVM at 0x%08x, %zu method hooks (%s)\n",
+                kJniEnvPtrAddr, kSlotCount, kJavaVmPtrAddr, hook_table().size(),
+                img->is_64bit ? "64-bit" : "32-bit");
 }
 
 bool owns_svc(std::uint32_t swi) {

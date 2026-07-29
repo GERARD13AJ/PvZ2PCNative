@@ -41,13 +41,10 @@ NO_ASSETS="no"
 JOBS="$(nproc 2>/dev/null || echo 4)"
 VERBOSE="no"
 
-# List of supported Android ABIs inside an APK archive. The script tries them
-# in order so that modern 64-bit devices are preferred over older 32-bit ones.
+# List of supported Android ABIs inside an APK archive. This port emulates
+# 32-bit ARM ELF, so only armeabi-v7a is supported.
 ABIS=(
-    "lib/arm64-v8a/libPVZ2.so"
     "lib/armeabi-v7a/libPVZ2.so"
-    "lib/x86_64/libPVZ2.so"
-    "lib/x86/libPVZ2.so"
 )
 
 # -----------------------------------------------------------------------------

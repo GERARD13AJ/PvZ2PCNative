@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* libc.so -- errno, non-local jumps, process introspection, the stack guard.
  * The leftovers that belong to no single header. */
 
@@ -18,24 +19,8 @@ void c_errno(GuestCall &c) {
     c.set_result(c.errno_addr());
 }
 
-/* Only the handful of codes this port can actually produce are named. Shared by
- * strerror and strerror_r so the two can never disagree. */
 const char *errno_text(std::uint32_t err) {
-    switch (err) {
-        case 2:   return "No such file or directory";
-        case 3:   return "No such process";
-        case 9:   return "Bad file descriptor";
-        case 10:  return "No child processes";
-        case 11:  return "Try again";
-        case 12:  return "Out of memory";
-        case 13:  return "Permission denied";
-        case 16:  return "Device or resource busy";
-        case 22:  return "Invalid argument";
-        case 34:  return "Numerical result out of range";
-        case 97:  return "Address family not supported by protocol";
-        case 110: return "Connection timed out";
-        default:  return "Unknown error";
-    }
+    return std::strerror((int)err);
 }
 
 void c_strerror(GuestCall &c) {
@@ -58,6 +43,10 @@ void c_strerror(GuestCall &c) {
 constexpr std::uint32_t kJmpBufMagic = 0x4A4D5042; /* "JMPB" */
 
 void c_setjmp(GuestCall &c) {
+    if (c.regs64) {
+        c.set_result(0);
+        return;
+    }
     std::uint32_t env = c.arg(0);
     if (env != 0 && c.in_bounds(env, 48)) {
         c.write32(env, kJmpBufMagic);
@@ -69,6 +58,10 @@ void c_setjmp(GuestCall &c) {
 }
 
 void c_longjmp(GuestCall &c) {
+    if (c.regs64) {
+        c.set_result(c.arg(1) ? c.arg(1) : 1u);
+        return;
+    }
     std::uint32_t env = c.arg(0), val = c.arg(1);
     if (env == 0 || !c.in_bounds(env, 48) || c.read32(env) != kJmpBufMagic) {
         c.log("[libc] longjmp with an uninitialised jmp_buf (0x%08x) -- ignoring", env);
@@ -224,9 +217,14 @@ void c_getppid(GuestCall &c) { c.set_result(1); }
  * stores the old action; failing there would be a startup error path taken for
  * no reason. */
 void c_sigaction(GuestCall &c) {
+    const std::uint32_t sig = c.arg(0);
+    if (sig == 34) {
+        c.log("pvz2: [trace] intercepted sigaction for signal 34 (SIGRTMIN+6)");
+    }
     const std::uint32_t oact = c.arg(2);
     if (oact != 0) {
-        for (std::uint32_t i = 0; i < 16; i += 4) c.write32(oact + i, 0);
+        const std::uint32_t oact_size = c.regs64 ? 48 : 16;
+        for (std::uint32_t i = 0; i < oact_size; i += 4) c.write32(oact + i, 0);
     }
     c.set_result(0);
 }
@@ -379,8 +377,12 @@ void c_mmap(GuestCall &c) {
         warned = true;
         c.log("[libc] mmap() -- refused (MAP_FAILED/ENOMEM); callers fall back to malloc");
     }
+    if (c.arg(4) == 0x4000) {
+        c.log("pvz2: [trace] mmap llamado sobre el OBB (fd=0x4000)");
+    }
     c.set_errno(12 /* ENOMEM */);
-    c.set_result((std::uint32_t)-1);
+    if (c.regs64) c.set_result64((std::uint64_t)-1);
+    else c.set_result((std::uint32_t)-1);
 }
 
 /* munmap of something mmap never handed out. Succeeding is right: the caller is
@@ -501,6 +503,19 @@ void register_libc_misc(ImportTable &t) {
     t.add("__assert2", c_assert2);
     t.add("__aeabi_atexit", c_aeabi_atexit);
 
+    /* --- added for AArch64 / Reflourished --- */
+    t.add("getauxval", [](GuestCall &c) {
+        std::uint32_t type = c.arg(0);
+        c.set_result((type == 16) ? 0x7fu : 0u);
+    });
+    t.add("sigfillset", [](GuestCall &c) { c.set_result(0); });
+    t.add("sigemptyset", [](GuestCall &c) { c.set_result(0); });
+    t.add("sigaddset", [](GuestCall &c) { c.set_result(0); });
+    t.add("sigdelset", [](GuestCall &c) { c.set_result(0); });
+    t.add("sigprocmask", [](GuestCall &c) { c.set_result(0); });
+    t.add("sigsetjmp", [](GuestCall &c) { c.set_result(0); });
+    t.add("__sigsetjmp", [](GuestCall &c) { c.set_result(0); });
+    t.add("mbtowc", [](GuestCall &c) { c.set_result(1); });
     /* --- added for 9.6.1 --- */
     t.add("strerror_r", c_strerror_r);
 

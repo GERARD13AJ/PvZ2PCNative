@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 /* SDL audio sink for the emulated OpenSL buffer-queue player -- see
  * include/pvz2native/audio/audio_output.h for the threading contract.
  *

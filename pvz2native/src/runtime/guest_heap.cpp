@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 #include <pvz2native/runtime/guest_heap.h>
 
 #include <pvz2native/config.h>
@@ -86,9 +87,9 @@ uint32_t GuestHeap::alloc(uint32_t n, uint32_t lr) {
 uint32_t GuestHeap::alloc_aligned(uint32_t n, uint32_t align, uint32_t lr) {
     /* Round the request up to a power of two, as the C standard requires of the
      * caller anyway, so the mask below is valid for anything we are handed. */
-    uint32_t pow2 = 8;
+    uint32_t pow2 = 16;
     while (pow2 < align && pow2 < 0x10000000u) pow2 <<= 1;
-    if (pow2 <= 8) return alloc(n, lr);
+    if (pow2 <= 16) return alloc(n, lr);
 
     std::lock_guard<std::mutex> lock(lock_);
     if (n == 0) n = 1;
