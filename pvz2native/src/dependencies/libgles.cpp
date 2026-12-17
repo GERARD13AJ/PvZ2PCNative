@@ -47,10 +47,45 @@ namespace {
  * maximised window. Only the composite draws to framebuffer 0. */
 std::atomic<GLuint> g_bound_fbo{0};
 
+/* M0.8.46: the rest of the guest-visible GL state our wrappers need, mirrored
+ * from the calls that change it instead of asked of the driver. Every
+ * glGet* or glGetError is a round trip: with NVIDIA's threaded optimization the
+ * calling thread signals the driver's worker and waits for it to drain
+ * (SetEvent + a GetExitCodeThread liveness check, both syscalls). The
+ * sampling profiler put that at ~23% of the window thread on the seed
+ * chooser -- about 4 ms of an 18.8 ms frame -- all of it from the queries
+ * below, made on EVERY draw. Only the guest's own GL calls change this state:
+ * the host's present path (main.c) saves and restores whatever it binds. */
+std::atomic<GLuint> g_current_program{0};
+std::atomic<GLenum> g_active_texture{GL_TEXTURE0};
+constexpr unsigned kShadowTextureUnits = 32;
+std::atomic<GLuint> g_texture_2d[kShadowTextureUnits];
+
+unsigned active_unit_index() {
+    const GLenum unit = g_active_texture.load(std::memory_order_relaxed);
+    return unit >= GL_TEXTURE0 && unit < GL_TEXTURE0 + kShadowTextureUnits
+               ? (unsigned)(unit - GL_TEXTURE0) : 0u;
+}
+
+/* M0.8.46: our own diagnostic glGetError calls around DRAWS (not the guest's)
+ * run for the first 4000 checks -- about the first 2000 draws, i.e. boot up to
+ * the title screen, where every past GL bug showed up -- and afterwards only
+ * with [gl] strict = 1. Texture uploads are rare and always checked (see
+ * report_gl_error's `always`). Errors are never hidden from the guest: its own
+ * glGetError still reaches the driver. */
+bool gl_error_checks_enabled() {
+    static std::atomic<std::uint32_t> left{4000};
+    if (pvz2_config()->gl_strict != 0) return true;
+    if (left.load(std::memory_order_relaxed) == 0) return false;
+    left.fetch_sub(1, std::memory_order_relaxed);
+    return true;
+}
+
 /* Drains the host GL error queue after an operation the guest never checks
  * itself. Budgeted, so a per-frame error cannot flood the log. */
-void report_gl_error(GuestCall &c, const char *what) {
+void report_gl_error(GuestCall &c, const char *what, bool always = false) {
     static std::atomic<std::uint32_t> budget{24};
+    if (!always && !gl_error_checks_enabled()) return;
     GLenum err = glGetError();
     if (err == GL_NO_ERROR) return;
     if (budget.load(std::memory_order_relaxed) == 0) return;
@@ -62,6 +97,7 @@ void report_gl_error(GuestCall &c, const char *what) {
  * full state dump. Kept separate because it must not consume the error queue
  * silently once the report budget runs out. */
 bool gl_peek_error_for_draw(GuestCall &c, const char *what) {
+    if (!gl_error_checks_enabled()) return false;
     GLenum err = glGetError();
     if (err == GL_NO_ERROR) return false;
     static std::atomic<std::uint32_t> budget{24};
@@ -73,6 +109,7 @@ bool gl_peek_error_for_draw(GuestCall &c, const char *what) {
 }
 
 void gl_glActiveTexture(GuestCall &c) {
+    g_active_texture.store((GLenum)c.arg(0), std::memory_order_relaxed);
     glActiveTexture(c.arg(0));
 }
 
@@ -238,9 +275,11 @@ void probe_composite_texture(GuestCall &c, std::uint32_t draw_index) {
  * remaining suspect is where its vertices actually are. Client-side arrays, so
  * the data is readable straight from the pointers the driver holds. */
 void probe_composite_geometry(GuestCall &c, GLint first, GLsizei count, std::uint32_t draw_index) {
-    GLint program = 0;
+    GLint program = 0, fbo = 0;
     glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-    c.log("[gl] draw #%u geometry: program=%d first=%d count=%d", draw_index, program, first, count);
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    c.log("[gl] draw #%u geometry: program=%d fbo=%d first=%d count=%d",
+          draw_index, program, fbo, first, count);
     if (count <= 0) {
         c.log("[gl]   count is %d -- the draw covers nothing at all", count);
         return;
@@ -359,6 +398,64 @@ void probe_composite_geometry(GuestCall &c, GLint first, GLsizei count, std::uin
         c.log("[gl]   <-- COLOUR WRITES ARE MASKED OFF: the draw cannot change the screen");
     }
 
+    /* States not covered by the usual GLES2 draw dump, but still capable of
+     * discarding or transforming every fragment in a desktop compatibility
+     * context. Query, do not modify: this probe must not conceal the fault. */
+    const GLenum kAlphaTest = 0x0BC0;
+    const GLenum kAlphaTestFunc = 0x0BC1;
+    const GLenum kAlphaTestRef = 0x0BC2;
+    const GLenum kColorLogicOp = 0x0BF2;
+    const GLenum kLogicOpMode = 0x0BF0;
+    const GLenum kMultisample = 0x809D;
+    const GLenum kSampleAlphaToCoverage = 0x809E;
+    const GLenum kSampleCoverage = 0x80A0;
+    const GLenum kSampleCoverageValue = 0x80AA;
+    const GLenum kSampleCoverageInvert = 0x80AB;
+    const GLenum kFramebufferSrgb = 0x8DB9;
+    const GLenum kDepthClamp = 0x864F;
+    const GLenum kMaxClipPlanes = 0x0D32;
+    const GLenum kClipPlane0 = 0x3000;
+
+    GLint alpha_func = 0, logic_mode = 0, polygon_mode[2] = {0, 0};
+    GLint max_clip_planes = 0, read_buffer = 0, draw_buffer = 0;
+    GLfloat alpha_ref = 0.0f, sample_coverage_value = 0.0f, clear_color[4] = {0, 0, 0, 0};
+    GLboolean sample_coverage_invert = GL_FALSE;
+    glGetIntegerv((GLenum)kAlphaTestFunc, &alpha_func);
+    glGetFloatv((GLenum)kAlphaTestRef, &alpha_ref);
+    glGetIntegerv((GLenum)kLogicOpMode, &logic_mode);
+    glGetIntegerv(GL_POLYGON_MODE, polygon_mode);
+    glGetFloatv(kSampleCoverageValue, &sample_coverage_value);
+    glGetBooleanv(kSampleCoverageInvert, &sample_coverage_invert);
+    glGetIntegerv(kMaxClipPlanes, &max_clip_planes);
+    glGetIntegerv(GL_READ_BUFFER, &read_buffer);
+    glGetIntegerv(GL_DRAW_BUFFER, &draw_buffer);
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, clear_color);
+
+    const GLint alpha_test = glIsEnabled(kAlphaTest) ? 1 : 0;
+    const GLint logic_op = glIsEnabled(kColorLogicOp) ? 1 : 0;
+    const GLint multisample = glIsEnabled(kMultisample) ? 1 : 0;
+    const GLint sample_alpha = glIsEnabled(kSampleAlphaToCoverage) ? 1 : 0;
+    const GLint sample_coverage = glIsEnabled(kSampleCoverage) ? 1 : 0;
+    const GLint framebuffer_srgb = glIsEnabled(kFramebufferSrgb) ? 1 : 0;
+    const GLint depth_clamp = glIsEnabled(kDepthClamp) ? 1 : 0;
+    unsigned clip_mask = 0;
+    if (max_clip_planes < 0) max_clip_planes = 0;
+    if (max_clip_planes > 8) max_clip_planes = 8;
+    for (GLint i = 0; i < max_clip_planes; ++i) {
+        if (glIsEnabled(kClipPlane0 + (GLenum)i)) clip_mask |= 1u << i;
+    }
+
+    c.log("[gl]   extra-state: alpha_test=%d func=0x%04x ref=%.3f logic_op=%d mode=0x%04x "
+          "polygon=%04x/%04x multisample=%d alpha_to_coverage=%d sample_coverage=%d "
+          "coverage_value=%.3f coverage_invert=%d",
+          alpha_test, (unsigned)alpha_func, alpha_ref, logic_op, (unsigned)logic_mode,
+          (unsigned)polygon_mode[0], (unsigned)polygon_mode[1], multisample, sample_alpha,
+          sample_coverage, sample_coverage_value, (int)sample_coverage_invert);
+    c.log("[gl]   extra-buffer-state: fbo=%d draw=0x%04x read=0x%04x framebuffer_srgb=%d "
+          "depth_clamp=%d clip_planes=0x%02x clear=%.3f,%.3f,%.3f,%.3f",
+          fbo, (unsigned)draw_buffer, (unsigned)read_buffer, framebuffer_srgb, depth_clamp,
+          clip_mask, clear_color[0], clear_color[1], clear_color[2], clear_color[3]);
+
     for (GLuint a = 0; a < 8; ++a) {
         GLint enabled = 0;
         glGetVertexAttribiv(a, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &enabled);
@@ -437,6 +534,14 @@ void log_gl_step(GuestCall &c, const char *what, int a, int b) {
     c.log("[gl-order] fbo=%d program=%d  %s(%d, %d)", fbo, program, what, a, b);
 }
 
+/* M0.8.44: per-frame record of the draws into the window (framebuffer 0)
+ * and the texture the last one sampled. 13.5.2 composes its whole frame in
+ * an offscreen 1365x768 target and then draws ONE quad into the window --
+ * a quad whose size comes out wrong here (zoomed or shrunk), while the
+ * texture itself holds the complete, correct frame. */
+std::atomic<std::uint32_t> g_frame_window_draws{0};
+std::atomic<std::uint32_t> g_frame_window_texture{0};
+
 void gl_glDrawArrays(GuestCall &c) {
     /* The composite pass is the draw that happens with the window bound.
      *
@@ -445,11 +550,18 @@ void gl_glDrawArrays(GuestCall &c) {
      * probes have to run on a WORKING draw and a BROKEN one and be compared --
      * running them once, on draw #0, described only the frame that works. */
     std::uint32_t composite_index = 0;
+    const GLint draw_fbo = (GLint)g_bound_fbo.load(std::memory_order_relaxed);
     {
-        GLint fbo = 0;
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+        const GLint fbo = draw_fbo; /* M0.8.46: mirrored, not queried */
         if (fbo == 0) {
             composite_index = g_composite_draws.fetch_add(1, std::memory_order_relaxed);
+            /* M0.8.44: remember what the window-bound draw samples, so the host
+             * can present that texture itself (see pvz2_gl_take_present_texture). */
+            {
+                const GLuint tex = g_texture_2d[0].load(std::memory_order_relaxed);
+                g_frame_window_draws.fetch_add(1, std::memory_order_relaxed);
+                g_frame_window_texture.store((std::uint32_t)tex, std::memory_order_relaxed);
+            }
             if (composite_index == 0 || composite_index == 600 || composite_index == 1200) {
                 probe_composite_texture(c, composite_index);
                 probe_composite_geometry(c, (GLint)c.arg(1), (GLsizei)c.arg(2), composite_index);
@@ -476,7 +588,7 @@ void gl_glDrawArrays(GuestCall &c) {
      * error left behind by some earlier call would otherwise be blamed on this
      * draw -- and the draw-state dump would then describe perfectly valid
      * state, which is misleading rather than merely useless. */
-    {
+    if (gl_error_checks_enabled()) {
         GLenum stale = glGetError();
         if (stale != GL_NO_ERROR) {
             static std::atomic<std::uint32_t> budget{6};
@@ -501,14 +613,16 @@ void gl_glDrawArrays(GuestCall &c) {
      * non-black, the frame is being lost after this point (swap, or a later
      * pass); if they are black, the draw genuinely produces black. */
     {
-        GLint fbo = 0;
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+        const GLint fbo = draw_fbo; /* a draw does not change the binding */
         if (fbo == 0) {
             const std::uint32_t n = composite_index; /* same draw the probes described */
             if (n < 6000 && (n % 600) == 0) {
-                GLint vp[4] = {0, 0, 0, 0};
+                GLint vp[4] = {0, 0, 0, 0}, read_buffer = 0;
                 glGetIntegerv(GL_VIEWPORT, vp);
+                glGetIntegerv(GL_READ_BUFFER, &read_buffer);
                 unsigned nonblack = 0, peak = 0;
+                char rgba_samples[256] = {0};
+                std::size_t sample_used = 0;
                 for (int gy = 1; gy <= 3; ++gy) {
                     for (int gx = 1; gx <= 3; ++gx) {
                         GLubyte px[4] = {0, 0, 0, 0};
@@ -517,10 +631,19 @@ void gl_glDrawArrays(GuestCall &c) {
                         const unsigned lum = (unsigned)px[0] + px[1] + px[2];
                         if (lum > 0) ++nonblack;
                         if (lum > peak) peak = lum;
+                        const int wrote = std::snprintf(rgba_samples + sample_used,
+                                                        sizeof(rgba_samples) - sample_used,
+                                                        "%s%u,%u,%u,%u",
+                                                        sample_used == 0 ? "" : " | ",
+                                                        (unsigned)px[0], (unsigned)px[1],
+                                                        (unsigned)px[2], (unsigned)px[3]);
+                        if (wrote > 0 && (std::size_t)wrote < sizeof(rgba_samples) - sample_used)
+                            sample_used += (std::size_t)wrote;
                     }
                 }
                 c.log("[gl] after composite draw #%u: window viewport %dx%d -- %u/9 pixels "
-                      "non-black (brightest sum=%u)", n, vp[2], vp[3], nonblack, peak);
+                      "non-black (brightest sum=%u), read_buffer=0x%04x, RGBA=%s",
+                      n, vp[2], vp[3], nonblack, peak, (unsigned)read_buffer, rgba_samples);
             }
         }
     }
@@ -528,7 +651,7 @@ void gl_glDrawArrays(GuestCall &c) {
 
 void gl_glDrawElements(GuestCall &c) {
     glDrawElements(c.arg(0), c.arg(1), c.arg(2), c.ptr(c.arg(3)));
-    report_gl_error(c, "glDrawElements");
+    report_gl_error(c, "glDrawElements"); /* gated: see gl_error_checks_enabled */
 }
 
 void gl_glViewport(GuestCall &c) {
@@ -537,54 +660,62 @@ void gl_glViewport(GuestCall &c) {
     /* A zero-width viewport makes every subsequent draw a no-op the driver
      * accepts without error, which is how a whole pass can silently disappear.
      *
-     * Every frame does exactly this: the scene is rendered into an FBO with a
-     * correct viewport (0,0,1365,768), then the engine binds framebuffer 0 --
-     * the window -- with viewport (0,0,0,1280) and composites. Width 0, so
-     * nothing ever reaches the screen. The values come from sub_ABC650, which
-     * reads x/y/w/h out of a render-state cache at stride 124; w lands on what
-     * should be y and h on what should be w, i.e. the cached entry is one slot
-     * out. Where that shift comes from is still unknown.
+     * ROOT CAUSE (M0.8.5): The engine renders the scene into an offscreen FBO
+     * with a correct viewport, THEN binds framebuffer 0 (the window) with
+     * viewport (0,0,0,1280) for the composite pass. Width 0 -> projection
+     * matrix computes 2/0 = inf -> screenMatrix becomes NaN/Inf -> vertices
+     * become NaN -> rasterizer emits 0 fragments -> black screen.
      *
-     * Overriding with the drawable size was tried once BEFORE the boot was
-     * fixed and dismissed as "changed nothing visible" -- correctly, back then:
-     * no resource group had loaded, so there was nothing to composite. Now the
-     * menu's textures do load, which makes the substitution worth having.
-     * [gl] no_viewport_fix=1 restores the uncorrected behaviour. */
+     * The values come from sub_ABC650 (render-state cache, stride 124 bytes).
+     * The cache entry is ONE SLOT OUT: w lands where y should be, h lands where
+     * w should be. This corrupts BOTH the scene pass (FBO) and composite pass.
+     *
+     * PREVIOUS FIX: Only corrected framebuffer 0 (composite). That was too late -
+     * the scene pass already corrupted screenMatrix.
+     *
+     * NEW FIX (M0.8.6): Correct degenerate viewport (w==0 || h==0) on ANY FBO,
+     * not just framebuffer 0. The scene pass FBO also needs valid dimensions
+     * so screenMatrix stays finite for the subsequent composite. */
     const bool disabled = pvz2_config()->gl_no_viewport_fix != 0;
     const std::uint32_t dw = pvz2_surface_width();
     const std::uint32_t dh = pvz2_surface_height();
     const bool have_drawable = !disabled && dw != 0 && dh != 0;
+    const bool is_window_fb = g_bound_fbo.load(std::memory_order_relaxed) == 0;
 
-    /* Any viewport on framebuffer 0 is a composite to the window, and it must
-     * fill the window whatever size it is now -- otherwise a maximised or
-     * dragged window shows the fixed-resolution picture in one corner. The
-     * engine sizes this viewport from its own render resolution (or leaves it
-     * zero-width, the original bug below), neither of which tracks the real
-     * window, so override it with the current drawable size. Scene passes into
-     * an offscreen FBO keep their own viewport untouched. */
-    if (have_drawable && g_bound_fbo.load(std::memory_order_relaxed) == 0) {
-        if (x != 0 || y != 0 || w != dw || h != dh) {
-            static std::atomic<std::uint32_t> budget{3};
-            if (budget.load(std::memory_order_relaxed) > 0) {
-                budget.fetch_sub(1, std::memory_order_relaxed);
-                c.log("[gl] window viewport(%u,%u,%u,%u) -> filling drawable %ux%u", x, y, w, h, dw, dh);
-            }
+    /* Diagnostic log (budgeted): shows what the engine actually passed, and LR. */
+    if (have_drawable && (w == 0 || h == 0)) {
+        static std::atomic<std::uint32_t> budget{8};
+        if (budget.load(std::memory_order_relaxed) > 0) {
+            budget.fetch_sub(1, std::memory_order_relaxed);
+            c.log("[gl] degenerate viewport(%u,%u,%u,%u) fb=%s lr=0x%08x -> substituting drawable %ux%u",
+                  x, y, w, h, is_window_fb ? "window" : "FBO", c.lr(), dw, dh);
+        }
+    }
+
+    /* Fix degenerate viewport on ANY framebuffer (window or offscreen FBO).
+     * The scene pass (FBO) must have valid dimensions to produce a finite
+     * screenMatrix; the composite pass (window) must fill the window. */
+    if (have_drawable && (w == 0 || h == 0)) {
+        x = 0;
+        y = 0;
+        w = dw;
+        h = dh;
+    }
+
+    /* Additional window-specific fix: force composite to fill current drawable
+     * size (handles resize/maximise). Only applies to framebuffer 0. */
+    if (have_drawable && is_window_fb && (x != 0 || y != 0 || w != dw || h != dh)) {
+        static std::atomic<std::uint32_t> budget{3};
+        if (budget.load(std::memory_order_relaxed) > 0) {
+            budget.fetch_sub(1, std::memory_order_relaxed);
+            c.log("[gl] window viewport(%u,%u,%u,%u) -> filling drawable %ux%u", x, y, w, h, dw, dh);
         }
         x = 0;
         y = 0;
         w = dw;
         h = dh;
-    } else if (w == 0 || h == 0) {
-        /* A zero-width viewport on an FBO would make the pass a silent no-op.
-         * Unlikely off framebuffer 0, but substitute defensively. */
-        static std::atomic<std::uint32_t> budget{3};
-        if (have_drawable && budget.load(std::memory_order_relaxed) > 0) {
-            budget.fetch_sub(1, std::memory_order_relaxed);
-            c.log("[gl] degenerate viewport(%u,%u,%u,%u) lr=0x%08x -- substituting the drawable size",
-                  x, y, w, h, c.lr());
-        }
-        if (have_drawable) { x = 0; y = 0; w = dw; h = dh; }
     }
+
     glViewport(x, y, w, h);
 }
 
@@ -637,6 +768,8 @@ void probe_framebuffer_contents(GuestCall &c, GLuint fbo) {
      * still reading as "has content" if only RGB is summed, which is what the
      * earlier version of this probe did. */
     unsigned nonblack = 0, peak = 0, alpha_min = 255, alpha_max = 0;
+    char rgba_samples[256] = {0};
+    std::size_t sample_used = 0;
     for (int gy = 1; gy <= 3; ++gy) {
         for (int gx = 1; gx <= 3; ++gx) {
             GLubyte px[4] = {0, 0, 0, 0};
@@ -648,6 +781,14 @@ void probe_framebuffer_contents(GuestCall &c, GLuint fbo) {
             if (lum > peak) peak = lum;
             if (px[3] < alpha_min) alpha_min = px[3];
             if (px[3] > alpha_max) alpha_max = px[3];
+            const int wrote = std::snprintf(rgba_samples + sample_used,
+                                            sizeof(rgba_samples) - sample_used,
+                                            "%s%u,%u,%u,%u",
+                                            sample_used == 0 ? "" : " | ",
+                                            (unsigned)px[0], (unsigned)px[1],
+                                            (unsigned)px[2], (unsigned)px[3]);
+            if (wrote > 0 && (std::size_t)wrote < sizeof(rgba_samples) - sample_used)
+                sample_used += (std::size_t)wrote;
         }
     }
     c.log("[gl] fbo %u contents (unbind #%u): attachment type=0x%04x name=%d viewport=%d,%d %dx%d -- "
@@ -655,6 +796,7 @@ void probe_framebuffer_contents(GuestCall &c, GLuint fbo) {
           fbo, n, (unsigned)att_type, att_name, vp[0], vp[1], vp[2], vp[3], nonblack, peak,
           alpha_min, alpha_max,
           alpha_max == 0 ? "  <-- ALPHA IS ZERO EVERYWHERE" : "");
+    c.log("[gl] fbo %u RGBA samples (row-major 3x3): %s", fbo, rgba_samples);
 }
 
 void gl_glBindFramebuffer(GuestCall &c) {
@@ -662,15 +804,17 @@ void gl_glBindFramebuffer(GuestCall &c) {
     /* Probe on the way OUT of an offscreen target: that is the only moment the
      * scene is finished and still readable. */
     if (c.arg(1) == 0) {
-        GLint current = 0;
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &current);
-        if (current != 0) probe_framebuffer_contents(c, (GLuint)current);
+        const GLuint current = g_bound_fbo.load(std::memory_order_relaxed);
+        if (current != 0) probe_framebuffer_contents(c, current);
     }
     g_bound_fbo.store((GLuint)c.arg(1), std::memory_order_relaxed);
     glBindFramebuffer(c.arg(0), c.arg(1));
 }
 
 void gl_glBindTexture(GuestCall &c) {
+    if (c.arg(0) == GL_TEXTURE_2D) {
+        g_texture_2d[active_unit_index()].store((GLuint)c.arg(1), std::memory_order_relaxed);
+    }
     glBindTexture(c.arg(0), c.arg(1));
 }
 
@@ -917,7 +1061,7 @@ void gl_glCompressedTexImage2D(GuestCall &c) {
         if (etc1_decode((const std::uint8_t *)data, imageSize, width, height, rgb)) {
             glTexImage2D(c.arg(0), level, 0x8051 /* GL_RGB8 */, width, height, 0,
                          0x1907 /* GL_RGB */, 0x1401 /* GL_UNSIGNED_BYTE */, rgb.data());
-            report_gl_error(c, "glTexImage2D(ETC1->RGB8)");
+            report_gl_error(c, "glTexImage2D(ETC1->RGB8)", true);
             return;
         }
         /* Undersized source -- fall through to the raw upload, which at worst
@@ -929,7 +1073,7 @@ void gl_glCompressedTexImage2D(GuestCall &c) {
 
     /* Did the driver accept it? A GL_INVALID_ENUM here is the whole bug: the
      * format is not supported and this texture is now black. */
-    report_gl_error(c, "glCompressedTexImage2D");
+    report_gl_error(c, "glCompressedTexImage2D", true);
 }
 
 void gl_glCreateProgram(GuestCall &c) {
@@ -945,6 +1089,13 @@ void gl_glCullFace(GuestCall &c) {
 }
 
 void gl_glDeleteFramebuffers(GuestCall &c) {
+    const GLuint *ids = (const GLuint *)c.ptr(c.arg(1));
+    for (std::uint32_t i = 0; ids != nullptr && i < c.arg(0); ++i) {
+        /* Deleting the bound framebuffer rebinds 0 (GLES 2.0 4.4.1). */
+        if (ids[i] != 0 && ids[i] == g_bound_fbo.load(std::memory_order_relaxed)) {
+            g_bound_fbo.store(0, std::memory_order_relaxed);
+        }
+    }
     glDeleteFramebuffers(c.arg(0), (GLuint *)c.ptr(c.arg(1)));
 }
 
@@ -957,6 +1108,16 @@ void gl_glDeleteShader(GuestCall &c) {
 }
 
 void gl_glDeleteTextures(GuestCall &c) {
+    const GLuint *ids = (const GLuint *)c.ptr(c.arg(1));
+    for (std::uint32_t i = 0; ids != nullptr && i < c.arg(0); ++i) {
+        /* A deleted texture that is bound reverts that binding to 0. */
+        if (ids[i] == 0) continue;
+        for (unsigned u = 0; u < kShadowTextureUnits; ++u) {
+            if (g_texture_2d[u].load(std::memory_order_relaxed) == ids[i]) {
+                g_texture_2d[u].store(0, std::memory_order_relaxed);
+            }
+        }
+    }
     glDeleteTextures(c.arg(0), (const GLuint *)c.ptr(c.arg(1)));
 }
 
@@ -1175,24 +1336,76 @@ void gl_glShaderSource(GuestCall &c) {
 
     adapt_shader_source(src);
 
-    /* [gl] flat_fragment=1 replaces every fragment shader's body with a constant
-     * magenta output, keeping its declarations so it still links against the same
-     * attributes and uniforms.
-     *
-     * This is a bisection, not a fix. The composite draw has had every input
-     * verified -- geometry, matrix, attribute indices, vertex data, source
-     * texture, sampler, shader source, blend, scissor, depth, stencil, cull,
-     * colour mask, frame order, GL errors -- and still puts nothing on the
-     * window, while an identical draw earlier in the run does. Emitting a
-     * constant splits what is left in two: a magenta window means the draw
-     * rasterises and the fault is in the sampling; a black one means it produces
-     * no fragments at all. */
+    /* GL fragment bisection controls. These replace only the function body;
+     * declarations remain intact so programs still link against the engine's
+     * varying/uniform interface. flat_fragment retains its original constant-
+     * magenta meaning. fragment_probe then splits the normal expression into
+     * raw texture sampling, vertex colour, un-premultiplied product or UVs. */
+    GLint shader_type = 0;
+    glGetShaderiv(shader, GL_SHADER_TYPE, &shader_type);
+    const bool fragment_shader = shader_type == GL_FRAGMENT_SHADER;
     const bool flat = pvz2_config()->gl_flat_fragment != 0;
-    if (flat && src.find("gl_FragColor") != std::string::npos) {
-        const size_t body = src.find("void main");
-        if (body != std::string::npos) {
-            src.resize(body);
-            src += "void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }\n";
+    const unsigned fragment_probe = pvz2_config()->gl_fragment_probe;
+
+    const bool composite_fragment =
+        src.find("texVarying0") != std::string::npos &&
+        src.find("colorVarying") != std::string::npos &&
+        src.find("sampler2D tex") != std::string::npos;
+
+    if (fragment_shader && src.find("gl_FragColor") != std::string::npos &&
+        (flat || composite_fragment)) {
+        const char *diagnostic_body = nullptr;
+        const char *diagnostic_name = nullptr;
+
+        if (flat) {
+            diagnostic_body = "void main() { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); }\n";
+            diagnostic_name = "flat-magenta";
+        } else {
+            switch (fragment_probe) {
+                case 1:
+                    diagnostic_body = "void main() { gl_FragColor = texture2D(tex, texVarying0.xy); }\n";
+                    diagnostic_name = "raw-texture";
+                    break;
+                case 2:
+                    diagnostic_body = "void main() { gl_FragColor = colorVarying; }\n";
+                    diagnostic_name = "vertex-colour";
+                    break;
+                case 3:
+                    diagnostic_body = "void main() { gl_FragColor = texture2D(tex, texVarying0.xy) * colorVarying; }\n";
+                    diagnostic_name = "texture-times-colour";
+                    break;
+                case 4:
+                    diagnostic_body = "void main() { gl_FragColor = vec4(texVarying0.xy, 0.0, 1.0); }\n";
+                    diagnostic_name = "uv-gradient";
+                    break;
+                case 5:
+                    diagnostic_body = "void main() { lowp vec4 color = texture2D(tex, texVarying0.xy) * colorVarying; gl_FragColor = color; }\n";
+                    diagnostic_name = "local-colour-no-alpha-multiply";
+                    break;
+                case 6:
+                    diagnostic_body = "void main() { lowp vec4 color = texture2D(tex, texVarying0.xy) * colorVarying; color.rgb *= color.a; gl_FragColor = color; }\n";
+                    diagnostic_name = "local-colour-with-alpha-multiply";
+                    break;
+                case 7:
+                    diagnostic_body = "void main() { lowp vec4 color = texture2D(tex, texVarying0.xy) * colorVarying; gl_FragColor = vec4(color.a, color.a, color.a, 1.0); }\n";
+                    diagnostic_name = "local-alpha-as-grey";
+                    break;
+                case 8:
+                    diagnostic_body = "void main() { lowp vec4 color = texture2D(tex, texVarying0.xy) * colorVarying; gl_FragColor = vec4(color.rgb * vec3(color.a), color.a); }\n";
+                    diagnostic_name = "explicit-rgb-times-vec3-alpha";
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        if (diagnostic_body != nullptr) {
+            const size_t body = src.find("void main");
+            if (body != std::string::npos) {
+                src.resize(body);
+                src += diagnostic_body;
+                c.log("[gl] fragment diagnostic shader=%u mode=%s", shader, diagnostic_name);
+            }
         }
     }
 
@@ -1209,9 +1422,40 @@ void gl_glTexEnvf(GuestCall &c) {
     glTexEnvf(c.arg(0), c.arg(1), c.argf(2));
 }
 
+/* M0.8.44: a guest NULL `pixels` must stay NULL. GuestCall::ptr(0) is the
+ * address of guest memory 0 (in bounds, so not nullptr), and passing it
+ * uploaded the emulator's low memory -- JNI tables, trampolines -- as the
+ * picture of every render target the game creates empty. That was the band
+ * of coloured noise on screen at start-up. NULL here means "allocate only";
+ * the storage is filled with zeros, which is what Android drivers hand back
+ * in practice and what the game's first frames assume. */
+std::size_t texel_bytes(GLenum format, GLenum type) {
+    if (type == GL_UNSIGNED_SHORT_5_6_5 || type == GL_UNSIGNED_SHORT_4_4_4_4 ||
+        type == GL_UNSIGNED_SHORT_5_5_5_1)
+        return 2;
+    switch (format) {
+        case GL_ALPHA:
+        case GL_LUMINANCE: return 1;
+        case GL_LUMINANCE_ALPHA: return 2;
+        case GL_RGB: return 3;
+        default: return 4;
+    }
+}
+
 void gl_glTexImage2D(GuestCall &c) {
+    const void *pixels = c.arg(8) != 0 ? c.ptr(c.arg(8)) : nullptr;
+    static std::vector<std::uint8_t> zeros;
+    if (pixels == nullptr) {
+        const std::size_t w = c.arg(3), h = c.arg(4);
+        const std::size_t row = (w * texel_bytes(c.arg(6), c.arg(7)) + 7u) & ~std::size_t{7};
+        const std::size_t bytes = row * h;
+        if (bytes != 0 && bytes <= (64u << 20)) {
+            if (zeros.size() < bytes) zeros.assign(bytes, 0);
+            pixels = zeros.data();
+        }
+    }
     glTexImage2D(c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg(5),
-                              c.arg(6), c.arg(7), c.ptr(c.arg(8)));
+                              c.arg(6), c.arg(7), pixels);
 }
 
 void gl_glTexParameteri(GuestCall &c) {
@@ -1220,7 +1464,7 @@ void gl_glTexParameteri(GuestCall &c) {
 
 void gl_glTexSubImage2D(GuestCall &c) {
     glTexSubImage2D(c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg(5),
-                                  c.arg(6), c.arg(7), c.ptr(c.arg(8)));
+                                  c.arg(6), c.arg(7), c.arg(8) != 0 ? c.ptr(c.arg(8)) : nullptr);
 }
 
 void gl_glUniform1i(GuestCall &c) {
@@ -1277,8 +1521,7 @@ void gl_glUniformMatrix4fv(GuestCall &c) {
      * Re-resolving against the bound program fixes it without touching the
      * engine's caching. Only done when the program has exactly one mat4, so a
      * shader with several is never second-guessed. */
-    GLint program = 0;
-    glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+    const GLint program = (GLint)g_current_program.load(std::memory_order_relaxed); /* M0.8.46 */
     if (program != 0) {
         const GLint actual = sole_mat4_location((GLuint)program);
         if (actual >= 0 && actual != loc) {
@@ -1294,73 +1537,113 @@ void gl_glUniformMatrix4fv(GuestCall &c) {
 
     const GLfloat *m = (const GLfloat *)c.ptr(c.arg(3));
 
-    /* Reject a non-finite projection matrix, and reuse the last good one.
+    /* COMPOSITE PASS FIX: When we're on framebuffer 0 (window composite),
+     * the engine uploads a screenMatrix built for the OFFSCREEN FBO size
+     * (e.g., 1365x768). The window is a DIFFERENT size (e.g., 960x540).
+     * Using the FBO's matrix for the composite makes the quad render off-screen.
      *
-     * This is the actual reason the screen is black. Read back from the
-     * program at draw time, screenMatrix holds
-     *     [ inf  nan  nan -inf ]
-     *     [ nan -inf  nan  inf ]
-     * Every vertex transformed by it becomes NaN, so the rasteriser emits no
-     * fragments at all -- which is why even a constant-colour fragment shader
-     * could not put anything on the window, while glClear still could.
+     * ROOT CAUSE: The engine's render-state cache (sub_ABC650, stride 124) is
+     * off-by-one: it stores w where y should be, h where w should be. When the
+     * engine reads this to build an orthographic projection (2/width), it gets
+     * 2/0 = inf. The matrix becomes NaN/Inf and poisons every vertex.
      *
-     * The inf comes from the same corrupt value as the zero-width viewport
-     * handled in gl_glViewport: an orthographic projection is built as
-     * 2/width, and 2/0 is inf. Both are symptoms of a width of 0 arriving from
-     * the engine's render-state cache (sub_ABC650 reads x/y/w/h at stride 124
-     * and gets them one slot out); the real fix is upstream, in whatever
-     * corrupts that cache. Until then, holding the last finite matrix keeps
-     * the projection usable instead of poisoning every vertex. */
+     * DEFINITIVE FIX: On framebuffer 0 (composite), ALWAYS generate a correct
+     * orthographic projection for the CURRENT WINDOW drawable size. Ignore the
+     * engine's matrix entirely for the composite pass. For offscreen FBOs, use
+     * the engine's matrix (finite) or last-good heuristic (non-finite). */
+    const bool is_window_fb = g_bound_fbo.load(std::memory_order_relaxed) == 0;
+    const std::uint32_t dw = pvz2_surface_width();
+    const std::uint32_t dh = pvz2_surface_height();
+
+    if (m != nullptr && c.arg(1) == 1 && is_window_fb && dw != 0 && dh != 0) {
+        /* Composite pass: generate correct orthographic projection for window.
+         * Maps [0,width] x [0,height] to NDC [-1,1] x [-1,1] with Y flipped
+         * (top-left origin). Column-major as GL expects. */
+        GLfloat fixed[16] = {
+            2.0f / (float)dw,  0.0f,                   0.0f, 0.0f,
+            0.0f,              -2.0f / (float)dh,     0.0f, 0.0f,
+            0.0f,              0.0f,                   1.0f, 0.0f,
+            -1.0f,             1.0f,                   0.0f, 1.0f
+        };
+
+        static std::atomic<std::uint32_t> budget{4};
+        if (budget.load(std::memory_order_relaxed) > 0) {
+            budget.fetch_sub(1, std::memory_order_relaxed);
+            c.log("[gl] program %d: GENERATED ortho screenMatrix for composite (%ux%u) [ovrd engine]", program, dw, dh);
+        }
+        glUniformMatrix4fv(loc, 1, (GLboolean)c.arg(2), fixed);
+        return;
+    }
+
+    /* Offscreen FBO (scene pass) or non-mat4 upload: use engine's matrix
+     * with non-finite rejection and last-good heuristic. */
     if (m != nullptr && c.arg(1) == 1) {
         bool finite = true;
         for (int i = 0; i < 16; ++i) {
             const float v = m[i];
             if (v != v || v > 3.0e38f || v < -3.0e38f) { finite = false; break; }
         }
+
         static std::mutex mtx_lock;
         static std::unordered_map<GLint, std::array<GLfloat, 16>> last_good;
         std::lock_guard<std::mutex> lk(mtx_lock);
+
         if (finite) {
             std::array<GLfloat, 16> copy{};
             std::memcpy(copy.data(), m, sizeof(copy));
             last_good[program] = copy;
         } else {
+            const bool is_window_fb = g_bound_fbo.load(std::memory_order_relaxed) == 0;
+            const std::uint32_t dw = pvz2_surface_width();
+            const std::uint32_t dh = pvz2_surface_height();
+            const bool have_drawable = dw != 0 && dh != 0;
+
             auto it = last_good.find(program);
-            static std::atomic<std::uint32_t> budget{4};
-            if (budget.load(std::memory_order_relaxed) > 0) {
-                budget.fetch_sub(1, std::memory_order_relaxed);
-                c.log("[gl] program %d: screenMatrix upload is non-finite (inf/nan) -- %s",
-                      program, it != last_good.end() ? "substituting the last finite one"
-                                                     : "no finite matrix seen yet, dropping the upload");
-            }
-            if (it != last_good.end()) {
+            if (it != last_good.end() && !is_window_fb) {
+                /* Only use cached offscreen matrix for offscreen FBOs.
+                 * For the window composite (FBO=0), generate a proper window-sized matrix instead. */
                 std::array<GLfloat, 16> fixed = it->second;
-                /* If the last good matrix was an unflipped matrix (such as the initial identity matrix
-                 * where m[5] > 0.0f), transfer signs so Y is flipped downwards as 2D orthographic projection
-                 * requires. But if fixed is ALREADY a valid Y-down orthographic projection (m[5] < 0.0f),
-                 * DO NOT alter its signs based on a corrupt non-finite upload! Altering signs of an
-                 * already Y-down matrix flips it upside down and renders the scene off-screen. */
                 if (fixed[5] > 0.0f) {
                     for (int i = 0; i < 16; ++i) {
                         const float bad = m[i];
-                        if (bad != bad) continue;                    /* NaN: no sign to take */
-                        if (bad <= 3.0e38f && bad >= -3.0e38f) continue; /* finite: nothing to fix */
+                        if (bad != bad) continue;
+                        if (bad <= 3.0e38f && bad >= -3.0e38f) continue;
                         const bool want_negative = bad < 0.0f;
                         if (want_negative != (fixed[i] < 0.0f)) fixed[i] = -fixed[i];
                     }
                 }
+                static std::atomic<std::uint32_t> budget{4};
+                if (budget.load(std::memory_order_relaxed) > 0) {
+                    budget.fetch_sub(1, std::memory_order_relaxed);
+                    c.log("[gl] program %d: screenMatrix non-finite -- substituting last finite (offscreen)", program);
+                }
                 glUniformMatrix4fv(loc, 1, (GLboolean)c.arg(2), fixed.data());
+            } else if (is_window_fb && have_drawable) {
+                /* Window composite pass with non-finite matrix: generate proper window-sized ortho matrix. */
+                std::array<GLfloat, 16> fixed = {
+                    2.0f / (float)dw,  0.0f,                   0.0f, 0.0f,
+                    0.0f,             -2.0f / (float)dh,       0.0f, 0.0f,
+                    0.0f,              0.0f,                   1.0f, 0.0f,
+                    -1.0f,             1.0f,                   0.0f, 1.0f
+                };
+                static std::atomic<std::uint32_t> budget{4};
+                if (budget.load(std::memory_order_relaxed) > 0) {
+                    budget.fetch_sub(1, std::memory_order_relaxed);
+                    c.log("[gl] program %d: screenMatrix non-finite -- generated window ortho %ux%u", program, dw, dh);
+                }
+                glUniformMatrix4fv(loc, 1, (GLboolean)c.arg(2), fixed.data());
+            } else {
+                static std::atomic<std::uint32_t> budget{4};
+                if (budget.load(std::memory_order_relaxed) > 0) {
+                    budget.fetch_sub(1, std::memory_order_relaxed);
+                    c.log("[gl] program %d: screenMatrix non-finite -- no finite matrix seen yet, dropping upload", program);
+                }
             }
             return; /* never hand inf/nan to the driver */
         }
     }
 
-    /* The window is pure black, yet a forced clear colour DOES show through --
-     * which means the composite quad is not covering the screen at all, rather
-     * than covering it with black. So the projection matrix it is drawn with is
-     * the thing to look at. Logged once per program, column-major as GL takes
-     * it. A sane screen matrix for a 1280x720 target has ~2/1280 and ~-2/720 on
-     * the diagonal (or 1.0s if the engine feeds clip-space coordinates). */
+    /* Log first few matrix uploads for diagnostics. */
     if (m != nullptr) {
         static std::mutex seen_lock;
         static std::set<GLint> seen;
@@ -1381,6 +1664,7 @@ void gl_glUniformMatrix4fv(GuestCall &c) {
 }
 
 void gl_glUseProgram(GuestCall &c) {
+    g_current_program.store((GLuint)c.arg(0), std::memory_order_relaxed);
     glUseProgram(c.arg(0));
 }
 
@@ -1543,3 +1827,14 @@ void register_libgles(ImportTable &t) {
 }
 
 }  // namespace pvz2native
+
+/* M0.8.44: called once per frame by the host (main.c) after the guest frame.
+ * Returns how many draws went to the window this frame (and resets it) and
+ * writes the texture the last of them sampled. */
+extern "C" int pvz2_gl_take_present_texture(unsigned *texture) {
+    const std::uint32_t draws = pvz2native::g_frame_window_draws.exchange(0, std::memory_order_relaxed);
+    if (texture != nullptr)
+        *texture = pvz2native::g_frame_window_texture.load(std::memory_order_relaxed);
+    return (int)draws;
+}
+

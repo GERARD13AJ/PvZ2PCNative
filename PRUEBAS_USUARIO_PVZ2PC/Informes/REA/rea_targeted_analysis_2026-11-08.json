@@ -1,0 +1,69 @@
+{
+  "started_at": "2026-11-08T11:12:48.430Z",
+  "target": "/mnt/c/Users/mark1/AppData/Local/PVZ2PCNative/GameVersions/cac41c9be6a788c85e2790034fcdc2ebcfe77ed938fd491a5e082adaed176a5b/libPVZ2.so",
+  "provider": "ghidra",
+  "settings": {
+    "revision": 1,
+    "scope": "rea-runtime",
+    "active_values": {
+      "status": "not_observed"
+    },
+    "settings": [
+      {
+        "setting": "ghidra.startup_timeout_ms",
+        "value": 900000,
+        "launch_value": 330000,
+        "default_value": 330000,
+        "source": "runtime",
+        "unit": "ms",
+        "minimum": 1,
+        "maximum": 2147483647,
+        "applies_at": "next_startup",
+        "provider": "ghidra",
+        "operations": [
+          "binary_overview",
+          "list_documents",
+          "list_procedures",
+          "search_procedures",
+          "list_strings",
+          "search_strings",
+          "procedure_pseudo_code",
+          "procedure_assembly",
+          "analyze_function",
+          "decompile_all",
+          "trace_native_values"
+        ],
+        "environment": "REA_GHIDRA_STARTUP_TIMEOUT_MS",
+        "agent_editable": true
+      }
+    ],
+    "changed": true,
+    "changes": [
+      {
+        "setting": "ghidra.startup_timeout_ms",
+        "old_value": 330000,
+        "new_value": 900000
+      }
+    ],
+    "active_work_changed": false,
+    "rea_restart_required": false
+  },
+  "open_binary": {
+    "result": {
+      "path": "/mnt/c/Users/mark1/AppData/Local/PVZ2PCNative/GameVersions/cac41c9be6a788c85e2790034fcdc2ebcfe77ed938fd491a5e082adaed176a5b/libPVZ2.so",
+      "format": "elf",
+      "kind": "executable",
+      "sha256": "d76027827c303063a7a704c3bdfd97a2c9169dc2e4ad003ef43861b6f6a280af",
+      "architecture": "arm"
+    }
+  },
+  "binary_overview": null,
+  "functions": [],
+  "errors": [
+    {
+      "stage": "top-level",
+      "error": "SdkError: Request timed out"
+    }
+  ],
+  "finished_at": "2026-11-08T11:14:55.940Z"
+}

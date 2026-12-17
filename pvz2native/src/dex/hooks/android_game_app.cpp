@@ -10,7 +10,10 @@
 #include <pvz2native/config.h>
 #include <pvz2native/dependencies/vfs.h>
 #include <pvz2native/dex/dex.h>
+#include <pvz2native/game/symbols.h>
 #include <pvz2native/input/input_queue.h>
+#include <pvz2native/runtime/guest_runtime.h>
+#include <pvz2native/runtime/resource_overlay.h>
 
 #include <cctype>
 #include <cstdint>
@@ -26,7 +29,9 @@ namespace pvz2native {
 namespace dex {
 namespace {
 
-constexpr const char *kClass = "com/popcap/SexyAppFramework/AndroidGameApp";
+constexpr const char *kLegacyClass = "com/popcap/SexyAppFramework/AndroidGameApp";
+constexpr const char *kActivityClass = "com/popcap/SexyAppFramework/SexyAppFrameworkActivity";
+constexpr const char *kObjectClass = "java/lang/Object";
 
 /* sub_9F0774 wraps 1024 bytes of its own stack as the direct ByteBuffer, and
  * starts reading records 16 bytes in (the count sits at +0). */
@@ -73,12 +78,15 @@ void log_records(DexCall &d, const std::vector<std::uint8_t> &r) {
         const std::uint32_t type = rd32(r, off);
         if (type == 0) {
             const std::uint32_t phase = rd32(r, off + 36);
-            //d.c.log("[input]   touch %-6s (phase=%u) id=%u x=%d y=%d", touch_phase_name(phase),
-                    //phase, rd32(r, off + 4), (int)rd32(r, off + 8), (int)rd32(r, off + 12));
+            d.c.log("[input]   touch %-6s (phase=%u) id=%u x=%d y=%d", touch_phase_name(phase),
+                    phase, rd32(r, off + 4), (int)rd32(r, off + 8), (int)rd32(r, off + 12));
             off += 48;
         } else if (type == 1) {
             //d.c.log("[input]   key code=%u down=%u", rd32(r, off + 4), rd32(r, off + 8));
             off += 32;
+        } else if (type == 5) {
+            d.c.log("[input]   back button");
+            off += 16;
         } else if (type == 6) {
             const std::uint32_t n = rd32(r, off + 8);
             d.c.log("[input]   text len=%u", n);
@@ -184,41 +192,111 @@ void hide_keyboard(DexCall &d) {
 
 void is_keyboard_showing(DexCall &d) { d.ret_bool(pvz2_input_keyboard_wanted() != 0); }
 
+/* boolean GetActivity()
+ *
+ * Returns a fake jobject handle so the engine can continue its lifecycle.
+ * Without this, GetActivity returns null and the engine may silently fail
+ * or crash later during Android framework callbacks. */
+void GetActivity(DexCall &d) {
+    std::uint32_t handle = d.c.rt->alloc_fake_handle();
+    d.c.log("[dex] GetActivity() -> fake handle 0x%08x", handle);
+    d.ret(handle);
+}
+
+/* jobject SexyAppFrameworkActivity.instance()
+ *
+ * Returns a fake jobject handle for the activity instance.
+ * The engine stores this in a global slot that later code reads to find
+ * the AndroidAppDriver / framework objects. If this returns null, the
+ * framework constructor cannot find its parent object, and the framework
+ * never builds its internal driver global, causing the NULL CALL at LR 0x02334271. */
+void SexyAppFrameworkActivity_instance(DexCall &d) {
+    std::uint32_t handle = d.c.rt->alloc_fake_handle();
+    d.c.log("[dex] SexyAppFrameworkActivity.instance() -> fake handle 0x%08x", handle);
+    d.ret(handle);
+}
+
 /* String Resources_GetAssetFileInfo(String InFilename, long[] outFileInfo)
  *
- * On a device this opens the name as an APK asset and answers with
- * (getPackageResourcePath(), afd.getStartOffset(), afd.getLength()) so native
- * code can read the asset straight out of the APK -- assets are stored
- * uncompressed there, so an offset+length into the zip is enough.
+ * Android checks new File(InFilename) FIRST. If it exists, it returns that
+ * same path with startOffset=0 and file.length(); only a missing file is then
+ * looked up with AssetManager.openFd().
  *
- * This APK ships no assets at all, but the .obb does contain the files, stored
- * raw for everything except textures. So the identical contract is answered
- * pointing at the .obb instead: same shape, same read path on the guest side,
- * no extraction. Returns null -- exactly what Java returns for a missing asset
- * -- when the name is not in the RSB, or is a compressed texture that cannot be
- * served as a flat range. */
+ * The host must preserve both branches: No_Backup files are translated by the
+ * VFS into the profile's userdata directory, while packaged resources are
+ * served as byte ranges from the OBB's RSB index. */
 void get_asset_file_info(DexCall &d) {
     std::string name = d.string_arg(0);
     std::uint32_t out_array = d.arg(1);
 
+    if (out_array == 0) {
+        d.c.log("[asset] \"%s\" -> no out array", name.c_str());
+        d.ret(0);
+        return;
+    }
+
+    /* Match Java File.exists()/length() before falling back to AssetManager.
+     * vfs::translate strips ASSET: and maps No_Backup/ to the isolated profile,
+     * so an existing save is returned using its guest-visible path and will be
+     * translated again if the engine opens it through libc. */
+    const std::string host_path = vfs::translate(d.c.rt, name);
+    std::error_code file_ec;
+    if (std::filesystem::exists(host_path, file_ec) && !file_ec) {
+        std::uint64_t file_size = 0;
+        if (std::filesystem::is_regular_file(host_path, file_ec) && !file_ec) {
+            file_size = std::filesystem::file_size(host_path, file_ec);
+        }
+        if (!file_ec) {
+            d.c.write32(out_array + 0, 0);
+            d.c.write32(out_array + 4, 0);
+            d.c.write32(out_array + 8, static_cast<std::uint32_t>(file_size));
+            d.c.write32(out_array + 12, static_cast<std::uint32_t>(file_size >> 32));
+            d.c.log("[asset] \"%s\" -> disk file %s size=0x%llx",
+                    name.c_str(), host_path.c_str(),
+                    static_cast<unsigned long long>(file_size));
+            d.ret_string(name);
+            return;
+        }
+    }
+
+    /* A profile may opt into a staged resource overlay. Resolve it after the
+     * guest-visible direct-file check above and before the original RSB lookup,
+     * matching Android's File.exists() -> packaged-asset fallback order. */
+    std::string overlay_path;
+    std::uint64_t overlay_size = 0;
+    if (resource_overlay::resolve(pvz2_config()->resource_overlay_dir, name,
+                                  &overlay_path, &overlay_size)) {
+        d.c.write32(out_array + 0, 0);
+        d.c.write32(out_array + 4, 0);
+        d.c.write32(out_array + 8, static_cast<std::uint32_t>(overlay_size));
+        d.c.write32(out_array + 12, static_cast<std::uint32_t>(overlay_size >> 32));
+        d.c.log("[asset] \"%s\" -> resource overlay %s size=0x%llx",
+                name.c_str(), overlay_path.c_str(),
+                static_cast<unsigned long long>(overlay_size));
+        d.ret_string(overlay_path);
+        return;
+    }
+
+    /* AndroidAssetUtils.GetAssetNameFromFileName() removes the ASSET: scheme.
+     * The RSB index provides the same flat byte range for raw entries in OBB;
+     * compressed textures cannot be exposed as a direct range. */
     const RsbIndex::Entry *found = find_asset(d, name);
-    if (found == nullptr || found->compressed || out_array == 0) {
+    if (found == nullptr || found->compressed) {
         d.c.log("[asset] \"%s\" -> %s", name.c_str(),
-                found == nullptr      ? "NOT IN RSB"
-                : found->compressed   ? "compressed texture, cannot serve raw"
-                                      : "no out array");
-        d.ret(0); /* null */
+                found == nullptr ? "NOT IN RSB"
+                                 : "compressed texture, cannot serve raw");
+        d.ret(0); /* null, as Android returns when File and AssetManager both miss */
         return;
     }
 
     /* long[] is a plain 8-bytes-per-element guest buffer (see NewLongArray),
      * little-endian like the rest of the guest. */
-    d.c.write32(out_array + 0, (std::uint32_t)(found->offset & 0xFFFFFFFFu));
-    d.c.write32(out_array + 4, (std::uint32_t)(found->offset >> 32));
+    d.c.write32(out_array + 0, static_cast<std::uint32_t>(found->offset));
+    d.c.write32(out_array + 4, static_cast<std::uint32_t>(found->offset >> 32));
     d.c.write32(out_array + 8, found->size);
     d.c.write32(out_array + 12, 0);
     d.c.log("[asset] \"%s\" -> %s @0x%llx size=0x%x", name.c_str(), vfs::obb_host_path(),
-            (unsigned long long)found->offset, found->size);
+            static_cast<unsigned long long>(found->offset), found->size);
     d.ret_string(vfs::obb_host_path());
 }
 
@@ -231,8 +309,29 @@ void get_asset_file_info(DexCall &d) {
  * succeeding. */
 void get_asset_file_size(DexCall &d) {
     std::string name = d.string_arg(0);
+    std::string overlay_path;
+    std::uint64_t overlay_size = 0;
+    if (resource_overlay::resolve(pvz2_config()->resource_overlay_dir, name,
+                                  &overlay_path, &overlay_size)) {
+        d.c.log("[asset] size(\"%s\") -> resource overlay %s size=0x%llx",
+                name.c_str(), overlay_path.c_str(),
+                static_cast<unsigned long long>(overlay_size));
+        d.ret64(overlay_size);
+        return;
+    }
     const RsbIndex::Entry *found = find_asset(d, name);
     std::uint64_t size = (found != nullptr && !found->compressed) ? found->size : (std::uint64_t)-1;
+
+    /* Debug: if asset not found, show normalized name and count entries. */
+    if (found == nullptr) {
+        std::string normalized = RsbIndex::normalize(name);
+        d.c.log("[asset] size(\"%s\") -> NOT FOUND (normalized: \"%s\", index has %zu entries)",
+                name.c_str(), normalized.c_str(), d.c.rt->rsb_index.size());
+    } else if (found->compressed) {
+        d.c.log("[asset] size(\"%s\") -> COMPRESSED texture (flag=1), cannot serve raw [size=%u]",
+                name.c_str(), found->size);
+    }
+
     d.c.log("[asset] size(\"%s\") -> %lld", name.c_str(), (long long)(std::int64_t)size);
     d.ret64(size);
 }
@@ -502,10 +601,21 @@ void open_url(DexCall &d) {
 /* --- identity strings ---
  *
  * These end up in save files, analytics payloads and the version display. */
-void product_version(DexCall &d) { d.ret_string("1"); }
+/* Info_SysGetProductVersion returns PackageInfo.versionCode, an int (see the
+ * 13.5.2 SexyAppFrameworkActivity.java). The legacy answer was the STRING "1"
+ * -- a pointer, not a number -- kept only for builds without a known code. */
+void product_version(DexCall &d) {
+    if (sym().app_version_code != 0) {
+        d.ret(static_cast<std::uint32_t>(sym().app_version_code));
+        return;
+    }
+    d.ret_string("1");
+}
 
-// hardcoded
-void product_version_string(DexCall &d) { d.ret_string(""); }
+/* Info_SysGetProductVersionString returns PackageInfo.versionName. */
+void product_version_string(DexCall &d) {
+    d.ret_string(sym().app_version_name != nullptr ? sym().app_version_name : "");
+}
 void currency_symbol(DexCall &d) { d.ret_string("$"); }
 /* Info_SysGetUserCurrencyCode -- the ISO 4217 code (e.g. "USD"). Unhooked it
  * returned null, and the in-app store treats a null currency as "store not
@@ -548,59 +658,64 @@ void data_folder(DexCall &d) { d.ret_string("."); }
 
 }  // namespace
 
-void register_android_game_app(HookTable &t) {
-    t.add(kClass, "UI_ProcessEvents", ui_process_events);
+void register_android_game_app_for_class(HookTable &t, const char *class_name) {
+    t.add(class_name, "UI_ProcessEvents", ui_process_events);
 
-    t.add(kClass, "Device_ShowKeyboard", show_keyboard);
-    t.add(kClass, "Device_ShowNumericKeyboard", show_numeric_keyboard);
-    t.add(kClass, "Device_HideKeyboard", hide_keyboard);
-    t.add(kClass, "Device_IsKeyboardShowing", is_keyboard_showing);
+    t.add(class_name, "Device_ShowKeyboard", show_keyboard);
+    t.add(class_name, "Device_ShowNumericKeyboard", show_numeric_keyboard);
+    t.add(class_name, "Device_HideKeyboard", hide_keyboard);
+    t.add(class_name, "Device_IsKeyboardShowing", is_keyboard_showing);
 
-    t.add(kClass, "Resources_GetAssetFileInfo", get_asset_file_info);
-    t.add(kClass, "Resources_GetAssetFileSize", get_asset_file_size);
+    t.add(class_name, "Resources_GetAssetFileInfo", get_asset_file_info);
+    t.add(class_name, "Resources_GetAssetFileSize", get_asset_file_size);
 
-    t.add(kClass, "Resources_GetFileSystemBlockCount", fs_block_count);
-    t.add(kClass, "Resources_GetFileSystemBlocksFree", fs_blocks_free);
-    t.add(kClass, "Resources_GetFileSystemBlockSize", fs_block_size);
+    t.add(class_name, "Resources_GetFileSystemBlockCount", fs_block_count);
+    t.add(class_name, "Resources_GetFileSystemBlocksFree", fs_blocks_free);
+    t.add(class_name, "Resources_GetFileSystemBlockSize", fs_block_size);
 
     /* A real, session-persistent key/value store -- see the ConfigStore note.
      * These have to agree with each other (a write must be visible to the next
      * read and to KeyExists), which is the whole point and why they moved from
      * an accept-and-forget stub to actual storage. */
-    t.add(kClass, "Config_ConfigKeyExists", config_key_exists);
-    t.add(kClass, "Config_ConfigEraseKey", config_erase_key);
-    t.add(kClass, "Config_ConfigReadString", config_read_string);
-    t.add(kClass, "Config_ConfigReadInteger", config_read_integer);
-    t.add(kClass, "Config_ConfigReadBoolean", config_read_boolean);
-    t.add(kClass, "Config_ConfigWriteString", config_write_string);
-    t.add(kClass, "Config_ConfigWriteInteger", config_write_integer);
-    t.add(kClass, "Config_ConfigWriteBoolean", config_write_boolean);
+    t.add(class_name, "Config_ConfigKeyExists", config_key_exists);
+    t.add(class_name, "Config_ConfigEraseKey", config_erase_key);
+    t.add(class_name, "Config_ConfigReadString", config_read_string);
+    t.add(class_name, "Config_ConfigReadInteger", config_read_integer);
+    t.add(class_name, "Config_ConfigReadBoolean", config_read_boolean);
+    t.add(class_name, "Config_ConfigWriteString", config_write_string);
+    t.add(class_name, "Config_ConfigWriteInteger", config_write_integer);
+    t.add(class_name, "Config_ConfigWriteBoolean", config_write_boolean);
 
-    t.add(kClass, "Web_SysOpenURL", open_url);
-    t.add(kClass, "Device_IsSupportedUIOrientation", is_supported_orientation);
-    t.add(kClass, "Device_GetCurrentUIOrientation", get_ui_orientation);
+    t.add(class_name, "Web_SysOpenURL", open_url);
+    t.add(class_name, "Device_IsSupportedUIOrientation", is_supported_orientation);
+    t.add(class_name, "Device_GetCurrentUIOrientation", get_ui_orientation);
 
-    t.add(kClass, "Info_SysGetProductVersion", product_version);
-    t.add(kClass, "Info_SysGetProductVersionString", product_version_string);
-    t.add(kClass, "Info_SysGetUserCurrencySymbol", currency_symbol);
-    t.add(kClass, "Info_SysGetUserCurrencyCode", currency_code);
-    t.add(kClass, "Info_SysGetPackageName", package_name);
-    t.add(kClass, "Info_SysGetActivityName", activity_name);
-    t.add(kClass, "Info_SysGetUserLocale", user_locale);
-    t.add(kClass, "Info_SysGetCountryCodeString", country_code);
+    t.add(class_name, "Info_SysGetProductVersion", product_version);
+    t.add(class_name, "Info_SysGetProductVersionString", product_version_string);
+    t.add(class_name, "Info_SysGetUserCurrencySymbol", currency_symbol);
+    t.add(class_name, "Info_SysGetUserCurrencyCode", currency_code);
+    t.add(class_name, "Info_SysGetPackageName", package_name);
+    t.add(class_name, "Info_SysGetActivityName", activity_name);
+    t.add(class_name, "Info_SysGetUserLocale", user_locale);
+    t.add(class_name, "Info_SysGetCountryCodeString", country_code);
 
-    t.add(kClass, "Device_GetDeviceName", device_name);
-    t.add(kClass, "Diag_GetDeviceID", device_id);
-    t.add(kClass, "Util_GetUUIDString", uuid_string);
-    t.add(kClass, "Diag_GetOSVersion", os_version);
-    t.add(kClass, "Diag_GetHardwareModel", hardware_model);
+    t.add(class_name, "Device_GetDeviceName", device_name);
+    t.add(class_name, "Diag_GetDeviceID", device_id);
+    t.add(class_name, "Util_GetUUIDString", uuid_string);
+    t.add(class_name, "Diag_GetOSVersion", os_version);
+    t.add(class_name, "Diag_GetHardwareModel", hardware_model);
 
-    t.add(kClass, "Device_GetCachesDir", data_folder);
-    t.add(kClass, "Resources_GetResourceFolder", data_folder);
-    t.add(kClass, "Resources_GetUserDataFolder", data_folder);
-    t.add(kClass, "Resources_GetCacheDataFolder", data_folder);
-    t.add(kClass, "Resources_GetAppSupportDataFolder", data_folder);
-    t.add(kClass, "Resources_GetExternalStorageDirectory", data_folder);
+    t.add(class_name, "Device_GetCachesDir", data_folder);
+    t.add(class_name, "Resources_GetResourceFolder", data_folder);
+    t.add(class_name, "Resources_GetUserDataFolder", data_folder);
+    t.add(class_name, "Resources_GetCacheDataFolder", data_folder);
+    t.add(class_name, "Resources_GetAppSupportDataFolder", data_folder);
+    t.add(class_name, "Resources_GetExternalStorageDirectory", data_folder);
+
+    /* Critical JNI methods for 13.5.2 -- these are called during startup
+     * and returning null/false breaks the framework initialization. */
+    t.add(class_name, "GetActivity", GetActivity);
+    t.add(class_name, "instance", SexyAppFrameworkActivity_instance);
 
     /* Deliberately NOT hooked, because the unhooked default (0/false/null) is
      * already the correct answer for this port:
@@ -608,6 +723,16 @@ void register_android_game_app(HookTable &t) {
      *   Info_SysGetTimeBombDate -- this build has no expiry.
      *   Info_SysGetIntentExtraDataString -- the app was not launched from an
      *     intent with extras. */
+}
+
+void register_android_game_app(HookTable &t) {
+    /* Legacy releases register these natives against AndroidGameApp; ROW
+     * 13.5.2's exact registration table places the same bridge methods on
+     * SexyAppFrameworkActivity. Keep both identities rather than changing
+     * the behaviour of already-supported game versions. */
+    register_android_game_app_for_class(t, kLegacyClass);
+    register_android_game_app_for_class(t, kActivityClass);
+    register_android_game_app_for_class(t, kObjectClass);
 }
 
 }  // namespace dex

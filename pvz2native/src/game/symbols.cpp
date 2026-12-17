@@ -69,6 +69,21 @@ const char *const kGameAppInitArgs961[] = {
     "com/popcap/SexyAppFramework/AndroidNotification",
 };
 
+/* ROW 13.5.2: exact Native_GameAppInitialize signature from the JNINativeMethod
+ * table at ELF file offset 0x2996a94. It declares eight object parameters; the
+ * final one is SexyAppFrameworkActivity. Its thiz class is also
+ * SexyAppFrameworkActivity (JNI registration owner), not AndroidGameApp. */
+const char *const kGameAppInitArgs1352[] = {
+    "com/popcap/SexyAppFramework/AndroidSurfaceView",
+    "com/popcap/SexyAppFramework/AndroidHttpProxy",
+    "com/popcap/SexyAppFramework/cloud/Cloud",
+    "com/popcap/SexyAppFramework/GooglePlay/GooglePlayConnect",
+    "com/popcap/SexyAppFramework/GooglePlay/GooglePlayAchievements",
+    "com/popcap/SexyAppFramework/GooglePlay/GooglePlayLeaderboard",
+    "com/popcap/SexyAppFramework/AndroidNotification",
+    "com/popcap/SexyAppFramework/SexyAppFrameworkActivity",
+};
+
 const GameSymbols kVersions[] = {
     /* --- 1.6.10 (2013, armeabi-v7a) ------------------------------------- */
     {
@@ -153,33 +168,6 @@ const GameSymbols kVersions[] = {
         .jni_native = {
             /* HttpTransactionError: enqueues a failure via sub_CB9F80. */
             .http_transaction_error = 0xcded8c,
-        },
-        .patch = {
-            /* purchase_online_gate -- the four `BL sub_247084` inside the
-             * PurchaseBroker (sub_247084 is "GetNetworkStatus() is 1 or 2").
-             * Every one of them gates a purchase step on connectivity and shows
-             * [PURCHASE_ERROR_SERVICE_UNAVAILABLE_HEADER] when it fails; the
-             * first is the one a player hits by pressing Buy.
-             * The SAME helper is called from a dozen non-store places, which is
-             * exactly why the call sites are patched and not the helper. */
-            .purchase_online_gate = {
-                0x72d320, /* in sub_72D264 -- start a single purchase       */
-                0x72dc14, /* in sub_72DB98 -- "is the store offline?"        */
-                0x72e0d8, /* in sub_72E0C0 -- restore purchases              */
-                0x72e38c, /* in sub_72E384 -- any purchase still in flight?  */
-            },
-            /* The `MOV R1,#1` in sub_737DB8, whose only caller is
-             * PurchaseBroker::OnPaymentComplete (sub_72EE30). R1=1 means "POST
-             * this receipt to the validation server and wait for $.validation";
-             * R1=0 takes sub_737DC0's finish-now branch. */
-            .purchase_local_receipt = 0x737db8,
-            /* The `MOV R0,#0` at the head of that finish-now branch
-             * (loc_737EA4), whose STRB writes the record's "validated" byte
-             * before it sets the state to 4=finished. 0 there is what makes the
-             * broker (sub_7305D8) show "Unable to contact store" instead of
-             * delivering; 1 is what sub_738F3C writes when a real server replies
-             * "passed". */
-            .purchase_receipt_verdict = 0x737ea4,
         },
         /* probe: the frame-gate field offsets are 9.6.1's; reading a 4.5.2 driver
          * at them printed plausible garbage, which is worse than printing
@@ -310,6 +298,184 @@ const GameSymbols kVersions[] = {
         .fingerprint_game_app_init = 0xa9186ffcd10783ffull,
         .game_app_init_args      = kGameAppInitArgs961,
         .game_app_init_arg_count = kCount(kGameAppInitArgs961),
+    },
+
+    /* --- 8.8.1 ROW (versionCode 563, armeabi-v7a / ARM32) ----------------
+     *
+     * The last international build with generic World Keys. Read off the
+     * user's own APK (lib/armeabi-v7a/libPVZ2.so, sha256 390997e3...16d1,
+     * 29215476 bytes) by following the method-NAME strings to their
+     * JNINativeMethod triples, exactly as for 9.6.1:
+     *   0x1b69fe8 (3)  GameAppInitialize, GameAppTeardown, getGooglePlayAPIKey
+     *   0x1b6a010 (15) the lifecycle family + Notify*
+     *   0x1b6a108 (4)  the surface family + PumpMessageQueue
+     *   0x1b6babc      HttpTransactionError(J)V
+     * GameAppInitialize carries 9.6.1's seven-object signature, character for
+     * character. onDrawFrame and the three Native_Notify* thunks all load the
+     * AndroidAppDriver from the same global (LDR r0,=off; LDR r0,[pc,r0]):
+     * 0x11b09e0+8+0xa4bd84 = 0x11abd50+8+0xa50a14 = 0x1bfc76c. The gate bytes
+     * are 9.6.1's: the frame body (0x11b8e60) tests +0x13c and the Notify
+     * targets (0x11b67c4/cc/d4) store +0x144/+0x145/+0x146. onSurfaceChanged
+     * opens with MOV R5,R2 / MOV R4,R3, so one pad word as in 9.6.1.
+     * The LawnApp global and the purchase patches are NOT mapped. */
+    {
+        .version = "8.8.1-row-arm32",
+        .native = {
+            .game_app_initialize                = 0x11aabc8,
+            .application_will_finish_launching  = 0x11abaf0,
+            .application_did_finish_launching   = 0x11abbd4,
+            .application_will_become_foreground = 0x11abbe0,
+            .application_did_become_active      = 0x11abbe4, /* B 0x11b5cfc */
+            .on_surface_created                 = 0x11b0844,
+            .on_surface_changed                 = 0x11b08e0,
+            .on_draw_frame                      = 0x11b09dc,
+            .pump_message_queue                 = 0x11b0834,
+            .create_lifecycle_observer          = 0x11ab304,
+            .notify_surface_change              = 0x11abd70, /* -> driver+0x146 */
+            .notify_app_running                 = 0x11abd5c, /* -> driver+0x145 */
+            .notify_focus_change                = 0x11abd48, /* -> driver+0x144 */
+        },
+        .surface_changed_pad = 1,
+        .global = {
+            .app_driver = 0x1bfc76c,
+        },
+        .jni_native = {
+            .http_transaction_error = 0x11d8238,
+        },
+        .probe = {
+            .gate_skip_frame = 0x13C,
+            .gate_focus      = 0x144,
+            .gate_running    = 0x145,
+            .gate_surface    = 0x146,
+        },
+        .fingerprint_draw_frame    = 0xE79F0000E59F0004ull, /* LDR R0,[PC,#4]; LDR R0,[PC,R0]     */
+        .fingerprint_game_app_init = 0xE28DB01CE92D4FF0ull, /* PUSH {R4-R11,LR}; ADD R11,SP,#0x1C */
+        .game_app_init_args      = kGameAppInitArgs961,
+        .game_app_init_arg_count = kCount(kGameAppInitArgs961),
+        /* From the APK's own binary AndroidManifest.xml. */
+        .app_version_code = 563,
+        .app_version_name = "8.8.1",
+    },
+
+    /* --- 13.5.2 ROW (armeabi-v7a / ARM32) -------------------------------
+     *
+     * This entry is derived from the exact installed libPVZ2.so:
+     * - GameAppInitialize is the RegisterNatives entry at .data.rel.ro
+     *   file offset 0x2996a94, signature with eight object parameters.
+     * - The surface and frame natives are the three adjacent entries at
+     *   .data.rel.ro 0x2996b68, 0x2996b74 and 0x2996b80.
+     * - The first 8 bytes at both entrypoints are recorded below and checked
+     *   again by game_symbols_detect() before any version-specific call.
+     * No guessed offsets from older releases are reused. */
+    {
+        .version = "13.5.2-row-arm32",
+        .native = {
+            .game_app_initialize                = 0x21612dc,
+            .application_will_finish_launching  = 0x216096c,
+            .application_did_finish_launching   = 0x216097c,
+            .application_will_become_foreground = 0x21609a8,
+            .application_did_become_active      = 0x21609b8,
+            .on_surface_created                 = 0x2167874,
+            .on_surface_changed                 = 0x2167ab0,
+            .on_draw_frame                      = 0x2167bbc,
+            .create_lifecycle_observer          = 0x21612cc,
+            /* No Native_PumpMessageQueue, NotifySurfaceChange,
+             * NotifyAppRunning or NotifyFocusChange name is present in the
+             * exact binary's Native_* method strings. */
+            .set_network_status                 = 0x21aec5c,
+        },
+        .surface_changed_pad = 1,
+        .global = {
+            /* NOT the LawnApp. 0x02a9a764 is a static-initialisation GUARD
+             * byte, proven by disassembling libPVZ2.so .init_array[1176]
+             * (Thumb entry 0x02334d08):
+             *
+             *   ldr  r0,[pc]; add r0,pc          -> 0x02a9a764
+             *   ldrb r1,[r0]; lsls r1,r1,#31; it ne; bxne lr   (already done?)
+             *   ldr  r1,[pc]; add r1,pc          -> 0x02a9a758
+             *   strd r2,r2,[r1]; str r2,[r1,#8]   (zero 12 bytes at 0x02a9a758)
+             *   movs r1,#1; str r1,[r0]           (guard = 1)
+             *
+             * So 0x02a9a758 is a 12-byte static object (.bss) and 0x02a9a764 is
+             * its `static bool initialised` flag. Reading *(guard+8) therefore
+             * printed guest low memory as if it were a LawnApp field. Mapped as
+             * 0 -- "not mapped for this version" -- so the probe says nothing
+             * rather than something plausible and wrong.
+             * TODO(evidence): locate the real LawnApp store from the ARM-mode
+             * body that Native_applicationWillFinishLaunching (0x0216096c, an ARM
+             * thunk) tail-branches to, 0x01c82470. */
+            .app = 0,
+
+            /* AndroidAppDriver global (published by AndroidAppDriver::SexyAppRun).
+             * Needed by the frame-gate probe to read gate bytes directly.
+             * The AndroidAppDriver global is at ELF VA 0x02a9a798
+             * (runtime 0x02b9a798). */
+            .app_driver = 0x02a9a798,
+        },
+        .jni_native = {
+            /* From the exact AndroidHttpTransaction JNINativeMethod table:
+             * HttpTransactionError(J)V -> ARM32 function at file/VA 0x021B0640.
+             * Its R_ARM_RELATIVE relocation and disassembly were checked in
+             * ROW 13.5.2's own libPVZ2.so. The handler enqueues the native
+             * failure event; this lets offline requests fail through the
+             * game's normal message queue instead of hanging indefinitely. */
+            .http_transaction_error = 0x021B0640,
+        },
+        .probe = {
+            /* Frame-gate byte offsets in AndroidAppDriver (from onDrawFrame
+             * and HandleApplicationDidBecomeActive disassembly).
+             * These are ARM32 byte offsets within the AndroidAppDriver object.
+             * Found by analyzing onDrawFrame and HandleApplicationDidBecomeActive
+             * in the 13.5.2 ELF at VA 0x02167bbc and 0x021609b8. */
+            .gate_skip_frame = 0x13C,   /* byte 316 - skip frame flag */
+            .gate_focus      = 0x144,   /* byte 324 - focus flag */
+            .gate_running    = 0x145,   /* byte 325 - running flag */
+            .gate_surface    = 0x146,   /* byte 326 - surface flag */
+            /* SexyAppBase's constructor stores AndroidAppDriver at
+             * *(app + app_driver_field). In 13.5.2, the driver is at offset 0x8
+             * from the LawnApp (SexyAppBase) object, same as 9.6.1. */
+            .app_driver_field = 8,
+            /* AndroidAppDriver vtable base (from {offset_to_top, typeinfo}
+             * header with RTTI name "N4Sexy16AndroidAppDriverE").
+             * Located at ELF VA 0x0299acf0 in .data.rel.ro. */
+            .driver_vtable = 0x0299acf0,
+            /* Vtable slot index for the thunk that publishes `this` into the
+             * driver global (SexyAppRun). In 13.5.2, the publish thunk is at
+             * slot 6 (offset 0x18 from vtable base). */
+            .publish_slot = 0x18,
+            /* The publish thunk itself (stores `this` into the driver global).
+             * Located at ELF VA 0x02161234 (ARM32 function in .text). */
+            .publish_thunk = 0x02161234,
+            /* Sexy::AndroidAsyncIOFileDriver global, created by SexyAppBase's
+             * constructor ~20 lines before the app driver. Named from its
+             * RTTI vtable. The global pointer is at ELF VA 0x02a9a794
+             * (runtime 0x02b9a794). Its vtable is at 0x0299c530. */
+            .file_driver = 0x02a9a794,
+        },
+        .input = {
+            /* Touch diagnostic field offsets in AndroidAppDriver / touch scaler.
+             * TODO: locate from ELF. */
+            .driver        = 0,
+            .scaler        = 0,
+            .touch_begin   = 0,
+            .touch_end     = 0,
+            .touch_stride  = 0,
+            .multitouch    = 0,
+            .touch_active  = 0,
+            .scaler_fields = 0,
+            .vt_touch_down = 0,
+            .vt_touch_up   = 0,
+            .vt_touch_move = 0,
+        },
+        .fingerprint_draw_frame    = 0xE79F0000E59F0024ull,
+        .fingerprint_game_app_init = 0xE28DB01CE92D4FF0ull,
+        .game_app_init_args      = kGameAppInitArgs1352,
+        .game_app_init_arg_count = kCount(kGameAppInitArgs1352),
+        .game_app_class = "com/popcap/SexyAppFramework/SexyAppFrameworkActivity",
+        /* From the package's own manifest (XAPK manifest.json:
+         * version_code 1064, version_name 13.5.2). */
+        .app_version_code = 1064,
+        .app_version_name = "13.5.2",
     },
 };
 

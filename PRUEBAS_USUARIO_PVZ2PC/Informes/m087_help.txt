@@ -1,0 +1,9 @@
+C:\Users\mark1\Desktop\pvz 2 = pc\PRUEBAS_USUARIO_PVZ2PC\Runtime\M087\pvz2native.exe
+
+Options:
+  --config <path>  use a specific config.ini (default: next to this executable)
+  --help, -h       show this help
+
+Config paths include [paths] so, obb, save and userdata.
+The launcher uses separate save/userdata paths for each player and build.
+[video] mode/fps_limit configure the window; [game] user_locale sets language.

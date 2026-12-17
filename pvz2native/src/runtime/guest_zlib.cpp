@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <pvz2native/runtime/guest_zlib.h>
+#include <pvz2native/runtime/store_catalog.h>
 
 #include <cstring>
 
@@ -10,6 +11,7 @@ namespace pvz2native {
 struct GuestZlib::Stream {
     z_stream z{};
     bool open = false;
+    bool pending_memory_scan = false;
 };
 
 namespace {
@@ -109,8 +111,27 @@ int GuestZlib::inflate_run(uint8_t *mem, uint32_t mem_size, uint32_t strm, int f
     std::lock_guard<std::mutex> lk(lock_);
     auto it = inflaters_.find(strm);
     if (it == inflaters_.end()) return Z_STREAM_ERROR;
+    if (it->second->pending_memory_scan) {
+        it->second->pending_memory_scan = false;
+        store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
+    }
     if (!load_windows(it->second->z, mem, mem_size, strm)) return Z_STREAM_ERROR;
     int rc = inflate(&it->second->z, flush);
+    if (rc == Z_STREAM_END && it->second->z.total_out >= 2u * 1024u * 1024u) {
+        /* One z_stream normally inflates one RSG payload into a contiguous
+         * output buffer; recover its base from the final cursor and counter.
+         * Very large groups can be inflated in chunks, so the output cursor
+         * alone does not identify the final buffer; defer a guest-memory scan
+         * until the engine has copied the last chunk (next call or end). */
+        const std::size_t produced = static_cast<std::size_t>(it->second->z.total_out);
+        const std::uint8_t *base = it->second->z.next_out - produced;
+        if (base >= mem && base <= mem + mem_size && produced <= mem_size) {
+            store_catalog::maybe_patch_market_schedule(
+                const_cast<std::uint8_t *>(base), produced);
+        } else {
+            it->second->pending_memory_scan = true;
+        }
+    }
     store_windows(it->second->z, mem, strm);
     return rc;
 }
@@ -119,6 +140,10 @@ int GuestZlib::inflate_reset(uint8_t *mem, uint32_t mem_size, uint32_t strm) {
     std::lock_guard<std::mutex> lk(lock_);
     auto it = inflaters_.find(strm);
     if (it == inflaters_.end()) return Z_STREAM_ERROR;
+    if (it->second->pending_memory_scan) {
+        it->second->pending_memory_scan = false;
+        store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
+    }
     int rc = inflateReset(&it->second->z);
     if (window_ok(mem_size, strm, kStreamSize)) {
         wr(mem, strm + kTotalIn, 0);
@@ -132,6 +157,10 @@ int GuestZlib::inflate_end(uint8_t *mem, uint32_t mem_size, uint32_t strm) {
     std::lock_guard<std::mutex> lk(lock_);
     auto it = inflaters_.find(strm);
     if (it == inflaters_.end()) return Z_STREAM_ERROR;
+    if (it->second->pending_memory_scan) {
+        it->second->pending_memory_scan = false;
+        store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
+    }
     int rc = inflateEnd(&it->second->z);
     it->second->open = false;
     inflaters_.erase(it);

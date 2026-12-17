@@ -174,6 +174,29 @@ void m_remquo(GuestCall &c) {
     c.set_resultd(r);
 }
 
+/* GNU/Bionic sincosf(float, float*, float*) writes both results through
+ * guest pointers. Android ARM32 uses the softfp core-register ABI here. */
+void m_sincosf(GuestCall &c) {
+    const float x = c.argf(0);
+    const std::uint32_t sin_addr = c.arg(1);
+    const std::uint32_t cos_addr = c.arg(2);
+    if (sin_addr == 0 || cos_addr == 0 || !c.in_bounds(sin_addr, 4) || !c.in_bounds(cos_addr, 4)) {
+        c.log("[libm] sincosf received invalid output pointers (sin=0x%08x, cos=0x%08x)",
+              sin_addr, cos_addr);
+        c.halt("sincosf output pointer outside guest memory");
+        return;
+    }
+
+    const float sin_value = std::sin(x);
+    const float cos_value = std::cos(x);
+    std::uint32_t sin_bits = 0;
+    std::uint32_t cos_bits = 0;
+    std::memcpy(&sin_bits, &sin_value, sizeof(sin_bits));
+    std::memcpy(&cos_bits, &cos_value, sizeof(cos_bits));
+    c.write32(sin_addr, sin_bits);
+    c.write32(cos_addr, cos_bits);
+}
+
 /* scalbn(double, int) and scalbnl(long double, int). On ARM AAPCS `long double`
  * IS `double` -- 8 bytes, same representation -- so the two are the same call
  * with the same argument layout, not a wider one. */
@@ -218,6 +241,21 @@ void m_signbitf(GuestCall &c) { c.set_result(std::signbit(c.argf(0)) ? 1u : 0u);
 
 }  // namespace
 
+/* M0.8.43: imported by ROW 13.5.2 (Wwise and the engine). */
+void m0843_exp2f(GuestCall &c) { c.set_resultf(std::exp2(c.argf(0))); }
+void m0843_expf(GuestCall &c) { c.set_resultf(std::exp(c.argf(0))); }
+void m0843_round(GuestCall &c) { c.set_resultd(std::round(c.argd(0))); }
+/* void sincos(double x, double *s, double *c): x in r0:r1, pointers in r2/r3. */
+void m0843_sincos(GuestCall &c) {
+    const double x = c.argd(0);
+    const double s = std::sin(x), co = std::cos(x);
+    std::uint64_t bits = 0;
+    std::memcpy(&bits, &s, 8);
+    if (c.arg(2) != 0) c.write64(c.arg(2), bits);
+    std::memcpy(&bits, &co, 8);
+    if (c.arg(3) != 0) c.write64(c.arg(3), bits);
+}
+
 void register_libm(ImportTable &t) {
     t.add("sin", m_sin);
     t.add("cos", m_cos);
@@ -261,6 +299,10 @@ void register_libm(ImportTable &t) {
     t.add("erf", m_erf);
     t.add("erfc", m_erfc);
     t.add("exp2", m_exp2);
+    t.add("exp2f", m0843_exp2f);   /* M0.8.43 */
+    t.add("expf", m0843_expf);     /* M0.8.43 */
+    t.add("round", m0843_round);   /* M0.8.43 */
+    t.add("sincos", m0843_sincos); /* M0.8.43 */
     t.add("expm1", m_expm1);
     t.add("log1p", m_log1p);
     t.add("logb", m_logb);
@@ -286,6 +328,8 @@ void register_libm(ImportTable &t) {
     t.add("truncf", m_truncf);
     t.add("modff", m_modff);
     t.add("nextafterf", m_nextafterf);
+
+    t.add("sincosf", m_sincosf);
 
     t.add("lrint", m_lrint);
     t.add("llrint", m_llrint);

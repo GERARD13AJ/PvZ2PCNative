@@ -26,6 +26,12 @@ extern "C" {
 #define PVZ2_TRAMPOLINE_BASE 0x00001000u
 #define PVZ2_TRAMPOLINE_MAX  4096u
 
+/* ELF32 STT_OBJECT imports receive writable guest-memory slots below the main
+ * image. Keep the region bounded by guest_memmap.h static assertions. */
+#define PVZ2_DATA_IMPORT_BASE 0x0000B000u
+#define PVZ2_DATA_IMPORT_SLOT 1024u
+#define PVZ2_DATA_IMPORT_MAX  128u
+
 /* How many shared objects may share one emulated address space: libPVZ2.so plus
  * the DT_NEEDED libraries actually shipped beside it -- for Reflourished that is
  * libc++_shared.so and libNimble.so.
@@ -60,8 +66,10 @@ typedef struct {
     const uint8_t *dynsym;     /* points into mem */
     uint32_t dynsym_count;
     const char *dynstr;        /* points into mem */
+    uint64_t dynstr_size;      /* DT_STRSZ; bounds every dynamic string lookup */
 
     uint64_t dynamic_vaddr;    /* PT_DYNAMIC, unbiased -- re-walked during relocation */
+    uint64_t dynamic_size;     /* PT_DYNAMIC p_memsz; bounds every dynamic-table walk */
 
     /* PT_ARM_EXIDX for this module (unbiased). __gnu_Unwind_Find_exidx must
      * answer with the table covering the THROWING pc, so with more than one
@@ -90,6 +98,11 @@ typedef struct {
 typedef struct {
     uint8_t *mem;              /* flat buffer covering the whole emulated address space */
     uint64_t mem_size;
+    /* M0.8.46: nonzero when mem is the start of a 4 GiB (+slack) address-space
+     * reservation of which only mem_size + PVZ2_MEM_GUARD_SLACK is committed:
+     * every 32-bit guest address then lands inside the reservation, which is
+     * what dynarmic fastmem needs. Freed with VirtualFree, not free(). */
+    uint32_t mem_fastmem_window;
     uint32_t is_64bit;         /* 0 = ARM32 (ELF32), 1 = ARM64 (ELF64) */
 
     /* Every shared object mapped here. modules[0] is ALWAYS libPVZ2.so, and the
@@ -146,9 +159,8 @@ typedef struct {
      * where data_import_names[i] lives; dependency modules populate the ones
      * whose contents matter -- notably bionic's ctype tables. */
     uint32_t data_import_count;
-    char *data_import_names[16];
-    uint64_t data_import_addrs[16];
-
+    char *data_import_names[PVZ2_DATA_IMPORT_MAX];
+    uint64_t data_import_addrs[PVZ2_DATA_IMPORT_MAX];
     /* DT_INIT_ARRAY: table of C++ static/global constructor function
      * pointers the ELF loader normally calls automatically at load time
      * (before any other code runs). Entries are already so_base-relocated

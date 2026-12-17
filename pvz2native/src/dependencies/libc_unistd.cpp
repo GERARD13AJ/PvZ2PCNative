@@ -15,7 +15,9 @@
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/dependencies/vfs.h>
 
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -29,6 +31,7 @@
 
 #if defined(_WIN32)
 #include <direct.h>
+#include <sys/utime.h>
 #include <io.h>
 #else
 #include <unistd.h>
@@ -106,8 +109,8 @@ void fill_random(GuestCall &c, std::uint32_t dst, std::uint32_t count) {
     }
 }
 
-void c_open(GuestCall &c) {
-    std::string gpath = c.cstr(c.arg(0), 1024);
+void open_impl(GuestCall &c, std::uint32_t path_addr, std::uint32_t flags) {
+    std::string gpath = c.cstr(path_addr, 1024);
     if (gpath.empty()) {
         c.set_errno(2 /* ENOENT */);
         if (c.regs64) c.set_result64((std::uint64_t)-1);
@@ -122,23 +125,42 @@ void c_open(GuestCall &c) {
     }
     std::string hpath = vfs::translate(c.rt, gpath);
 #if defined(_WIN32)
-    int fd = _open(hpath.c_str(), vfs::translate_open_flags(c.arg(1)), 0666);
+    int fd = _open(hpath.c_str(), vfs::translate_open_flags(flags), 0666);
 #else
-    int fd = open(hpath.c_str(), vfs::translate_open_flags(c.arg(1)), 0666);
+    int fd = open(hpath.c_str(), vfs::translate_open_flags(flags), 0666);
 #endif
     std::uint32_t token = 0;
     if (fd >= 0) {
         std::lock_guard<std::mutex> lk(c.rt->files_lock);
         token = c.rt->next_fd_token++;
         c.rt->host_fds[token] = fd;
-        c.log("open(\"%s\" [%s], 0x%x) -> OK (token=0x%08x)", gpath.c_str(), hpath.c_str(), c.arg(1), token);
+        c.log("open(\"%s\" [%s], 0x%x) -> OK (token=0x%08x)", gpath.c_str(), hpath.c_str(), flags, token);
         c.set_result(token);
     } else {
         c.set_errno(2 /* ENOENT */);
-        c.log("open(\"%s\" [%s], 0x%x) -> FAIL (-1)", gpath.c_str(), hpath.c_str(), c.arg(1));
+        c.log("open(\"%s\" [%s], 0x%x) -> FAIL (-1)", gpath.c_str(), hpath.c_str(), flags);
         if (c.regs64) c.set_result64((std::uint64_t)-1);
         else c.set_result((std::uint32_t)-1);
     }
+}
+
+void c_open(GuestCall &c) { open_impl(c, c.arg(0), c.arg(1)); }
+
+/* Bionic FORTIFY: __open_2(path, flags) is the two-argument open entry.
+ * It is valid only when no creation mode is required. Reuse the existing VFS /
+ * host-fd path after checking the same ABI rule instead of faking success. */
+void c_open_2(GuestCall &c) {
+    constexpr std::uint32_t kGuestOCreat = 0x00000040u;
+    constexpr std::uint32_t kGuestOTmpFile = 0x00410000u;
+    const std::uint32_t flags = c.arg(1);
+    if ((flags & kGuestOCreat) != 0 ||
+        (flags & kGuestOTmpFile) == kGuestOTmpFile) {
+        c.log("[fortify] __open_2 requires a mode argument for flags=0x%08x path=%s lr=0x%08x",
+              flags, c.cstr(c.arg(0), 1024).c_str(), c.lr());
+        c.halt("__open_2 called with O_CREAT/O_TMPFILE");
+        return;
+    }
+    c_open(c);
 }
 
 void c_close(GuestCall &c) {
@@ -187,6 +209,22 @@ void c_read(GuestCall &c) {
     else c.set_result((std::uint32_t)got);
 }
 
+/* Bionic FORTIFY: ssize_t __read_chk(fd, dst, count, dst_size).
+ * Preserve normal read semantics but refuse any request larger than the
+ * compiler-proven destination size. c_read performs the actual fd/VFS read. */
+void c_read_chk(GuestCall &c) {
+    const std::uint64_t count = c.regs64 ? c.arg64(2) : c.arg(2);
+    const std::uint64_t dst_size = c.regs64 ? c.arg64(3) : c.arg(3);
+    if (count > dst_size) {
+        c.log("[fortify] __read_chk overflow fd=%d count=%llu dst_size=%llu lr=0x%08x",
+              c.arg(0), (unsigned long long)count,
+              (unsigned long long)dst_size, c.lr());
+        c.halt("__read_chk buffer overflow");
+        return;
+    }
+    c_read(c);
+}
+
 void c_write(GuestCall &c) {
     int fd = c.fd(c.arg(0));
     std::uint64_t src = c.regs64 ? c.arg64(1) : c.arg(1);
@@ -221,6 +259,16 @@ void c_lseek(GuestCall &c) {
 #else
     std::int64_t res = lseek(fd, (off_t)offset, whence);
 #endif
+    /* M0.8.44 diagnostic: PVZ2_TRACE_SEEKS=1 logs every seek with a monotonic
+     * millisecond stamp, to tell a slow streaming load (offsets advance) from a
+     * loop (offsets repeat). Off by default. */
+    static const bool trace_seeks = std::getenv("PVZ2_TRACE_SEEKS") != nullptr;
+    if (trace_seeks) {
+        c.log("[seek] t=%llu fd=0x%x off=0x%llx whence=%d -> 0x%llx lr=0x%08x",
+              (unsigned long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now().time_since_epoch()).count(),
+              c.arg(0), (unsigned long long)offset, whence, (unsigned long long)res, c.lr());
+    }
     if (c.regs64) c.set_result64((std::uint64_t)res);
     else c.set_result((std::uint32_t)res);
 }
@@ -335,7 +383,23 @@ void c_mkdir(GuestCall &c) {
     std::string hpath = vfs::translate(c.rt, c.cstr(c.arg(0), 1024));
     std::error_code ec;
     std::filesystem::create_directories(hpath, ec);
-    /* "already exists" is not an error for any caller here. */
+    if (ec) {
+        c.set_errno(13 /* EACCES */);
+        c.set_result((std::uint32_t)-1);
+        return;
+    }
+
+    /* create_directories succeeds when the directory already exists, but it
+     * also returns success when the path exists as a regular file. Verify the
+     * resulting object instead of telling the guest its save folder exists
+     * when it does not. */
+    std::error_code verify_ec;
+    const bool is_dir = std::filesystem::is_directory(hpath, verify_ec);
+    if (verify_ec || !is_dir) {
+        c.set_errno(20 /* ENOTDIR */);
+        c.set_result((std::uint32_t)-1);
+        return;
+    }
     c.set_result(0);
 }
 
@@ -792,8 +856,8 @@ void c_closedir(GuestCall &c) {
             g_dirs.erase(found);
         }
     }
-    if (block != 0) c.rt->heap.free_ptr(block);
-    if (handle != 0) c.rt->heap.free_ptr(handle);
+    if (block != 0) c.rt->heap.free_ptr(block, c.lr(), "libc_unistd.block");
+    if (handle != 0) c.rt->heap.free_ptr(handle, c.lr(), "libc_unistd.handle");
     c.set_result(0);
 }
 
@@ -823,13 +887,151 @@ void c_fnmatch(GuestCall &c) {
 void c_ioctl(GuestCall &c) { c.set_result((std::uint32_t)-1); } /* no device nodes exist here */
 void c_poll(GuestCall &c) { c.set_result(0); }                  /* nothing is ever ready */
 
+/* ---- M0.8.45: file imports found by the static census ---------------- */
+
+constexpr std::uint32_t kAtFdCwd = 0xFFFFFF9Cu; /* AT_FDCWD = -100 */
+constexpr std::uint32_t kAtRemoveDir = 0x200u;
+constexpr std::uint32_t kEBADF = 9, kEPERM = 1, kENOSYS = 38, kENOTSUP = 95;
+
+void fail_errno(GuestCall &c, std::uint32_t err) {
+    c.set_errno(err);
+    if (c.regs64) c.set_result64((std::uint64_t)-1);
+    else c.set_result((std::uint32_t)-1);
+}
+
+/* The *at() calls are supported for what this port can resolve: AT_FDCWD or
+ * an absolute path, which is every use seen so far. A path relative to a
+ * directory descriptor would need a descriptor -> path map this VFS does not
+ * keep, so that case fails with ENOTSUP and says so. */
+bool at_path_ok(GuestCall &c, const char *fn, std::uint32_t dirfd, const std::string &path) {
+    if (dirfd == kAtFdCwd || (!path.empty() && path[0] == '/')) return true;
+    c.log("%s(dirfd=0x%08x, \"%s\"): relative to a directory fd is not supported here -> ENOTSUP",
+          fn, dirfd, path.c_str());
+    fail_errno(c, kENOTSUP);
+    return false;
+}
+
+void c_openat(GuestCall &c) {
+    const std::string path = c.cstr(c.arg(1), 1024);
+    if (!at_path_ok(c, "openat", c.arg(0), path)) return;
+    open_impl(c, c.arg(1), c.arg(2));
+}
+
+void c_unlinkat(GuestCall &c) {
+    const std::string path = c.cstr(c.arg(1), 1024);
+    if (!at_path_ok(c, "unlinkat", c.arg(0), path)) return;
+    const std::string hpath = vfs::translate(c.rt, path);
+    std::error_code ec;
+    const bool is_dir = std::filesystem::is_directory(hpath, ec);
+    if (is_dir != ((c.arg(2) & kAtRemoveDir) != 0)) {
+        fail_errno(c, is_dir ? 21u /* EISDIR */ : 20u /* ENOTDIR */);
+        return;
+    }
+    if (std::filesystem::remove(hpath, ec)) c.set_result(0);
+    else fail_errno(c, 2 /* ENOENT */);
+}
+
+/* DIR *fdopendir(int fd): see at_path_ok -- no descriptor -> path map. */
+void c_fdopendir(GuestCall &c) {
+    c.log("fdopendir(0x%08x): not supported by this VFS -> NULL, ENOTSUP", c.arg(0));
+    c.set_errno(kENOTSUP);
+    c.set_result(0);
+}
+
+/* int ftruncate64(int fd, off64_t length): on ARM32 the 64-bit length is the
+ * aligned register pair r2:r3 (r1 is padding). */
+void c_ftruncate64(GuestCall &c) {
+    const int fd = c.fd(c.arg(0));
+    const std::int64_t len = c.regs64 ? (std::int64_t)c.arg64(1)
+                                      : (std::int64_t)(((std::uint64_t)c.arg(3) << 32) | c.arg(2));
+    if (fd < 0) { fail_errno(c, kEBADF); return; }
+#if defined(_WIN32)
+    const bool ok = len >= 0 && _chsize_s(fd, len) == 0;
+#else
+    const bool ok = len >= 0 && ftruncate(fd, (off_t)len) == 0;
+#endif
+    if (ok) c.set_result(0);
+    else fail_errno(c, 22 /* EINVAL */);
+}
+
+/* int fchown(int fd, uid_t, gid_t): an Android app may only chown its own
+ * files to its own uid, which is already the case for every file this port
+ * creates (they belong to the user running it). A bad descriptor still fails. */
+void c_fchown(GuestCall &c) {
+    if (c.fd(c.arg(0)) < 0) { fail_errno(c, kEBADF); return; }
+    c.set_result(0);
+}
+
+/* int mkfifo(const char *, mode_t): Windows filesystems have no FIFOs. Android
+ * answers EPERM on a filesystem without them (FAT storage), so that is what the
+ * game gets -- an error it already has to handle -- and the log says it once. */
+void c_mkfifo(GuestCall &c) {
+    static bool said = false;
+    if (!said) {
+        said = true;
+        c.log("mkfifo(\"%s\"): no FIFOs on the host filesystem -> EPERM",
+              c.cstr(c.arg(0), 1024).c_str());
+    }
+    fail_errno(c, kEPERM);
+}
+
+/* int utimes(const char *path, const struct timeval times[2]): sets the
+ * access/modification times (seconds; ARM32 timeval is tv_sec, tv_usec). NULL
+ * means "now". */
+void c_utimes(GuestCall &c) {
+    const std::string hpath = vfs::translate(c.rt, c.cstr(c.arg(0), 1024));
+    const std::uint32_t tv = c.arg(1);
+#if defined(_WIN32)
+    struct __utimbuf64 times;
+    struct __utimbuf64 *ptimes = nullptr;
+    if (tv != 0) {
+        times.actime = (__time64_t)(std::int32_t)c.read32(tv);
+        times.modtime = (__time64_t)(std::int32_t)c.read32(tv + 8);
+        ptimes = &times;
+    }
+    const bool ok = _utime64(hpath.c_str(), ptimes) == 0;
+#else
+    struct timeval host[2];
+    if (tv != 0) {
+        host[0].tv_sec = (std::int32_t)c.read32(tv);
+        host[0].tv_usec = (std::int32_t)c.read32(tv + 4);
+        host[1].tv_sec = (std::int32_t)c.read32(tv + 8);
+        host[1].tv_usec = (std::int32_t)c.read32(tv + 12);
+    }
+    const bool ok = ::utimes(hpath.c_str(), tv != 0 ? host : nullptr) == 0;
+#endif
+    if (ok) c.set_result(0);
+    else fail_errno(c, 2 /* ENOENT */);
+}
+
+/* int statvfs(const char *, struct statvfs *): not implemented -- the struct
+ * layout for 32-bit bionic has not been verified against its headers, and
+ * filling a wrong layout would corrupt the caller. Fails with ENOSYS, loudly. */
+void c_statvfs(GuestCall &c) {
+    c.log("statvfs(\"%s\"): not implemented in this port -> ENOSYS",
+          c.cstr(c.arg(0), 1024).c_str());
+    fail_errno(c, kENOSYS);
+}
+
 }  // namespace
 
 void register_libc_unistd(ImportTable &t) {
+    /* M0.8.45 */
+    t.add("openat", c_openat);
+    t.add("unlinkat", c_unlinkat);
+    t.add("fdopendir", c_fdopendir);
+    t.add("ftruncate64", c_ftruncate64);
+    t.add("fchown", c_fchown);
+    t.add("mkfifo", c_mkfifo);
+    t.add("utimes", c_utimes);
+    t.add("statvfs", c_statvfs);
     t.add("open", c_open);
+    t.add("__open_2", c_open_2);
     t.add("close", c_close);
     t.add("read", c_read);
+    t.add("__read_chk", c_read_chk);
     t.add("write", c_write);
+    t.add("__write_chk", c_write);       /* M0.8.43: fortify, extra size arg unused */
     t.add("writev", c_writev);
     t.add("lseek", c_lseek);
     t.add("lseek64", c_lseek);
@@ -852,6 +1054,7 @@ void register_libc_unistd(ImportTable &t) {
     t.add("chdir", c_chdir);
     t.add("chmod", c_chmod);
     t.add("readlink", c_readlink);
+    t.add("__readlink_chk", c_readlink); /* M0.8.43: fortify, extra size arg unused */
     t.add("utime", c_utime);
     t.add("statfs", c_statfs);
 

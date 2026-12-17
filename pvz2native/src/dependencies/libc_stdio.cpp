@@ -27,6 +27,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+#include <filesystem>
 
 namespace pvz2native {
 namespace libc {
@@ -151,7 +152,12 @@ std::string wide_to_narrow(GuestCall &c, std::uint32_t addr, std::size_t max = 1
 }  // namespace
 
 std::string format(GuestCall &c, std::uint32_t fmt_addr, VaSource &args) {
-    std::string fmt = c.cstr(fmt_addr, 4096);
+    return format_text(c, c.cstr(fmt_addr, 4096), args);
+}
+
+/* M0.8.45: the formatter on an already-read format, so wide printf can hand
+ * it a format it decoded itself. */
+std::string format_text(GuestCall &c, const std::string &fmt, VaSource &args) {
     std::string out;
     char buf[512];
 
@@ -435,6 +441,19 @@ void c_fopen(GuestCall &c) {
     std::string hpath = vfs::translate(c.rt, gpath);
     if (mode.find('b') == std::string::npos) mode.push_back('b'); /* force binary on Windows */
 
+    /* Create parent directories if they don't exist (mirrors android_game_app.cpp
+     * create_directories for save_dir/prefs.dat). Needed for userdata_dir/No_Backup
+     * paths like ./No_Backup/snapshot2.dat.tmp which fail when the directory
+     * hasn't been created yet. */
+    if (mode.find('w') != std::string::npos || mode.find('a') != std::string::npos) {
+        std::filesystem::path p(hpath);
+        if (p.has_parent_path()) {
+            std::error_code ec;
+            std::filesystem::create_directories(p.parent_path(), ec);
+            /* Ignore ec: if directory exists or race, fopen will fail/succeed naturally. */
+        }
+    }
+
     std::FILE *f = std::fopen(hpath.c_str(), mode.c_str());
     std::uint32_t token = 0;
     if (f != nullptr) {
@@ -656,17 +675,145 @@ void c_vsnprintf(GuestCall &c) {
     c.set_result((std::uint32_t)s.size());
 }
 
+/* Bionic's fortified ABI:
+ * __vsnprintf_chk(dst, maxlen, flag, object_size, format, va_list).
+ * The locale-independent formatter is shared with vsnprintf, but the format
+ * and va_list are arguments 5 and 6 rather than 3 and 4. */
+void c_vsnprintf_chk(GuestCall &c) {
+    const std::uint32_t maxlen = c.arg(1);
+    const std::uint32_t object_size = c.arg(3);
+    if (object_size != 0xFFFFFFFFu && maxlen > object_size) {
+        c.log("[fortify] __vsnprintf_chk rejected maxlen=%u for object_size=%u",
+              maxlen, object_size);
+        c.halt("__vsnprintf_chk buffer overflow");
+        c.set_result(static_cast<std::uint32_t>(-1));
+        return;
+    }
+
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(5) : c.arg(5));
+    std::string s = libc::format(c, c.arg(4), args);
+    store(c, c.arg(0), s, maxlen, true);
+    c.set_result((std::uint32_t)s.size());
+}
+
 /* vswprintf writes 4-byte wchar_t units, not bytes. */
-void c_vswprintf(GuestCall &c) {
-    std::uint32_t dst = c.arg(0), cap = c.arg(1);
-    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(3) : c.arg(3));
-    std::string s = libc::format(c, c.arg(2), args);
+/* Bionic fortified ABI: __vsprintf_chk(dst, flags, object_size, format, va_list).
+ * When the compiler knows the destination size, enforce it exactly. If it
+ * reports SIZE_MAX (unknown), we still require the entire write to fit inside
+ * mapped guest memory; we never silently truncate this sprintf-family call. */
+void c_vsprintf_chk(GuestCall &c) {
+    const std::uint32_t dst = c.arg(0);
+    const std::uint32_t object_size = c.arg(2);
+    const std::uint32_t va_addr = c.arg(4);
+    if (dst == 0) {
+        c.set_result(static_cast<std::uint32_t>(-1));
+        return;
+    }
+
+    VaSource args = VaSource::from_va_list(c, va_addr);
+    const std::string s = libc::format(c, c.arg(3), args);
+
+    if (object_size != 0xFFFFFFFFu) {
+        if (s.size() >= static_cast<std::size_t>(object_size)) {
+            c.log("[fortify] __vsprintf_chk rejected %zu output bytes for object_size=%u",
+                  s.size(), object_size);
+            c.halt("__vsprintf_chk buffer overflow");
+            c.set_result(static_cast<std::uint32_t>(-1));
+            return;
+        }
+        if (!c.in_bounds(dst, object_size)) {
+            c.log("[fortify] __vsprintf_chk destination range 0x%08x + %u is outside guest memory",
+                  dst, object_size);
+            c.halt("__vsprintf_chk destination outside guest memory");
+            c.set_result(static_cast<std::uint32_t>(-1));
+            return;
+        }
+        store(c, dst, s, object_size, true);
+    } else {
+        if (s.size() >= 0xFFFFFFFFull ||
+            !c.in_bounds(dst, static_cast<std::uint32_t>(s.size()) + 1u)) {
+            c.log("[fortify] __vsprintf_chk output does not fit mapped guest memory (dst=0x%08x, bytes=%zu)",
+                  dst, s.size());
+            c.halt("__vsprintf_chk destination outside guest memory");
+            c.set_result(static_cast<std::uint32_t>(-1));
+            return;
+        }
+        store(c, dst, s, 0, false);
+    }
+
+    c.set_result(static_cast<std::uint32_t>(s.size()));
+}
+
+/* vswprintf writes 4-byte wchar_t units, not bytes. */
+/* M0.8.45: wide printf. A bionic wchar_t is 4 bytes, so the format has to be
+ * read in 32-bit units -- read as a narrow string, L"%d" ends at its first zero
+ * byte and only "%" is left, which broke std::to_wstring. Code points become
+ * UTF-8 for the shared formatter and back to code points on output. Returns
+ * like FreeBSD/bionic vswprintf: the count, or -1 with EOVERFLOW (buffer
+ * holds the truncated, terminated text) when it does not fit. */
+std::string wide_to_utf8(GuestCall &c, std::uint32_t s, std::size_t max = 4096) {
+    std::string out;
+    for (std::size_t i = 0; i < max; ++i) {
+        const std::uint32_t ch = c.read32(s + (std::uint32_t)i * 4);
+        if (ch == 0) break;
+        if (ch < 0x80) {
+            out.push_back((char)ch);
+        } else if (ch < 0x800) {
+            out.push_back((char)(0xC0 | (ch >> 6)));
+            out.push_back((char)(0x80 | (ch & 0x3F)));
+        } else if (ch < 0x10000) {
+            out.push_back((char)(0xE0 | (ch >> 12)));
+            out.push_back((char)(0x80 | ((ch >> 6) & 0x3F)));
+            out.push_back((char)(0x80 | (ch & 0x3F)));
+        } else {
+            out.push_back((char)(0xF0 | ((ch >> 18) & 0x07)));
+            out.push_back((char)(0x80 | ((ch >> 12) & 0x3F)));
+            out.push_back((char)(0x80 | ((ch >> 6) & 0x3F)));
+            out.push_back((char)(0x80 | (ch & 0x3F)));
+        }
+    }
+    return out;
+}
+
+std::vector<std::uint32_t> utf8_to_code_points(const std::string &s) {
+    std::vector<std::uint32_t> out;
+    for (std::size_t i = 0; i < s.size();) {
+        const std::uint8_t b = (std::uint8_t)s[i];
+        int extra = b < 0x80 ? 0 : (b >> 5) == 6 ? 1 : (b >> 4) == 14 ? 2 : (b >> 3) == 30 ? 3 : -1;
+        if (extra < 0 || (extra > 0 && i + (std::size_t)extra >= s.size())) {
+            out.push_back(b); /* not valid UTF-8: keep the byte as Latin-1 */
+            ++i;
+            continue;
+        }
+        std::uint32_t cp = extra == 0 ? b : (std::uint32_t)(b & (0x3F >> extra));
+        for (int k = 1; k <= extra; ++k) cp = (cp << 6) | ((std::uint8_t)s[i + k] & 0x3Fu);
+        out.push_back(cp);
+        i += (std::size_t)extra + 1;
+    }
+    return out;
+}
+
+void wide_printf_to(GuestCall &c, std::uint32_t dst, std::uint32_t cap, std::uint32_t fmt,
+                    VaSource &args) {
+    const std::vector<std::uint32_t> text =
+        utf8_to_code_points(libc::format_text(c, wide_to_utf8(c, fmt), args));
+    const std::uint32_t count = (std::uint32_t)text.size();
     if (dst != 0 && cap > 0) {
-        std::uint32_t n = std::min<std::uint32_t>((std::uint32_t)s.size(), cap - 1);
-        for (std::uint32_t i = 0; i < n; ++i) c.write32(dst + i * 4, (std::uint8_t)s[i]);
+        const std::uint32_t n = std::min<std::uint32_t>(count, cap - 1);
+        for (std::uint32_t i = 0; i < n; ++i) c.write32(dst + i * 4, text[i]);
         c.write32(dst + n * 4, 0);
     }
-    c.set_result((std::uint32_t)s.size());
+    if (count >= cap) {
+        c.set_errno(75 /* EOVERFLOW */);
+        c.set_result((std::uint32_t)-1);
+        return;
+    }
+    c.set_result(count);
+}
+
+void c_vswprintf(GuestCall &c) {
+    VaSource args = VaSource::from_va_list(c, c.regs64 ? c.arg64(3) : c.arg(3));
+    wide_printf_to(c, c.arg(0), c.arg(1), c.arg(2), args);
 }
 
 void c_printf(GuestCall &c) {
@@ -767,19 +914,57 @@ void c_swscanf(GuestCall &c) {
     }
     std::uint32_t scratch = c.dup_cstr(narrow_fmt);
     int n = libc::scan(c, input, scratch, args);
-    if (scratch != 0) c.rt->heap.free_ptr(scratch);
+    if (scratch != 0) c.rt->heap.free_ptr(scratch, c.lr(), "libc_stdio.scratch");
     c.set_result((std::uint32_t)n);
+}
+
+/* ---- M0.8.45 ---------------------------------------------------------- */
+
+/* int fileno(FILE *): the guest fd token for the stream's host descriptor --
+ * the existing token if that descriptor already has one, else a new one. */
+void c_fileno(GuestCall &c) {
+    std::FILE *f = c.file(c.arg(0));
+    if (f == nullptr) {
+        c.set_errno(9 /* EBADF */);
+        c.set_result((std::uint32_t)-1);
+        return;
+    }
+#if defined(_WIN32)
+    const int host_fd = _fileno(f);
+#else
+    const int host_fd = ::fileno(f);
+#endif
+    std::lock_guard<std::mutex> lk(c.rt->files_lock);
+    for (const auto &kv : c.rt->host_fds) {
+        if (kv.second == host_fd) { c.set_result(kv.first); return; }
+    }
+    const std::uint32_t token = c.rt->next_fd_token++;
+    c.rt->host_fds[token] = host_fd;
+    c.set_result(token);
+}
+
+/* int swprintf(wchar_t *, size_t, const wchar_t *fmt, ...): same as
+ * vswprintf with the variadic arguments from r3 and the stack. */
+void c_swprintf(GuestCall &c) {
+    VaSource args = VaSource::from_registers(c, 3);
+    wide_printf_to(c, c.arg(0), c.arg(1), c.arg(2), args);
 }
 
 }  // namespace
 
 void register_libc_stdio(ImportTable &t) {
+    /* M0.8.45 */
+    t.add("fileno", c_fileno);
+    t.add("swprintf", c_swprintf);
     t.add("fopen", c_fopen);
     t.add("fclose", c_fclose);
     t.add("fread", c_fread);
     t.add("fwrite", c_fwrite);
+    t.add("__fwrite_chk", c_fwrite);     /* M0.8.43: fortify, extra size arg unused */
     t.add("fseek", c_fseek);
+    t.add("fseeko", c_fseek);            /* M0.8.43: off_t is 32-bit on armeabi-v7a */
     t.add("ftell", c_ftell);
+    t.add("ftello", c_ftell);            /* M0.8.43: off_t is 32-bit on armeabi-v7a */
     t.add("rewind", c_rewind);
     t.add("fsetpos", c_fsetpos);
     t.add("fgetpos", c_fgetpos);
@@ -811,6 +996,8 @@ void register_libc_stdio(ImportTable &t) {
     t.add("snprintf", c_snprintf);
     t.add("vsprintf", c_vsprintf);
     t.add("vsnprintf", c_vsnprintf);
+    t.add("__vsnprintf_chk", c_vsnprintf_chk);
+    t.add("__vsprintf_chk", c_vsprintf_chk);
     t.add("vswprintf", c_vswprintf);
     t.add("printf", c_printf);
     t.add("fprintf", c_fprintf);

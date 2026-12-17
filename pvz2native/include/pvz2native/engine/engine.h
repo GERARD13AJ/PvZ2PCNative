@@ -29,7 +29,7 @@ namespace engine {
  * run before any Java_/Native_ call: .init_array leaves global C++ objects
  * properly constructed, and JNI_OnLoad allocates the JavaVM/method-ID cache the
  * engine later re-derives a JNIEnv* from. */
-void boot_native_library(pvz2_elf_image_t *img, GuestRuntime *rt);
+bool boot_native_library(pvz2_elf_image_t *img, GuestRuntime *rt);
 
 /* EA's own framework bring-up, reached through real exported Java_* symbols
  * (unlike the RegisterNatives-only lifecycle natives below). */
@@ -41,6 +41,11 @@ void run_game_app_initialize(pvz2_elf_image_t *img, GuestRuntime *rt);
 /* applicationWillFinishLaunching + the two lifecycle natives that follow it in
  * the real Java call order. */
 void run_application_launch(pvz2_elf_image_t *img, GuestRuntime *rt);
+
+/* Initialize AndroidAsyncIOFileDriver before application launch.
+ * The file_driver global (0x02a9a794) must be populated before
+ * the framework starts accessing resources. */
+void run_async_io_driver_init(pvz2_elf_image_t *img, GuestRuntime *rt);
 
 /* onSurfaceCreated / onSurfaceChanged / applicationDidBecomeActive. */
 void run_surface_lifecycle(pvz2_elf_image_t *img, GuestRuntime *rt);

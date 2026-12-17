@@ -30,6 +30,15 @@ uint64_t pvz2_elf_add_trampoline_any(pvz2_elf_image_t *img, const char *name);
 /* Frees the memory allocated by pvz2_elf_load_any. */
 void pvz2_elf_free_any(pvz2_elf_image_t *img);
 
+/* M0.8.45: tells the loader which imported names the host implements. With it
+ * set, an undefined WEAK symbol that no mapped module defines and the host does
+ * not implement is bound to 0 -- exactly what Android's linker does -- instead
+ * of to a trampoline that would stop the game when called. Code built with weak
+ * imports (libPVZ2's Anzu in-game-ads SDK, absent from the APK's lib set here)
+ * tests the address for NULL before calling. NULL query = old behaviour. */
+typedef int (*pvz2_host_import_query_fn)(const char *name);
+void pvz2_elf_set_host_import_query(pvz2_host_import_query_fn fn);
+
 static inline uint64_t pvz2_elf_find_symbol(const pvz2_elf_image_t *img, const char *name) {
     return pvz2_elf_find_symbol_any(img, name);
 }

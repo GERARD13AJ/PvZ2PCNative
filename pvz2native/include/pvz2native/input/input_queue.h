@@ -64,6 +64,11 @@ void pvz2_input_push_key(int android_keycode, int down);
 /* UTF-8, as SDL_TEXTINPUT delivers it. */
 void pvz2_input_push_text(const char *utf8);
 
+/* M0.8.45: Android BACK (Activity.onBackPressed -> AndroidUIEventManager
+ * .onBackButtonPressed): the game opens its pause menu / goes back a screen.
+ * Bound to Esc. */
+void pvz2_input_push_back_button(void);
+
 /* Non-zero while the engine has asked for the soft keyboard, i.e. between
  * Device_ShowKeyboard and Device_HideKeyboard. main.c uses it to drive
  * SDL_StartTextInput/SDL_StopTextInput. */

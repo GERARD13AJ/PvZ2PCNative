@@ -34,6 +34,7 @@ constexpr const char *kNimbleNimble = "com/ea/nimble/Nimble";
 constexpr const char *kNimbleAppEnv = "com/ea/nimble/ApplicationEnvironment";
 constexpr const char *kNimbleSynergyEnv = "com/ea/nimble/SynergyEnvironment";
 constexpr const char *kNimbleLog = "com/ea/nimble/Log";
+constexpr const char *kNimbleILog = "com/ea/nimble/ILog";
 constexpr const char *kNimbleIdentity = "com/ea/nimble/Identity";
 
 void not_available(DexCall &d) { d.ret_bool(false); }
@@ -59,6 +60,17 @@ void load_class(DexCall &d) {
 void get_class_loader(DexCall &d) {
     d.ret(d.c.rt->alloc_fake_handle());
 }
+
+/* Log.getComponent() returns ILog, whose real implementation is LogImpl.
+ * Keep one process-wide fake ILog object and implement the interface methods
+ * explicitly so offline diagnostics never dispatch through a null object or
+ * rely on accidental JNI defaults. */
+void log_get_component(DexCall &d) {
+    const std::uint32_t interface_class = d.c.rt->find_or_alloc_class(kNimbleILog);
+    d.ret(d.c.rt->get_or_create_nimble_log(interface_class));
+}
+
+void log_silent_threshold(DexCall &d) { d.ret(700); }
 
 }  // namespace
 
@@ -96,8 +108,15 @@ void register_nimble(HookTable &t) {
     t.add(kNimbleSynergyEnv, "getSynergyId", empty_string);
     t.add(kNimbleSynergyEnv, "getEaDeviceId", empty_string);
 
-    /* Nimble Log / Identity */
-    t.add(kNimbleLog, "getThresholdLevel", ignored);
+    /* Nimble Log / ILog / Identity. getComponent is static on Log but returns
+     * an ILog object; its methods belong to ILog, not to the Log utility class. */
+    t.add(kNimbleLog, "getComponent", log_get_component);
+    t.add(kNimbleILog, "getLogFilePath", empty_string);
+    t.add(kNimbleILog, "getThresholdLevel", log_silent_threshold);
+    t.add(kNimbleILog, "setLogCallback", ignored);
+    t.add(kNimbleILog, "setThresholdLevel", ignored);
+    t.add(kNimbleILog, "writeWithSource", ignored);
+    t.add(kNimbleILog, "writeWithTitle", ignored);
     t.add(kNimbleIdentity, "getAuthenticator", ignored);
 }
 

@@ -4,6 +4,8 @@
 
 #include <pvz2native/engine/engine.h>
 
+#include <cstdio>
+
 #include <pvz2native/game/symbols.h>
 #include <pvz2native/runtime/dynarmic_config.h>
 
@@ -12,9 +14,12 @@ namespace engine {
 
 namespace rt_ = pvz2native::runtime;
 
-void boot_native_library(pvz2_elf_image_t *img, GuestRuntime *rt) {
-    rt_::run_init_array(img, rt);
-    rt_::run_jni_onload(img, rt);
+bool boot_native_library(pvz2_elf_image_t *img, GuestRuntime *rt) {
+    if (!rt_::run_native_load_sequence(img, rt)) {
+        std::printf("pvz2: [engine] native module initialisation did not complete; aborting game startup\n");
+        return false;
+    }
+    return true;
 }
 
 void run_eaframework_startup(pvz2_elf_image_t *img, GuestRuntime *rt) {

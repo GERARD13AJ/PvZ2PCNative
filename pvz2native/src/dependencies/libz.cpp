@@ -12,6 +12,7 @@
 
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/dependencies/vfs.h>
+#include <pvz2native/runtime/store_catalog.h>
 
 #include <zlib.h>
 
@@ -88,6 +89,9 @@ void z_uncompress(GuestCall &c) {
     }
     uLongf out_len = dest_len;
     int rc = uncompress(c.img->mem + dest, &out_len, c.img->mem + src, src_len);
+    if (rc == Z_OK) {
+        store_catalog::maybe_patch_market_schedule(c.img->mem + dest, (std::size_t)out_len);
+    }
     if (dest_len_ptr != 0) c.write32(dest_len_ptr, (std::uint32_t)out_len);
     c.set_result((std::uint32_t)rc);
 }

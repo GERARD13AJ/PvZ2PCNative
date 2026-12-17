@@ -1,0 +1,873 @@
+// SPDX-License-Identifier: MIT
+/* Keysplosion 5.3.1 World Keys (host-side), built on the game's OWN systems.
+ *
+ * M0.8.47 rewrite. What the 13.5.2 game itself already does, verified in its
+ * data and in a real save (see TEST_REPORT T-M0.8.47a):
+ *
+ *   - WORLDMAPLIST.RTON: every world after Egypt is "UnlockedFrom" a game
+ *     feature, "<world>_stargate_start". It is exactly the feature the game
+ *     grants when a world's key is won: egypt25's LevelDefinition has
+ *     FirstRewardType "worldtrophy", FirstRewardParam "worldkey_pirate" and
+ *     GameFeaturesToUnlock ["pirate_stargate_start", ...].
+ *   - The player's unlocked features are saved in pp.dat (PlayerInfo) as the
+ *     integer list "gf"; each integer is the index of the feature's name in
+ *     the 135-entry name table of libPVZ2.so (.data.rel.ro VA 0x0296443C in
+ *     13.5.2, found with tools/diagnostics/feature_table.py). In that table
+ *     pirate..modern_stargate_start are 105..114 and played_gargantuar_egypt
+ *     is 38.
+ *   - pp.dat "wmed" lists the COMPLETED world-map events per world. Egypt is
+ *     world 2. (local_profiles' PlayCount counts attempts, not wins.)
+ *   - WHICH level: in 5.3.1 the Keysplosion came after "Ancient Egypt - Day 8",
+ *     the Egypt Gargantuar battle. The 8.9.1 re-ordering moved that battle:
+ *     in 13.5.2 the map shows it as Day 6 -- level file egypt6, map event 6,
+ *     m_levelNodeType "miniboss", FirstIntroNarrative EGYPT_INTRO_GARGANTUAR,
+ *     zombie egypt_gargantuar -- while egypt8 is now an ordinary level. The
+ *     trigger follows the Gargantuar (the user's own memory, and the point of
+ *     the Keysplosion), i.e. "wmed[w=2] contains 6" in 13.5.2.
+ *
+ * So Keysplosion is: on the first completed Egypt Gargantuar level the save's owner receives
+ * 10 keys (state file); spending a key on a world adds that world's
+ * "<world>_stargate_start" id to pp.dat's gf -- the same thing the game does
+ * when it awards a world key -- before the game reads the save. Nothing in
+ * the game's code is patched. The feature ids are 13.5.2-specific; on any
+ * other game version the module says so and does nothing.
+ *
+ * Gated by [mods] keysplosion = 1 (default off = original game). Turning it
+ * off never removes anything: worlds already opened stay in the game's save.
+ * Per-save state: <userdata>/worldkeys_state.json (format version 2). */
+
+#include <pvz2native/runtime/worldkeys.h>
+
+#include <pvz2native/config.h>
+#include <pvz2native/game/symbols.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+namespace {
+
+/* World names as the game uses them (and as the state file stores them). */
+const char *const kWorlds[] = {
+    "egypt", "pirate", "cowboy", "iceage", "lostcity", "future",
+    "dark",  "beach",  "eighties", "dino", "modern",
+};
+constexpr int kWorldCount = 11;
+constexpr int kFirstWorld = 0; /* egypt: always open */
+
+/* 13.5.2 ROW: index of "<world>_stargate_start" in the game's feature-name
+ * table (libPVZ2.so SHA-256 D7602782...280AF), by kWorlds index. Egypt has
+ * no stargate feature (it is open from the start). */
+constexpr const char *kSupportedVersion = "13.5.2-row-arm32";
+constexpr int kStargateFeatureId[kWorldCount] = {
+    -1,  /* egypt */
+    105, /* pirate_stargate_start */
+    106, /* cowboy_stargate_start */
+    107, /* iceage_stargate_start */
+    108, /* lostcity_stargate_start */
+    109, /* future_stargate_start */
+    110, /* dark_stargate_start */
+    113, /* beach_stargate_start */
+    111, /* eighties_stargate_start */
+    112, /* dino_stargate_start */
+    114, /* modern_stargate_start */
+};
+constexpr int kPlayedGargantuarEgyptId = 38; /* informational only */
+constexpr int kEgyptWorldId = 2;
+constexpr int kGargantuarEventId = 6; /* 13.5.2: egypt6, the Gargantuar miniboss (see above) */
+
+constexpr const char *kKeysplosionLevel = "egypt6";
+constexpr int kKeysplosionKeys = 10;
+constexpr const char *kStateName = "worldkeys_state.json";
+
+struct State {
+    bool claimed = false;
+    int keys = 0;
+    bool opened[kWorldCount] = {};
+};
+
+int world_index(const char *id) {
+    if (id == nullptr) return -1;
+    for (int i = 0; i < kWorldCount; ++i) {
+        if (std::strcmp(id, kWorlds[i]) == 0) return i;
+    }
+    return -1;
+}
+
+bool is_unlocked(const State &s, int idx) {
+    return idx == kFirstWorld || (idx >= 0 && idx < kWorldCount && s.opened[idx]);
+}
+
+std::string state_path(const std::string &dir) { return dir + "/" + kStateName; }
+
+/* Small hand-written parser/writer for the state file (fixed schema). */
+bool load_state(const std::string &dir, State *out) {
+    *out = State{};
+    std::ifstream in(state_path(dir), std::ios::binary);
+    if (!in) return true; /* no file yet: fresh state */
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::size_t ver = text.find("\"version\"");
+    if (ver == std::string::npos || text.find('2', ver) == std::string::npos) {
+        std::printf("pvz2: [worldkeys] unsupported state file %s\n", state_path(dir).c_str());
+        return false;
+    }
+    /* Tolerant of any JSON spacing: the launcher writes this file too. */
+    auto value_after = [&](const char *key) -> std::string {
+        const std::size_t at = text.find(std::string("\"") + key + "\"");
+        if (at == std::string::npos) return std::string();
+        std::size_t p = text.find(':', at);
+        if (p == std::string::npos) return std::string();
+        ++p;
+        while (p < text.size() && (text[p] == ' ' || text[p] == '\t' || text[p] == '\r' || text[p] == '\n')) ++p;
+        std::size_t e = p;
+        while (e < text.size() && text[e] != ',' && text[e] != '}' && text[e] != '\n' && text[e] != '\r') ++e;
+        return text.substr(p, e - p);
+    };
+    out->claimed = value_after("keysplosion_claimed").rfind("true", 0) == 0;
+    const std::string keys = value_after("keys");
+    if (!keys.empty()) {
+        out->keys = std::atoi(keys.c_str());
+        if (out->keys < 0) out->keys = 0;
+        if (out->keys > kKeysplosionKeys) out->keys = kKeysplosionKeys;
+    }
+    const std::size_t opened_at = text.find("\"opened_worlds\"");
+    if (opened_at != std::string::npos) {
+        const std::size_t start = text.find('[', opened_at);
+        const std::size_t end = text.find(']', start == std::string::npos ? opened_at : start);
+        if (start != std::string::npos && end != std::string::npos && end > start) {
+            const std::string body = text.substr(start + 1, end - start - 1);
+            for (int i = 0; i < kWorldCount; ++i) {
+                if (body.find(std::string("\"") + kWorlds[i] + "\"") != std::string::npos) {
+                    out->opened[i] = true;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+bool save_state(const std::string &dir, const State &s) {
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    const std::string path = state_path(dir);
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) {
+            std::printf("pvz2: [worldkeys] cannot write %s\n", tmp.c_str());
+            return false;
+        }
+        std::string opened = "[";
+        bool first = true;
+        for (int i = 0; i < kWorldCount; ++i) {
+            if (!s.opened[i]) continue;
+            if (!first) opened += ", ";
+            opened += std::string("\"") + kWorlds[i] + "\"";
+            first = false;
+        }
+        opened += "]";
+        out << "{\n"
+            << "  \"version\": 2,\n"
+            << "  \"keysplosion_claimed\": " << (s.claimed ? "true" : "false") << ",\n"
+            << "  \"keys\": " << s.keys << ",\n"
+            << "  \"opened_worlds\": " << opened << "\n"
+            << "}\n";
+        if (!out) return false;
+    }
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(path, ec);
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+    }
+    return !ec;
+}
+
+/* --- minimal read-only RTON decoder (same wire format as tools/rton_dump.py),
+ * recording where each value starts and ends so a single field can be
+ * rewritten in place. */
+
+struct RtonNode {
+    enum Kind { kScalar, kString, kArray, kObject, kOther } kind = kOther;
+    long long int_value = 0;
+    std::string str;
+    std::vector<RtonNode> items;
+    std::vector<std::pair<std::string, RtonNode>> fields;
+    std::size_t begin = 0; /* first byte of the value (its type byte) */
+    std::size_t end = 0;   /* one past its last byte */
+};
+
+class RtonReader {
+  public:
+    RtonReader(const std::uint8_t *data, std::size_t size) : data_(data), size_(size) {}
+
+    bool header() {
+        if (size_ < 8 || std::memcmp(data_, "RTON", 4) != 0) return false;
+        pos_ = 8;
+        return true;
+    }
+
+    RtonNode root() {
+        /* The top-level object has no 0x85 wrapper: its keys start right
+         * after the 8-byte header and it ends with the 0xFF key. */
+        RtonNode node;
+        node.kind = RtonNode::kObject;
+        node.begin = pos_;
+        object_into(&node);
+        node.end = pos_;
+        if (kind_ != Kind::kOk) return RtonNode{};
+        return node;
+    }
+
+    bool ok() const { return kind_ == Kind::kOk; }
+
+  private:
+    enum class Kind { kOk, kFail };
+    Kind kind_ = Kind::kOk;
+    const std::uint8_t *data_;
+    std::size_t size_;
+    std::size_t pos_ = 0;
+    std::vector<std::string> strings90_;
+    std::vector<std::string> strings92_;
+
+    bool take(std::size_t n) {
+        if (pos_ + n > size_) {
+            kind_ = Kind::kFail;
+            return false;
+        }
+        pos_ += n;
+        return true;
+    }
+    std::uint8_t u8() {
+        if (pos_ >= size_) {
+            kind_ = Kind::kFail;
+            return 0;
+        }
+        return data_[pos_++];
+    }
+    unsigned long long varint() {
+        unsigned long long v = 0;
+        int shift = 0;
+        while (kind_ == Kind::kOk) {
+            std::uint8_t b = u8();
+            v |= (unsigned long long)(b & 0x7F) << shift;
+            if ((b & 0x80) == 0) return v;
+            shift += 7;
+            if (shift > 35) break;
+        }
+        kind_ = Kind::kFail;
+        return 0;
+    }
+    long long zigzag() {
+        unsigned long long n = varint();
+        return (long long)((n >> 1) ^ (unsigned long long)-(long long)(n & 1));
+    }
+    std::string text() {
+        unsigned long long len = varint();
+        if (kind_ != Kind::kOk || pos_ + len > size_) {
+            kind_ = Kind::kFail;
+            return std::string();
+        }
+        std::string out((const char *)data_ + pos_, (std::size_t)len);
+        pos_ += (std::size_t)len;
+        return out;
+    }
+    void rtid() {
+        std::uint8_t k = u8();
+        if (k == 0) return;
+        if (k == 1) { varint(); varint(); take(4); return; }
+        if (k == 2) { varint(); text(); varint(); varint(); take(4); return; }
+        if (k == 3) { varint(); text(); varint(); text(); return; }
+        kind_ = Kind::kFail;
+    }
+    void binary() {
+        u8();
+        text();
+        varint();
+    }
+    std::string key() {
+        std::uint8_t k = u8();
+        if (k == 0xFF) return std::string("\xFF", 1);
+        if (k == 0x02) return "*";
+        if (k == 0x81) return text();
+        if (k == 0x90) {
+            std::string s = text();
+            strings90_.push_back(s);
+            return s;
+        }
+        if (k == 0x82) { varint(); return text(); }
+        if (k == 0x83) { rtid(); return std::string(); }
+        if (k == 0x84) return "RTID(0)";
+        if (k == 0x87) { binary(); return std::string(); }
+        if (k == 0x91) {
+            unsigned long long i = varint();
+            return i < strings90_.size() ? strings90_[(std::size_t)i] : std::string();
+        }
+        if (k == 0x92) {
+            varint();
+            std::string s = text();
+            strings92_.push_back(s);
+            return s;
+        }
+        if (k == 0x93) {
+            unsigned long long i = varint();
+            return i < strings92_.size() ? strings92_[(std::size_t)i] : std::string();
+        }
+        kind_ = Kind::kFail;
+        return std::string();
+    }
+
+    void object_into(RtonNode *node) {
+        while (kind_ == Kind::kOk) {
+            std::string name = key();
+            if (name.size() == 1 && (unsigned char)name[0] == 0xFF) return;
+            if (kind_ != Kind::kOk) return;
+            RtonNode child = value();
+            node->fields.emplace_back(std::move(name), std::move(child));
+        }
+    }
+
+    RtonNode value() {
+        RtonNode node;
+        node.begin = pos_;
+        value_into(&node);
+        node.end = pos_;
+        return node;
+    }
+
+    void value_into(RtonNode *nodep) {
+        RtonNode &node = *nodep;
+        std::uint8_t k = u8();
+        if (kind_ != Kind::kOk) return;
+        switch (k) {
+            case 0x00: node.kind = RtonNode::kScalar; node.int_value = 0; return;
+            case 0x01: node.kind = RtonNode::kScalar; node.int_value = 1; return;
+            case 0x02: node.kind = RtonNode::kOther; return;
+            /* Every integer width keeps its value: the inherited reader only
+             * skipped 0x08/0x10/0x12, which read pp.dat's "w": 2 as 0 and
+             * hid the Egypt victory (T-M0.8.47a). */
+            case 0x08: node.kind = RtonNode::kScalar; node.int_value = (std::int8_t)u8(); return;
+            case 0x09: case 0x0B: node.kind = RtonNode::kScalar; return;
+            case 0x0A: node.kind = RtonNode::kScalar; node.int_value = u8(); return;
+            case 0x10: {
+                std::int16_t v = 0;
+                if (pos_ + 2 <= size_) std::memcpy(&v, data_ + pos_, 2);
+                take(2);
+                node.kind = RtonNode::kScalar;
+                node.int_value = v;
+                return;
+            }
+            case 0x12: {
+                std::uint16_t v = 0;
+                if (pos_ + 2 <= size_) std::memcpy(&v, data_ + pos_, 2);
+                take(2);
+                node.kind = RtonNode::kScalar;
+                node.int_value = v;
+                return;
+            }
+            case 0x11: case 0x13: node.kind = RtonNode::kScalar; return;
+            case 0x20: {
+                std::uint32_t v = 0;
+                if (pos_ + 4 <= size_) std::memcpy(&v, data_ + pos_, 4);
+                take(4);
+                node.kind = RtonNode::kScalar;
+                node.int_value = (std::int32_t)v;
+                return;
+            }
+            case 0x21: node.kind = RtonNode::kScalar; node.int_value = 0; return;
+            case 0x22: take(4); node.kind = RtonNode::kScalar; return; /* float */
+            case 0x26: {
+                std::uint32_t v = 0;
+                if (pos_ + 4 <= size_) std::memcpy(&v, data_ + pos_, 4);
+                take(4);
+                node.kind = RtonNode::kScalar;
+                node.int_value = v;
+                return;
+            }
+            case 0x23: case 0x27: node.kind = RtonNode::kScalar; return;
+            case 0x24: case 0x28: node.kind = RtonNode::kScalar; node.int_value = (long long)varint(); return;
+            case 0x25: node.kind = RtonNode::kScalar; node.int_value = zigzag(); return;
+            case 0x40: case 0x46: {
+                std::int64_t v = 0;
+                if (pos_ + 8 <= size_) std::memcpy(&v, data_ + pos_, 8);
+                take(8);
+                node.kind = RtonNode::kScalar;
+                node.int_value = v;
+                return;
+            }
+            case 0x41: case 0x47: node.kind = RtonNode::kScalar; return;
+            case 0x42: take(8); node.kind = RtonNode::kScalar; return;
+            case 0x43: node.kind = RtonNode::kScalar; return;
+            case 0x44: case 0x48: node.kind = RtonNode::kScalar; node.int_value = (long long)varint(); return;
+            case 0x45: node.kind = RtonNode::kScalar; node.int_value = zigzag(); return;
+            case 0x81: node.kind = RtonNode::kString; node.str = text(); return;
+            case 0x90:
+                node.kind = RtonNode::kString;
+                node.str = text();
+                strings90_.push_back(node.str);
+                return;
+            case 0x91: {
+                unsigned long long i = varint();
+                node.kind = RtonNode::kString;
+                if (i < strings90_.size()) node.str = strings90_[(std::size_t)i];
+                return;
+            }
+            case 0x92:
+                varint();
+                node.kind = RtonNode::kString;
+                node.str = text();
+                strings92_.push_back(node.str);
+                return;
+            case 0x93: {
+                unsigned long long i = varint();
+                node.kind = RtonNode::kString;
+                if (i < strings92_.size()) node.str = strings92_[(std::size_t)i];
+                return;
+            }
+            case 0x82: varint(); node.kind = RtonNode::kString; node.str = text(); return;
+            case 0x83: node.kind = RtonNode::kOther; rtid(); return;
+            case 0x84: node.kind = RtonNode::kOther; return; /* RTID(0), no bytes */
+            case 0x87: node.kind = RtonNode::kOther; binary(); return;
+            case 0xBC: node.kind = RtonNode::kScalar; node.int_value = u8() != 0; return;
+            case 0x85:
+                node.kind = RtonNode::kObject;
+                object_into(&node);
+                return;
+            case 0x86: {
+                node.kind = RtonNode::kArray;
+                if (u8() != 0xFD) { kind_ = Kind::kFail; return; }
+                unsigned long long n = varint();
+                for (unsigned long long i = 0; i < n && kind_ == Kind::kOk; ++i) {
+                    node.items.push_back(value());
+                }
+                if (u8() != 0xFE) kind_ = Kind::kFail;
+                return;
+            }
+            default:
+                kind_ = Kind::kFail;
+                return;
+        }
+    }
+};
+
+const RtonNode *obj_field(const RtonNode &node, const char *name) {
+    if (node.kind != RtonNode::kObject) return nullptr;
+    for (const auto &f : node.fields) {
+        if (f.first == name) return &f.second;
+    }
+    return nullptr;
+}
+
+bool read_file(const std::string &path, std::vector<std::uint8_t> *out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    out->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return true;
+}
+
+bool write_file_atomic(const std::string &path, const std::vector<std::uint8_t> &bytes) {
+    const std::string tmp = path + ".tmp-worldkeys";
+    {
+        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+        if (!out) return false;
+        out.write((const char *)bytes.data(), (std::streamsize)bytes.size());
+        if (!out) return false;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {
+        std::filesystem::remove(path, ec);
+        ec.clear();
+        std::filesystem::rename(tmp, path, ec);
+    }
+    if (ec) {
+        std::filesystem::remove(tmp, ec);
+        return false;
+    }
+    return true;
+}
+
+void append_varint(std::vector<std::uint8_t> *out, unsigned long long v) {
+    do {
+        std::uint8_t b = (std::uint8_t)(v & 0x7F);
+        v >>= 7;
+        if (v != 0) b |= 0x80;
+        out->push_back(b);
+    } while (v != 0);
+}
+
+std::string backup_once(const std::string &path) {
+    std::error_code ec;
+    std::string base = path + ".bak-worldkeys";
+    std::string candidate = base;
+    for (int i = 1; i < 100 && std::filesystem::exists(candidate, ec); ++i) {
+        candidate = base + "-" + std::to_string(i);
+    }
+    std::filesystem::copy_file(path, candidate, std::filesystem::copy_options::none, ec);
+    return ec ? std::string() : candidate;
+}
+
+/* What the module needs from pp.dat. */
+struct PlayerSave {
+    bool parsed = false;
+    bool gargantuar_won = false; /* Egypt Gargantuar level completed */
+    bool played_gargantuar_egypt = false;
+    std::vector<long long> features; /* gf */
+    std::size_t gf_begin = 0, gf_end = 0;
+};
+
+bool has_feature(const PlayerSave &p, long long id) {
+    for (long long f : p.features) {
+        if (f == id) return true;
+    }
+    return false;
+}
+
+PlayerSave read_player_save(const std::vector<std::uint8_t> &bytes) {
+    PlayerSave out;
+    RtonReader reader(bytes.data(), bytes.size());
+    if (!reader.header()) return out;
+    RtonNode root = reader.root();
+    if (!reader.ok() || root.kind != RtonNode::kObject) return out;
+    const RtonNode *objects = obj_field(root, "objects");
+    if (objects == nullptr || objects->items.empty()) return out;
+    const RtonNode *objdata = obj_field(objects->items[0], "objdata");
+    if (objdata == nullptr) return out;
+    const RtonNode *gf = obj_field(*objdata, "gf");
+    const RtonNode *wmed = obj_field(*objdata, "wmed");
+    if (gf == nullptr || gf->kind != RtonNode::kArray) return out;
+    for (const RtonNode &f : gf->items) {
+        if (f.kind != RtonNode::kScalar) return out; /* not the shape we know */
+        out.features.push_back(f.int_value);
+    }
+    out.gf_begin = gf->begin;
+    out.gf_end = gf->end;
+    if (wmed != nullptr && wmed->kind == RtonNode::kArray) {
+        for (const RtonNode &world : wmed->items) {
+            const RtonNode *w = obj_field(world, "w");
+            const RtonNode *events = obj_field(world, "e");
+            if (w == nullptr || w->int_value != kEgyptWorldId || events == nullptr) continue;
+            for (const RtonNode &ev : events->items) {
+                const RtonNode *i = obj_field(ev, "i");
+                if (i != nullptr && i->int_value == kGargantuarEventId) out.gargantuar_won = true;
+            }
+        }
+    }
+    out.played_gargantuar_egypt = has_feature(out, kPlayedGargantuarEgyptId);
+    out.parsed = true;
+    return out;
+}
+
+/* Rebuilds pp.dat with `add` appended to the gf array (same element encoding
+ * the game writes: 0x24 varint). Everything outside the array is copied byte
+ * for byte. */
+std::vector<std::uint8_t> splice_features(const std::vector<std::uint8_t> &in, const PlayerSave &p,
+                                          const std::vector<int> &add) {
+    /* gf = 0x86 0xFD <count varint> <elements> 0xFE */
+    std::size_t at = p.gf_begin + 2;
+    while (at < p.gf_end && (in[at] & 0x80) != 0) ++at;
+    const std::size_t elems_begin = at + 1;
+    const std::size_t elems_end = p.gf_end - 1;
+    std::vector<std::uint8_t> out(in.begin(), in.begin() + (std::ptrdiff_t)p.gf_begin);
+    out.push_back(0x86);
+    out.push_back(0xFD);
+    append_varint(&out, p.features.size() + add.size());
+    out.insert(out.end(), in.begin() + (std::ptrdiff_t)elems_begin, in.begin() + (std::ptrdiff_t)elems_end);
+    for (int id : add) {
+        out.push_back(0x24);
+        append_varint(&out, (unsigned long long)id);
+    }
+    out.push_back(0xFE);
+    out.insert(out.end(), in.begin() + (std::ptrdiff_t)p.gf_end, in.end());
+    return out;
+}
+
+/* Core flow, run before the game reads its save (and by the self-test). */
+int process_profile(const std::string &userdata_dir) {
+    State state;
+    if (!load_state(userdata_dir, &state)) return 1;
+
+    const std::string pp_path = userdata_dir + "/pp.dat";
+    std::vector<std::uint8_t> pp;
+    if (!read_file(pp_path, &pp)) {
+        std::printf("pvz2: [worldkeys] no pp.dat in %s yet (new game): nothing to do until the Egypt Gargantuar (Day 6)\n",
+                    userdata_dir.c_str());
+        return 0;
+    }
+    PlayerSave save = read_player_save(pp);
+    if (!save.parsed) {
+        std::printf("pvz2: [worldkeys] ERROR: pp.dat has a shape this module does not understand; "
+                    "save left untouched, World Keys inactive this session\n");
+        return 1;
+    }
+
+    bool state_changed = false;
+    if (save.gargantuar_won && !state.claimed) {
+        state.claimed = true;
+        state.keys += kKeysplosionKeys;
+        state_changed = true;
+        std::printf("pvz2: [worldkeys] Keysplosion! Egypt Gargantuar (Day 6) defeated: +%d World Keys\n",
+                    kKeysplosionKeys);
+    }
+
+    /* Worlds the game itself unlocked (its own key from a Zomboss victory)
+     * count as open without spending one of ours. */
+    for (int i = 1; i < kWorldCount; ++i) {
+        if (!state.opened[i] && has_feature(save, kStargateFeatureId[i])) {
+            state.opened[i] = true;
+            state_changed = true;
+            std::printf("pvz2: [worldkeys] '%s' already unlocked by the game itself\n", kWorlds[i]);
+        }
+    }
+
+    /* Worlds opened with a key but not yet in the save: add their feature. */
+    std::vector<int> add;
+    std::string names;
+    for (int i = 1; i < kWorldCount; ++i) {
+        if (state.opened[i] && !has_feature(save, kStargateFeatureId[i])) {
+            add.push_back(kStargateFeatureId[i]);
+            names += std::string(names.empty() ? "" : ", ") + kWorlds[i];
+        }
+    }
+    if (!add.empty()) {
+        std::vector<std::uint8_t> patched = splice_features(pp, save, add);
+        PlayerSave check = read_player_save(patched);
+        bool all_present = check.parsed;
+        for (int id : add) all_present = all_present && has_feature(check, id);
+        if (!all_present || check.features.size() != save.features.size() + add.size()) {
+            std::printf("pvz2: [worldkeys] ERROR: patched pp.dat did not re-read correctly; "
+                        "save left untouched\n");
+            return 1;
+        }
+        const std::string backup = backup_once(pp_path);
+        if (backup.empty()) {
+            std::printf("pvz2: [worldkeys] ERROR: could not back up pp.dat; save left untouched\n");
+            return 1;
+        }
+        if (!write_file_atomic(pp_path, patched)) {
+            std::printf("pvz2: [worldkeys] ERROR: cannot write pp.dat\n");
+            return 1;
+        }
+        std::printf("pvz2: [worldkeys] opened in the game's save (pp.dat gf): %s; backup=%s\n",
+                    names.c_str(), backup.c_str());
+    }
+
+    if (state_changed || state.claimed || state.keys != 0) {
+        if (!save_state(userdata_dir, state)) return 1;
+    }
+
+    int unlocked = 0;
+    for (int i = 0; i < kWorldCount; ++i) unlocked += is_unlocked(state, i) ? 1 : 0;
+    std::printf("pvz2: [worldkeys] state: keys=%d claimed=%d unlocked=%d/11 (egypt + %d) "
+                "gargantuar_won=%d played_gargantuar_egypt=%d\n",
+                state.keys, state.claimed ? 1 : 0, unlocked, unlocked - 1, save.gargantuar_won ? 1 : 0,
+                save.played_gargantuar_egypt ? 1 : 0);
+    return 0;
+}
+
+/* --- module state for the in-game API ----------------------------------- */
+
+bool g_session_active = false;
+std::string g_userdata;
+State g_state;
+
+int api_grant_victory(const char *level_id, const std::string &dir, State *state) {
+    if (level_id == nullptr || std::strcmp(level_id, kKeysplosionLevel) != 0) return 0;
+    if (state->claimed) return 0;
+    state->claimed = true;
+    state->keys += kKeysplosionKeys;
+    save_state(dir, *state);
+    std::printf("pvz2: [worldkeys] Keysplosion! first Egypt Gargantuar victory: +%d World Keys\n",
+                kKeysplosionKeys);
+    return 1;
+}
+
+int api_open_world(const char *world_id, const std::string &dir, State *state) {
+    const int idx = world_index(world_id);
+    if (idx < 0) return -1;
+    if (is_unlocked(*state, idx)) return 1;
+    if (state->keys <= 0) return 0;
+    state->keys -= 1;
+    state->opened[idx] = true;
+    save_state(dir, *state);
+    std::printf("pvz2: [worldkeys] opened world '%s' (keys left: %d)\n", world_id, state->keys);
+    return 1;
+}
+
+}  // namespace
+
+extern "C" int pvz2_worldkeys_session_begin(const char *userdata_dir) {
+    if (!pvz2_config()->worldkeys_keysplosion) return 0;
+    if (userdata_dir == nullptr || userdata_dir[0] == '\0') {
+        std::printf("pvz2: [worldkeys] enabled but userdata path is empty; skipped\n");
+        return 0;
+    }
+    const char *version = pvz2native::sym().version;
+    if (version == nullptr || std::strcmp(version, kSupportedVersion) != 0) {
+        std::printf("pvz2: [worldkeys] NOT SUPPORTED on game version '%s' (feature ids are only "
+                    "known for %s); World Keys inactive\n",
+                    version != nullptr ? version : "?", kSupportedVersion);
+        return 0;
+    }
+    g_userdata = userdata_dir;
+    g_session_active = true;
+    std::printf("pvz2: [worldkeys] Keysplosion 5.3.1 enabled (mod; [mods] keysplosion = 0 is the original game)\n");
+    const int rc = process_profile(g_userdata);
+    load_state(g_userdata, &g_state);
+    return rc;
+}
+
+extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
+    if (!g_session_active || !pvz2_config()->worldkeys_keysplosion) return;
+    if (frame_index <= 0 || frame_index % 600 != 0) return; /* every ~10 s */
+    /* Mid-session: the game rewrites pp.dat after a level. When the first
+     * Gargantuar victory appears, claim the keys now (state file only -- pp.dat
+     * belongs to the game while it runs; worlds opened with them are written
+     * into the save at the next start). */
+    State state;
+    if (!load_state(g_userdata, &state) || state.claimed) return;
+    std::vector<std::uint8_t> pp;
+    if (!read_file(g_userdata + "/pp.dat", &pp)) return;
+    PlayerSave save = read_player_save(pp);
+    if (!save.parsed || !save.gargantuar_won) return;
+    state.claimed = true;
+    state.keys += kKeysplosionKeys;
+    if (save_state(g_userdata, state)) {
+        g_state = state;
+        std::printf("pvz2: [worldkeys] Keysplosion! Egypt Gargantuar (Day 6) defeated: +%d World Keys "
+                    "(choose worlds in the launcher; they open on the next start)\n",
+                    kKeysplosionKeys);
+    }
+}
+
+extern "C" void pvz2_worldkeys_session_end(void) {
+    if (!g_session_active) return;
+    g_session_active = false;
+    /* Nothing is written into the game's save here: the game owns pp.dat
+     * while it runs, and opened worlds are applied before the next start. */
+}
+
+extern "C" int pvz2_worldkeys_level_victory(const char *level_id) {
+    if (!g_session_active) return 0;
+    return api_grant_victory(level_id, g_userdata, &g_state);
+}
+
+extern "C" int pvz2_worldkeys_open_world(const char *world_id) {
+    if (!g_session_active) return -1;
+    return api_open_world(world_id, g_userdata, &g_state);
+}
+
+extern "C" int pvz2_worldkeys_keys_held(void) { return g_session_active ? g_state.keys : 0; }
+
+extern "C" int pvz2_worldkeys_available(void) { return g_session_active ? 1 : 0; }
+
+extern "C" int pvz2_worldkeys_claimed(void) {
+    return (g_session_active && g_state.claimed) ? 1 : 0;
+}
+
+extern "C" int pvz2_worldkeys_is_unlocked(const char *world_id) {
+    const int idx = world_index(world_id);
+    if (idx < 0) return -1;
+    return is_unlocked(g_state, idx) ? 1 : 0;
+}
+
+extern "C" int pvz2_worldkeys_selftest(const char *workdir) {
+    if (workdir == nullptr || workdir[0] == '\0') return 1;
+    const std::string root(workdir);
+    std::error_code ec;
+    std::filesystem::create_directories(root, ec);
+    int checks = 0, failures = 0;
+    auto check = [&](bool condition, const char *name) {
+        ++checks;
+        if (!condition) {
+            ++failures;
+            std::printf("worldkeys-selftest: FAIL %s\n", name);
+        } else {
+            std::printf("worldkeys-selftest: ok   %s\n", name);
+        }
+    };
+
+    /* State machine checks on disposable directories. */
+    const std::string a = root + "/state_a";
+    const std::string b = root + "/state_b";
+    std::filesystem::remove_all(a, ec);
+    std::filesystem::remove_all(b, ec);
+    State sa;
+    load_state(a, &sa);
+
+    check(is_unlocked(sa, 0) && !is_unlocked(sa, 1) && !is_unlocked(sa, 10),
+          "new game starts in egypt; other 10 worlds locked");
+    check(sa.keys == 0 && !sa.claimed, "fresh state has 0 keys and no Keysplosion");
+    check(api_grant_victory("egypt5", a, &sa) == 0, "other level (egypt5) grants nothing");
+    check(api_grant_victory("egypt8", a, &sa) == 0, "egypt8 is not the Gargantuar in 13.5.2: grants nothing");
+    check(sa.keys == 0, "no keys before the Egypt Gargantuar");
+    check(api_grant_victory("egypt6", a, &sa) == 1, "first Egypt Gargantuar (egypt6) victory triggers Keysplosion");
+    check(sa.keys == 10 && sa.claimed, "Keysplosion grants 10 keys at once");
+    check(api_grant_victory("egypt6", a, &sa) == 0 && sa.keys == 10, "replaying the Gargantuar grants no extra keys");
+    check(api_grant_victory("egypt9", a, &sa) == 0 && sa.keys == 10, "other levels afterwards grant nothing");
+    check(api_open_world("modern", a, &sa) == 1 && is_unlocked(sa, 10), "free choice: modern opened first");
+    check(sa.keys == 9, "one key spent per opened world");
+    check(!is_unlocked(sa, 1), "no linear obligation: pirate still locked");
+    check(api_open_world("pirate", a, &sa) == 1 && sa.keys == 8, "free choice: pirate opened second");
+    State reloaded;
+    check(load_state(a, &reloaded), "state file reloads");
+    check(reloaded.claimed && reloaded.keys == 8 && is_unlocked(reloaded, 10) && is_unlocked(reloaded, 1),
+          "keys and unlocked worlds persist after restart");
+    check(api_open_world("modern", a, &reloaded) == 1 && reloaded.keys == 8, "opening an opened world spends no key");
+    int opened_ok = 0;
+    for (int i = 1; i < kWorldCount; ++i) {
+        if (!is_unlocked(reloaded, i) && api_open_world(kWorlds[i], a, &reloaded) == 1) ++opened_ok;
+    }
+    check(opened_ok == 8 && reloaded.keys == 0, "all 10 unlockable worlds opened with the 10 keys");
+    bool all_open = true;
+    for (int i = 0; i < kWorldCount; ++i) all_open = all_open && is_unlocked(reloaded, i);
+    check(all_open, "all 11 worlds unlocked after spending ten keys");
+    check(api_open_world("pirate", a, &reloaded) == 1 && reloaded.keys == 0, "no key goes negative");
+    State sb;
+    load_state(b, &sb);
+    check(!sb.claimed && sb.keys == 0 && !is_unlocked(sb, 10), "second save is isolated (no shared keys/unlocks)");
+    check(api_grant_victory("egypt6", b, &sb) == 1 && sb.keys == 10, "second save has its own Keysplosion");
+
+    /* Profile flow on a disposable userdata copy holding a real pp.dat. */
+    const std::string ud = root + "/userdata";
+    if (std::filesystem::exists(ud + "/pp.dat", ec)) {
+        std::printf("worldkeys-selftest: profile flow on disposable userdata copy (pp.dat)\n");
+        std::vector<std::uint8_t> before;
+        read_file(ud + "/pp.dat", &before);
+        const PlayerSave s0 = read_player_save(before);
+        check(s0.parsed, "pp.dat parses (PlayerInfo gf/wmed)");
+        check(process_profile(ud) == 0, "profile flow runs");
+        State ps;
+        check(load_state(ud, &ps), "profile state file loads");
+        if (s0.gargantuar_won) {
+            check(ps.claimed, "save with the Egypt Gargantuar completed claims Keysplosion");
+            const int had = ps.keys;
+            check(api_open_world("modern", ud, &ps) == 1 && api_open_world("pirate", ud, &ps) == 1,
+                  "free world choice on the copy (modern, pirate)");
+            check(ps.keys == had - 2 || had < 2, "two keys spent on the copy");
+            check(process_profile(ud) == 0, "profile flow writes the opened worlds into pp.dat");
+            std::vector<std::uint8_t> after;
+            read_file(ud + "/pp.dat", &after);
+            const PlayerSave s1 = read_player_save(after);
+            check(s1.parsed && has_feature(s1, 114) && has_feature(s1, 105),
+                  "pp.dat gf now has modern_stargate_start (114) and pirate_stargate_start (105)");
+            check(s1.features.size() >= s0.features.size() + 2, "no existing feature was lost");
+            check(std::filesystem::exists(ud + "/pp.dat.bak-worldkeys", ec), "pp.dat backup created");
+            const std::size_t count_after = s1.features.size();
+            check(process_profile(ud) == 0, "second run is idempotent");
+            std::vector<std::uint8_t> again;
+            read_file(ud + "/pp.dat", &again);
+            check(read_player_save(again).features.size() == count_after, "no duplicate feature ids");
+        } else {
+            check(!ps.claimed && ps.keys == 0, "save without the Egypt Gargantuar completed does not claim Keysplosion");
+        }
+    }
+
+    std::printf("worldkeys-selftest: %s (%d checks, %d failures)\n", failures == 0 ? "PASS" : "FAIL", checks,
+                failures);
+    return failures == 0 ? 0 : 1;
+}

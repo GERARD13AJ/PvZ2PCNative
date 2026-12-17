@@ -1,7 +1,11 @@
 /* SPDX-License-Identifier: MIT */
 #include <pvz2native/elf64/elf64_loader.h>
 
+#ifdef _WIN32
+#include <pvz2native/elf/elf_compat.h>
+#else
 #include <elf.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

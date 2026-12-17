@@ -16,11 +16,17 @@
  */
 
 #include <pvz2native/dex/dex.h>
+#include <pvz2native/dex/hooks/android_platform.h>
+#include <pvz2native/dex/hooks/glue_csdk.h>
+#include <pvz2native/dex/hooks/gluads_bridge.h>
+#include <pvz2native/dex/hooks/gluads_analytics_more.h>
+#include <pvz2native/dex/hooks/java_util.h>
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -153,6 +159,31 @@ void census_record(const std::string &class_name, const std::string &method_name
     row.hooked = hooked;
 }
 
+/* M0.8.45: the DECLARED census. The engine resolves most jmethodIDs with
+ * GetMethodID/GetStaticMethodID long before it calls them (often at boot), so
+ * logging, once each, every resolved method that has no hook lists the Java
+ * this port still has to answer -- all of it up front, instead of discovering
+ * each one when a session finally reaches the code that calls it. */
+void note_method_declared(GuestCall &c, std::uint32_t cls, std::uint32_t name_addr,
+                          std::uint32_t sig_addr, bool is_static) {
+    const std::string cn = c.rt->class_name_of_handle(cls);
+    const std::string mn = c.cstr(name_addr, 256);
+    const std::string sig = c.cstr(sig_addr, 512);
+    static std::mutex lock;
+    static std::map<std::string, bool> seen;
+    {
+        std::lock_guard<std::mutex> lk(lock);
+        if (!seen.emplace(cn + "." + mn + sig, true).second) return;
+    }
+    if (hook_table().find(cn, mn) != nullptr) return;
+    const std::size_t close = sig.find(')');
+    const char r = close != std::string::npos && close + 1 < sig.size() ? sig[close + 1] : '?';
+    const char *answer = r == 'V' ? "nothing" : r == 'Z' ? "false" : r == 'J' ? "0L"
+                       : (r == 'L' || r == '[') ? "null" : r == 'D' || r == 'F' ? "0.0" : "0";
+    c.log("[jni-census] %s %s.%s%s has no hook -- a call would answer %s",
+          is_static ? "static" : "method", cn.c_str(), mn.c_str(), sig.c_str(), answer);
+}
+
 /* What an unhooked method of each return kind hands back, spelled out -- the
  * whole question when a stall is suspected is whether that value is one the
  * engine can proceed from. */
@@ -231,6 +262,47 @@ bool ends_with(const char *name, const char *suffix) {
     return n >= s && std::strcmp(name + n - s, suffix) == 0;
 }
 
+/* M0.8.43: JNI field ids. Only fields with a known, documented answer get a
+ * value; everything else is logged by the caller and still reads as 0/NULL. */
+struct FieldInfo {
+    std::string cls, name, sig;
+};
+std::mutex g_fields_lock;
+std::map<std::uint32_t, FieldInfo> g_fields;
+
+std::uint32_t static_field_value(GuestCall &c, const FieldInfo &f) {
+    /* M0.8.44: Build.VERSION.SDK_INT matches the "14" that Diag_GetOSVersion
+     * reports (Android 14 = API 34). */
+    if (f.cls == "android/os/Build$VERSION" && f.name == "SDK_INT" && f.sig == "I") return 34;
+    if (f.cls == "java/lang/Boolean" && (f.name == "TRUE" || f.name == "FALSE"))
+        return java_boolean_box(c, f.name == "TRUE");
+    if (f.sig != "Ljava/lang/String;") return 0;
+    /* Same identity the Java-side hooks report (see hardware_model in
+     * hooks/android_game_app.cpp). One guest copy per field for the process:
+     * callers may keep the jstring. */
+    static std::mutex lock;
+    static std::map<std::string, std::uint32_t> cache;
+    const char *value = nullptr;
+    if (f.cls == "android/os/Build") {
+        if (f.name == "MANUFACTURER" || f.name == "BRAND") value = "PvZ2PC";
+        else if (f.name == "MODEL" || f.name == "DEVICE" || f.name == "PRODUCT") value = "PvZ 2: RE PC";
+    } else if (f.cls == "android/os/Build$VERSION" && f.name == "RELEASE") {
+        value = "14";
+    } else if (f.cls == "android/content/Context" && f.name == "AUDIO_SERVICE") {
+        value = "audio"; /* the Android SDK constant */
+    } else if (f.cls == "com/ea/nimble/Error" && f.name == "ERROR_DOMAIN") {
+        value = "NimbleError"; /* com.ea.nimble.Error in the 13.5.2 APK */
+    }
+    if (value == nullptr) return 0;
+    const std::string key = f.cls + "." + f.name;
+    std::lock_guard<std::mutex> lk(lock);
+    auto it = cache.find(key);
+    if (it != cache.end()) return it->second;
+    const std::uint32_t s = c.dup_cstr(value);
+    cache[key] = s;
+    return s;
+}
+
 void handle_jni(GuestCall &c, std::uint32_t slot) {
     std::uint32_t regs_local[16];
     if (c.regs64) {
@@ -264,6 +336,16 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
      * NewStringUTF -> Call...Method -> DeleteLocalRef with the source alive
      * throughout; copying would leak, since DeleteLocalRef is a no-op here. */
     else if (name_is(name, "NewStringUTF") || name_is(name, "NewString")) {
+        if (std::getenv("PVZ2_TRACE_JNI_STRINGS") != nullptr) {
+            const std::string value = c.cstr(regs[1], 256);
+            if (value.find("AndroidProxy") != std::string::npos ||
+                value.find("SexyAppFramework") != std::string::npos) {
+                std::printf("pvz2: [jni-string] %s ptr=0x%08x lr=0x%08x pc=0x%08x value=%s\n",
+                            name, static_cast<std::uint32_t>(regs[1]),
+                            static_cast<std::uint32_t>(regs[14]),
+                            static_cast<std::uint32_t>(regs[15]), value.c_str());
+            }
+        }
         regs[0] = regs[1];
     } else if (name_is(name, "GetStringUTFChars") || name_is(name, "GetStringChars")) {
         if (regs[2] != 0) c.write32(regs[2], 0); /* *isCopy = JNI_FALSE */
@@ -281,7 +363,16 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
     }
     /* --- classes and members --- */
     else if (name_is(name, "FindClass")) {
-        regs[0] = c.rt->find_or_alloc_class(c.cstr(regs[1], 256));
+        const std::string class_name = c.cstr(regs[1], 256);
+        if (std::getenv("PVZ2_TRACE_JNI_STRINGS") != nullptr &&
+            (class_name.find("AndroidProxy") != std::string::npos ||
+             class_name.find("SexyAppFramework") != std::string::npos)) {
+            std::printf("pvz2: [jni-string] FindClass ptr=0x%08x lr=0x%08x pc=0x%08x value=%s\n",
+                        static_cast<std::uint32_t>(regs[1]),
+                        static_cast<std::uint32_t>(regs[14]),
+                        static_cast<std::uint32_t>(regs[15]), class_name.c_str());
+        }
+        regs[0] = c.rt->find_or_alloc_class(class_name);
     } else if (name_is(name, "GetObjectClass")) {
         std::string cn = c.rt->class_name_of_object(regs[1]);
         /* An untagged object gets a generic identity, not a specific bridge
@@ -294,8 +385,40 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
         regs[0] = 1;
     } else if (name_is(name, "GetMethodID") || name_is(name, "GetStaticMethodID")) {
         regs[0] = c.rt->find_or_alloc_method(regs[1], c.cstr(regs[2], 256));
+        note_method_declared(c, regs[1], regs[2], regs[3], name_is(name, "GetStaticMethodID"));
     } else if (name_is(name, "GetFieldID") || name_is(name, "GetStaticFieldID")) {
-        regs[0] = c.rt->alloc_fake_handle(); /* no field access appears in any real trace */
+        /* M0.8.43: remember which field each id names, so the Get*Field slots
+         * can answer for the fields we know and log the ones we do not. */
+        /* M0.8.44: one id per (class, name, signature), like a real VM --
+         * allocating per call drained the shared fake-handle pool. */
+        FieldInfo f{c.rt->class_name_of_handle(regs[1]), c.cstr(regs[2], 256), c.cstr(regs[3], 256)};
+        const std::string key = f.cls + '\x1f' + f.name + '\x1f' + f.sig;
+        std::lock_guard<std::mutex> lk(g_fields_lock);
+        static std::map<std::string, std::uint32_t> ids;
+        auto it = ids.find(key);
+        if (it == ids.end()) {
+            const std::uint32_t h = c.rt->alloc_fake_handle();
+            it = ids.emplace(key, h).first;
+            g_fields[h] = std::move(f);
+        }
+        regs[0] = it->second;
+    } else if (starts_with(name, "GetStatic") && ends_with(name, "Field")) {
+        /* (env, jclass, jfieldID). Wwise's Android sink reads
+         * android.os.Build.MANUFACTURER and MODEL during AK::SoundEngine::Init
+         * and fails the whole init (AK_Fail) when either comes back NULL --
+         * which is what the old catch-all returned, silently. */
+        FieldInfo f;
+        {
+            std::lock_guard<std::mutex> lk(g_fields_lock);
+            auto it = g_fields.find(regs[2]);
+            if (it != g_fields.end()) f = it->second;
+        }
+        const std::uint32_t known = static_field_value(c, f);
+        if (known == 0) {
+            c.log("[jni] UNKNOWN static field %s.%s (%s) via %s -> 0/NULL", f.cls.c_str(),
+                  f.name.c_str(), f.sig.c_str(), name);
+        }
+        regs[0] = known;
     }
     /* --- construction ---
      *
@@ -335,16 +458,29 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
          * pthread mutexes already protect everything shared. */
         regs[0] = 0;
     }
-    /* --- arrays: the array object IS its element buffer --- */
-    else if (name_is(name, "NewByteArray") || name_is(name, "NewBooleanArray")) {
-        regs[0] = c.rt->heap.alloc(regs[1]);
-    } else if (name_is(name, "NewCharArray") || name_is(name, "NewShortArray")) {
-        regs[0] = c.rt->heap.alloc(regs[1] * 2u);
-    } else if (name_is(name, "NewIntArray") || name_is(name, "NewFloatArray") ||
-               name_is(name, "NewObjectArray")) {
-        regs[0] = c.rt->heap.alloc(regs[1] * 4u);
-    } else if (name_is(name, "NewLongArray") || name_is(name, "NewDoubleArray")) {
-        regs[0] = c.rt->heap.alloc(regs[1] * 8u);
+    /* --- arrays: the array object IS its element buffer ---
+     *
+     * M0.8.44: Java zero-fills a new array (NewObjectArray fills every slot
+     * with initialElement), and GetArrayLength must answer ELEMENTS. The heap
+     * does neither -- it hands back uninitialised memory and size_of() counts
+     * (possibly rounded) bytes -- so each array is cleared here and its element
+     * count recorded. */
+    else if (starts_with(name, "New") && ends_with(name, "Array") && !name_is(name, "NewArray")) {
+        std::uint32_t elem = 4;
+        if (name_is(name, "NewByteArray") || name_is(name, "NewBooleanArray")) elem = 1;
+        else if (name_is(name, "NewCharArray") || name_is(name, "NewShortArray")) elem = 2;
+        else if (name_is(name, "NewLongArray") || name_is(name, "NewDoubleArray")) elem = 8;
+        const std::uint32_t count = regs[1];
+        const std::uint32_t bytes = count * elem;
+        const std::uint32_t addr = c.rt->heap.alloc(bytes != 0 ? bytes : 4u);
+        if (addr != 0 && c.in_bounds(addr, bytes != 0 ? bytes : 4u)) {
+            std::memset(&c.img->mem[addr], 0, bytes != 0 ? bytes : 4u);
+            if (name_is(name, "NewObjectArray") && regs[3] != 0) {
+                for (std::uint32_t i = 0; i < count; ++i) c.write32(addr + i * 4u, regs[3]);
+            }
+            set_array_length(addr, count);
+        }
+        regs[0] = addr;
     } else if (name_is(name, "GetArrayLength")) {
         std::lock_guard<std::mutex> lk(g_arraylen_lock);
         auto it = g_array_lengths.find(regs[1]);
@@ -382,10 +518,20 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
      * Our object model already says "the object IS its payload address", so
      * wrapping and unwrapping are both the identity. Unimplemented, this
      * returned garbage and UI_ProcessEvents could not find its buffer. */
-    else if (name_is(name, "NewDirectByteBuffer") || name_is(name, "GetDirectBufferAddress")) {
+    else if (name_is(name, "NewDirectByteBuffer")) {
+        /* M0.8.45: NewDirectByteBuffer(env, address, jlong capacity) -- the
+         * capacity (r2:r3) is recorded, so GetDirectBufferCapacity and the
+         * Java-side readers (Glu md5) know the buffer's real length instead of
+         * guessing from the heap block around it. */
+        note_direct_buffer(regs[1], regs[3] != 0 ? 0xFFFFFFFFu : regs[2]);
+        regs[0] = regs[1];
+    } else if (name_is(name, "GetDirectBufferAddress")) {
         regs[0] = regs[1];
     } else if (name_is(name, "GetDirectBufferCapacity")) {
-        regs[0] = c.rt->heap.size_of(regs[1]);
+        std::uint32_t cap = 0;
+        if (!direct_buffer_capacity(regs[1], &cap)) cap = c.rt->heap.size_of(regs[1]);
+        regs[0] = cap;
+        regs[1] = 0; /* jlong result: r0:r1 (r1 used to keep whatever was there) */
     }
     /* --- registered natives ---
      *
@@ -425,8 +571,12 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
         if (starts_with(tail, "Boolean")) kind = 'b';
         else if (starts_with(tail, "Object")) kind = 'o';
         else if (starts_with(tail, "Long")) kind = 'l';
+        /* M0.8.44: under ARM32 softfp a jdouble comes back in r0:r1, exactly
+         * like a jlong (hooks return its bits with ret64). AArch64 returns it
+         * in d0, which this path does not model, so it keeps the old kind. */
+        else if (starts_with(tail, "Double") && !c.regs64) kind = 'l';
         else if (starts_with(tail, "Void")) kind = 'v';
-        else kind = 'i'; /* Int/Short/Byte/Char/Float/Double all come back in r0 */
+        else kind = 'i'; /* Int/Short/Byte/Char/Float all come back in r0 */
 
         /* The V and A suffixes are what say the arguments arrive as a list. */
         bool is_v = ends_with(name, "V");
@@ -443,6 +593,23 @@ void handle_jni(GuestCall &c, std::uint32_t slot) {
 /* ------------------------------------------------------------- the JavaVM */
 
 void handle_javavm(GuestCall &c, std::uint32_t slot) {
+    /* M0.8.33 diagnostic: record the exact JavaVM outEnv pointer. A bad
+     * outEnv alias can overwrite the first word of our fake JNIEnv. */
+    static std::atomic<unsigned> env_reports{0};
+    const bool trace_env = slot == 4 || slot == 6 || slot == 7;
+    const std::uint64_t out_env = c.regs64 ? c.arg64(1) : c.arg(1);
+    const std::uint64_t out_size = c.regs64 ? 8u : 4u;
+    const std::uint64_t before = trace_env && c.in_bounds(out_env, static_cast<std::uint32_t>(out_size))
+                                     ? (c.regs64 ? c.read64(out_env) : c.read32(out_env))
+                                     : 0xFFFFFFFFFFFFFFFFull;
+    const unsigned report_index = trace_env ? env_reports.fetch_add(1, std::memory_order_relaxed) : 32u;
+    const bool report = trace_env && report_index < 32u;
+    if (report) {
+        std::printf("pvz2: [jni-env-watch] JavaVM slot=%u vm=0x%08x outEnv=0x%llx arg2=0x%08x before=0x%llx\n",
+                    slot, c.arg(0), static_cast<unsigned long long>(out_env), c.arg(2),
+                    static_cast<unsigned long long>(before));
+    }
+
     /* JNIInvokeInterface layout: 0-2 reserved, 3 DestroyJavaVM,
      * 4 AttachCurrentThread, 5 DetachCurrentThread, 6 GetEnv,
      * 7 AttachCurrentThreadAsDaemon.
@@ -463,6 +630,14 @@ void handle_javavm(GuestCall &c, std::uint32_t slot) {
         }
     }
     c.set_result(0); /* JNI_OK for all of them */
+    if (report) {
+        const std::uint64_t after = c.in_bounds(out_env, static_cast<std::uint32_t>(out_size))
+                                        ? (c.regs64 ? c.read64(out_env) : c.read32(out_env))
+                                        : 0xFFFFFFFFFFFFFFFFull;
+        std::printf("pvz2: [jni-env-watch] JavaVM slot=%u wrote JNIEnv*=0x%08x after=0x%llx\n",
+                    slot, kJniEnvPtrAddr, static_cast<unsigned long long>(after));
+        std::fflush(stdout);
+    }
 }
 
 }  // namespace
@@ -486,9 +661,47 @@ std::uint64_t find_native_method(const std::string &class_name, const std::strin
     return it == g_native_methods.end() ? 0 : it->second;
 }
 
+std::uint64_t find_native_method_by_name(const std::string &method) {
+    std::lock_guard<std::mutex> lk(g_natives_lock);
+    for (const auto &entry : g_native_methods) {
+        if (entry.first.second == method) return entry.second;
+    }
+    return 0;
+}
+
+void dump_registered_native_methods(std::uint64_t main_image_base,
+                                    std::uint64_t main_image_span) {
+    std::lock_guard<std::mutex> lk(g_natives_lock);
+    std::printf("pvz2: [jni-probe] %zu registered native method(s)\n",
+                g_native_methods.size());
+    for (const auto &entry : g_native_methods) {
+        const std::uint64_t address = entry.second;
+        if (address >= main_image_base &&
+            address - main_image_base < main_image_span) {
+            std::printf("pvz2: [jni-probe] %s.%s -> libPVZ2+0x%llx (guest 0x%08llx)\n",
+                        entry.first.first.c_str(), entry.first.second.c_str(),
+                        (unsigned long long)(address - main_image_base),
+                        (unsigned long long)address);
+        } else {
+            std::printf("pvz2: [jni-probe] %s.%s -> guest 0x%08llx (outside libPVZ2)\n",
+                        entry.first.first.c_str(), entry.first.second.c_str(),
+                        (unsigned long long)address);
+        }
+    }
+    std::fflush(stdout);
+}
+
 void set_array_length(std::uint64_t array, std::uint32_t count) {
     std::lock_guard<std::mutex> lk(g_arraylen_lock);
     g_array_lengths[array] = count;
+}
+
+bool get_array_length(std::uint64_t array, std::uint32_t *count) {
+    std::lock_guard<std::mutex> lk(g_arraylen_lock);
+    auto it = g_array_lengths.find(array);
+    if (it == g_array_lengths.end()) return false;
+    *count = it->second;
+    return true;
 }
 
 std::uint32_t DexCall::arg(int i) const {
@@ -545,7 +758,7 @@ void report_call_census() {
      * and at three thousand frames a second a frame count is not that. */
     using clock = std::chrono::steady_clock;
     constexpr auto kPeriod = std::chrono::seconds(5);
-    constexpr std::size_t kMaxLines = 8;
+    constexpr std::size_t kMaxLines = 128; /* M0.8.16: full startup census, not only top 8 */
 
     static clock::time_point last = clock::now();
     const clock::time_point now = clock::now();
@@ -607,6 +820,24 @@ void report_call_census() {
     std::fflush(stdout);
 }
 
+namespace {
+std::mutex g_direct_lock;
+std::map<std::uint32_t, std::uint32_t> g_direct_caps;
+}  // namespace
+
+void note_direct_buffer(std::uint32_t addr, std::uint32_t capacity) {
+    std::lock_guard<std::mutex> lk(g_direct_lock);
+    g_direct_caps[addr] = capacity;
+}
+
+bool direct_buffer_capacity(std::uint32_t addr, std::uint32_t *capacity) {
+    std::lock_guard<std::mutex> lk(g_direct_lock);
+    auto it = g_direct_caps.find(addr);
+    if (it == g_direct_caps.end()) return false;
+    *capacity = it->second;
+    return true;
+}
+
 const HookTable &hook_table() {
     static const HookTable table = [] {
         HookTable t;
@@ -618,6 +849,11 @@ const HookTable &hook_table() {
         register_facebook(t);
         register_purchase_driver(t);
         register_nimble(t);
+        register_android_platform(t);
+        register_glue_csdk(t);
+        register_gluads_bridge(t);
+        register_gluads_analytics_more(t);
+        register_java_util(t);
         return t;
     }();
     return table;

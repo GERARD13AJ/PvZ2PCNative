@@ -81,11 +81,24 @@ void dispatch_svc(GuestCall &c, std::uint32_t swi);
 void register_native_method(const std::string &class_name, const std::string &method,
                             std::uint64_t fn_addr);
 std::uint64_t find_native_method(const std::string &class_name, const std::string &method);
+/* M0.8.45: same, by method name in whichever class registered it. */
+std::uint64_t find_native_method_by_name(const std::string &method);
+
+/* Diagnostic census after JNI_OnLoad: prints every native method registered by
+ * the loaded modules, with its guest address and (when inside libPVZ2.so) offset. */
+void dump_registered_native_methods(std::uint64_t main_image_base,
+                                    std::uint64_t main_image_span);
 
 /* Records the element count of an object array a hook built, so GetArrayLength
  * reports elements rather than bytes for it -- see the g_array_lengths note in
  * jni_env.cpp. Only affects the exact handle passed. */
 void set_array_length(std::uint64_t array, std::uint32_t count);
+/* M0.8.44: the element count of an array created through New*Array or
+ * set_array_length; false when the handle is unknown. */
+/* M0.8.45: capacity recorded by NewDirectByteBuffer for a direct buffer. */
+void note_direct_buffer(std::uint32_t addr, std::uint32_t capacity);
+bool direct_buffer_capacity(std::uint32_t addr, std::uint32_t *capacity);
+bool get_array_length(std::uint64_t array, std::uint32_t *count);
 
 /* --- what a hook receives ------------------------------------------------ */
 
@@ -173,14 +186,6 @@ void register_purchase_driver(HookTable &t);
 void register_nimble(HookTable &t);
 
 const HookTable &hook_table();
-
-/* Delivers any purchase results the emulated store owes the engine -- see
- * hooks/purchase_driver.cpp. Called once per frame from the session, BETWEEN
- * top-level guest calls, because completing a purchase means calling an engine
- * native and doing that reentrantly from inside RequestPayment could corrupt the
- * engine's own purchase state. A no-op when [game] emulate_iap is off or nothing
- * is pending. */
-void iap_deliver_pending(pvz2_elf_image_t *img, GuestRuntime *rt);
 
 /* The surface size the engine is told about -- everything geometric derives from
  * it (Graphics_GetScreenSizeInPixels -> LawnApp::SetWidthHeight) -- lives in

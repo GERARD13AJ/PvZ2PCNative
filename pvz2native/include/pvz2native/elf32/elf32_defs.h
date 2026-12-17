@@ -101,6 +101,7 @@ typedef struct {
 #define DT_NEEDED    1
 #define DT_PLTRELSZ  2
 #define DT_HASH      4
+#define DT_GNU_HASH  0x6ffffef5u
 #define DT_STRTAB    5
 #define DT_SYMTAB    6
 #define DT_RELA      7

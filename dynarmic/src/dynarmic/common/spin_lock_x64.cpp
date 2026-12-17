@@ -45,7 +45,14 @@ struct SpinLockImpl {
 };
 
 std::once_flag flag;
-SpinLockImpl impl;
+/* PvZ2 PC Native change (M0.8.45): the generated lock/unlock code must outlive
+ * every thread that can still take an exclusive-monitor lock. As a plain static
+ * its Xbyak buffer was destroyed during exit() -- Xbyak's destructor turns the
+ * page back to read/write before freeing it -- while guest worker threads were
+ * still running; their next LDREX/STREX jumped into a non-executable page
+ * (EXECUTE access violation in "unknown" at a page start, seen twice when the
+ * window was closed). Allocated once and intentionally never destroyed. */
+SpinLockImpl& impl = *new SpinLockImpl;
 
 void SpinLockImpl::Initialize() {
     const Xbyak::Reg64 ABI_PARAM1 = Backend::X64::HostLocToReg64(Backend::X64::ABI_PARAM1);

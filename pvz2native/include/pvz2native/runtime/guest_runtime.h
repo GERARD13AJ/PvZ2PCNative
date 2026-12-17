@@ -11,6 +11,8 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
+#include <vector>
 #include <utility>
 
 #include <dynarmic/interface/exclusive_monitor.h>
@@ -25,10 +27,12 @@
 namespace pvz2native {
 
 /* processor_id 0 is used by every synchronous run_export()/run_at_offset()
- * call (they never run concurrently with each other); spawned guest threads
- * get ids 2..kThreadStackMax+1 (see GuestRuntime::next_thread_id), so the
- * monitor needs a slot for each of those too. */
-constexpr uint32_t kThreadStackMax = 8;
+ * call (they never run concurrently with each other); a spawned guest thread
+ * uses processor_id 2 + its stack slot, so the monitor needs a slot for each
+ * of those too. M0.8.43: 24 slots (was 8) and slots are recycled when a thread
+ * finishes -- once Wwise starts, ROW 13.5.2 runs more than 8 threads at once
+ * and pthread_create's EAGAIN ended in a C++ throw and abort(). */
+constexpr uint32_t kThreadStackMax = 24;
 constexpr size_t kMonitorProcessorCount = kThreadStackMax + 2;
 
 /* Bump allocator for opaque JNI "handles" (jclass/jmethodID/jfieldID/...):
@@ -82,14 +86,25 @@ struct GuestRuntime {
     std::mutex rwlocks_lock;
     std::unordered_map<uint64_t, std::unique_ptr<GuestRwLock>> guest_rwlocks;
 
+    /* Each guest once-control address owns a host once_flag. Unlike the old
+     * bool map, std::call_once makes concurrent callers wait until the
+     * initialiser has actually completed, and retries if it throws. */
     std::mutex once_lock;
-    std::unordered_map<uint64_t, bool> once_done;
+    std::unordered_map<uint64_t, std::shared_ptr<std::once_flag>> once_flags;
 
     std::mutex threads_lock;
     std::unordered_map<uint64_t, std::thread> threads;
     std::unordered_map<uint64_t, uint32_t> thread_retvals;
+    std::unordered_set<uint64_t> detached_threads;
     uint32_t next_thread_id = 2; /* 1 is reserved for the initial/"main" thread */
     uint32_t next_stack_slot = 0;
+    std::vector<uint32_t> free_stack_slots; /* M0.8.43: slots of finished threads */
+
+    /* pthread_attr_t is opaque to the guest shim. Preserve the one attribute
+     * that changes host std::thread ownership: detached vs joinable. Keys are
+     * guest addresses and are removed by pthread_attr_destroy. */
+    std::mutex thread_attrs_lock;
+    std::unordered_map<uint32_t, uint32_t> thread_attr_detachstate;
 
     std::atomic<uint32_t> next_tls_key{1};
     std::mutex log_lock;
@@ -109,6 +124,11 @@ struct GuestRuntime {
     std::map<std::pair<uint32_t, std::string>, uint32_t> method_handle_by_key;
     std::unordered_map<uint32_t, std::pair<uint32_t, std::string>> method_key_by_handle;
     std::unordered_map<uint32_t, std::string> object_class_name;
+
+    /* EA Nimble's Log.getComponent() returns one process-wide ILog singleton.
+     * Keep one guest object per GuestRuntime, shared by all guest threads. */
+    std::mutex nimble_log_lock;
+    uint32_t nimble_log_instance = 0;
 
     /* Host-backed file I/O for the real resource loader (doc 9.22). Shared
      * across guest threads, so guarded by files_lock. host_files maps a guest
@@ -149,6 +169,7 @@ struct GuestRuntime {
      * class. Returning 0 here (which is what the unimplemented default used to
      * do) hands the engine a null jobject it then stores and cannot call. */
     uint32_t new_object(uint32_t class_handle);
+    uint32_t get_or_create_nimble_log(uint32_t class_handle);
 
     /* Returns false if method_id isn't one of ours (e.g. exhausted the fake
      * handle range and aliased to kFakeHandleBase). */

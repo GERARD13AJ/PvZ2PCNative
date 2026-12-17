@@ -18,8 +18,13 @@
  *   diagnostics/ how to ask the running guest a question
  */
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
 
 #include <pvz2native/audio/audio_output.h>
 #include <pvz2native/config.h>
@@ -32,6 +37,7 @@
 #include <pvz2native/pvz2_session.h>
 #include <pvz2native/runtime/dynarmic_config.h>
 #include <pvz2native/runtime/guest_runtime.h>
+#include <pvz2native/runtime/worldkeys.h>
 #include <pvz2native/surface.h>
 
 extern "C" {
@@ -62,6 +68,77 @@ constexpr int kSteadyStateSampleFrame = 300;
  * static disassembly, which is exactly how this kind of hunt goes wrong. */
 constexpr int kPcSampleFrames = 2;
 constexpr std::uint32_t kPcSampleSliceTicks = 24;
+
+/* M0.8.33 diagnostic: watch the first word of the fake JNIEnv. A valid
+ * ARM32 JNIEnv at kJniEnvPtrAddr must contain kJniTableAddr there. If guest
+ * code overwrites it, note_watch() records the exact PC/LR/registers. This is
+ * opt-in and does not alter guest memory. */
+void maybe_watch_jni_env(pvz2_elf_image_t *img) {
+    const char *enabled = std::getenv("PVZ2_WATCH_JNI_ENV");
+    if (enabled == nullptr || std::strcmp(enabled, "1") != 0) return;
+    if (img == nullptr || img->mem == nullptr ||
+        static_cast<std::uint64_t>(dex::kJniTableAddr) + 25u * 4u > img->mem_size ||
+        static_cast<std::uint64_t>(dex::kJniEnvPtrAddr) + 4u > img->mem_size) {
+        std::printf("pvz2: [jni-env-watch] cannot inspect fake JNIEnv: guest memory unavailable\n");
+        return;
+    }
+    std::uint32_t env_table = 0;
+    std::uint32_t same_object_stub = 0;
+    std::memcpy(&env_table, &img->mem[dex::kJniEnvPtrAddr], sizeof(env_table));
+    std::memcpy(&same_object_stub, &img->mem[dex::kJniTableAddr + 24u * 4u],
+                sizeof(same_object_stub));
+    std::printf("pvz2: [jni-env-watch] initial env[0x%08x]=0x%08x (expected table 0x%08x); "
+                "table[24 IsSameObject]=0x%08x\n",
+                dex::kJniEnvPtrAddr, env_table, dex::kJniTableAddr, same_object_stub);
+    rt_::watch_arm(dex::kJniEnvPtrAddr, dex::kJniEnvPtrAddr + 4u, 128u);
+    std::printf("pvz2: [jni-env-watch] write watch armed for [0x%08x,0x%08x)\n",
+                dex::kJniEnvPtrAddr, dex::kJniEnvPtrAddr + 4u);
+    std::fflush(stdout);
+}
+
+/* M0.8.34 diagnostic: watch the file-driver object after its constructor and
+ * before application lifecycle calls. This replaces the one-range watch only
+ * when explicitly requested; normal launches are unchanged. */
+void maybe_watch_file_driver(pvz2_elf_image_t *img) {
+    const char *enabled = std::getenv("PVZ2_WATCH_FILE_DRIVER");
+    if (enabled == nullptr || std::strcmp(enabled, "1") != 0) return;
+    if (img == nullptr || img->mem == nullptr) return;
+    const auto &probe = pvz2native::sym().probe;
+    if (probe.file_driver == 0) {
+        std::printf("pvz2: [file-driver-watch] no file_driver offset for %s\n",
+                    pvz2native::sym().version);
+        return;
+    }
+    const std::uint32_t slot = img->so_base + probe.file_driver;
+    if (static_cast<std::uint64_t>(slot) + 4u > img->mem_size) return;
+    std::uint32_t object = 0;
+    std::memcpy(&object, &img->mem[slot], sizeof(object));
+    constexpr std::uint32_t kSearchMemberOffset = 0x84u;
+    constexpr std::uint32_t kSearchMemberEndOffset = 0x88u;
+    const std::uint64_t object_end =
+        static_cast<std::uint64_t>(object) + kSearchMemberEndOffset;
+    if (object == 0 || object_end > img->mem_size ||
+        object_end > 0xffffffffull) {
+        std::printf("pvz2: [file-driver-watch] global[0x%08x]=0x%08x; "
+                    "object does not contain member +0x84\n", slot, object);
+        return;
+    }
+    std::uint32_t vptr = 0;
+    std::memcpy(&vptr, &img->mem[object], sizeof(vptr));
+    std::uint32_t slot5 = 0;
+    if (vptr != 0 && static_cast<std::uint64_t>(vptr) + 0x18u <= img->mem_size)
+        std::memcpy(&slot5, &img->mem[vptr + 0x14u], sizeof(slot5));
+    const std::uint32_t member_addr = object + kSearchMemberOffset;
+    std::uint32_t member_value = 0;
+    std::memcpy(&member_value, &img->mem[member_addr], sizeof(member_value));
+    std::printf("pvz2: [file-driver-watch] global[0x%08x]=0x%08x "
+                "vptr=0x%08x vtable[+0x14]=0x%08x member[+0x84]=0x%08x\n",
+                slot, object, vptr, slot5, member_value);
+    rt_::watch_arm(member_addr, member_addr + 4u, 128u);
+    std::printf("pvz2: [file-driver-watch] write watch armed for member "
+                "[0x%08x,0x%08x)\n", member_addr, member_addr + 4u);
+    std::fflush(stdout);
+}
 
 }  // namespace
 
@@ -94,10 +171,67 @@ extern "C" void pvz2_session_status(char *out, size_t n) { rt_::copy_status(out,
 
 extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
     auto *s = new pvz2_session();
+    /* M0.8.45: lets the loader bind unresolved WEAK imports to 0 like bionic
+     * (see pvz2_elf_set_host_import_query). */
+    pvz2_elf_set_host_import_query([](const char *name) -> int {
+        return pvz2native::import_table().find(name) != nullptr ? 1 : 0;
+    });
     if (pvz2_elf_load_any(so_path, rt_::kAddressSpaceSize, &s->img) != 0) {
         std::printf("pvz2: failed to load '%s'\n", so_path);
         delete s;
         return nullptr;
+    }
+
+    /* Diagnostic-only preflight: execute the original modules' constructors
+     * and JNI_OnLoad before version identification, then print the JNINativeMethod
+     * registrations captured by our fake JNIEnv. This mode intentionally stops
+     * before any version-specific lifecycle offset is called. It is enabled only
+     * by PVZ2_JNI_PROBE=1 and does not change normal launch behaviour. */
+    const char *jni_probe = std::getenv("PVZ2_JNI_PROBE");
+    if (jni_probe != nullptr && std::strcmp(jni_probe, "1") == 0) {
+        rt_::build_page_table(&s->img);
+        rt_::build_import_handler_cache(&s->img);
+        pvz2native::initialize_data_imports(&s->img, &s->rt);
+        dex::install(&s->img);
+        maybe_watch_jni_env(&s->img);
+
+        s->rt.img = &s->img;
+        const rt_::HeapLayout heap = rt_::heap_layout_for(&s->img);
+        if (heap.size == 0) {
+            pvz2_elf_free_any(&s->img);
+            delete s;
+            return nullptr;
+        }
+        s->rt.heap.init(heap.base, heap.size);
+        rt_::set_session_image(&s->img, &s->rt);
+
+        std::printf("pvz2: [jni-probe] running constructors and JNI_OnLoad only; "
+                    "game lifecycle will NOT be started\n");
+        const bool boot_ok = engine::boot_native_library(&s->img, &s->rt);
+        const bool version_ok = boot_ok && pvz2native::game_symbols_detect(&s->img);
+        if (boot_ok) {
+            dex::dump_registered_native_methods(s->img.so_base, s->img.so_span);
+        } else {
+            std::printf("pvz2: [jni-probe] stopped because constructors/JNI_OnLoad did not complete\n");
+        }
+        if (version_ok) {
+            std::printf("pvz2: [jni-probe] exact version fingerprint verified as %s\n",
+                        pvz2native::sym().version);
+            std::printf("pvz2: [jni-probe] finished safely before GameAppInitialize/lifecycle\n");
+        } else {
+            std::printf("pvz2: [jni-probe] version fingerprint did NOT match a supported table\n");
+        }
+        /* Constructors may create process-lifetime pthreads with
+         * PTHREAD_CREATE_DETACHED. The shim now honours that attribute, so
+         * those workers are deliberately not joinable and can still reference
+         * this GuestRuntime. A preflight probe has no game lifecycle with which
+         * to ask their owners to stop; do not free guest memory underneath
+         * them. Shut down the host audio device, flush diagnostics, and end the
+         * isolated probe process. Normal sessions continue through the regular
+         * lifecycle and pvz2_session_end() path below. */
+        pvz2native::audio::shutdown();
+        std::fflush(nullptr);
+        std::_Exit(version_ok ? EXIT_SUCCESS : EXIT_FAILURE);
     }
 
     /* Before anything else runs: every offset the engine layer is about to use
@@ -138,11 +272,48 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
      * session -- the OpenSL layer mints trampolines through both. */
     rt_::set_session_image(&s->img, &s->rt);
 
+    /* M0.8.15: write-watch the ROW 13.5.2 global context consumed by the first
+     * frame's virtual file/resource calls. ELF VA 0x02a9a778 is in the module's
+     * BSS; the loaded guest address is img.so_base + 0x02a9a778 (0x02b9a778
+     * for the current load). Watching the whole 0x60-byte context reveals
+     * whether a constructor/lifecycle call creates it, leaves it zero, or
+     * later overwrites it. Diagnostic-only; no guest bytes are changed. */
+    /* M0.8.45: opt-in (PVZ2_WATCH_RESOURCE_CONTEXT=1). Armed by default it kept
+     * a whole page of hot engine globals off the JIT's direct page table for
+     * the entire session -- every access to them took the callback path. The
+     * investigation it served (boot, M0.8.15-M0.8.42) is over. */
+    if (pvz2native::sym().version == "13.5.2-row-arm32" &&
+        std::getenv("PVZ2_WATCH_RESOURCE_CONTEXT") != nullptr) {
+        constexpr std::uint32_t kResourceContextElfVa = 0x02a9a778;
+        const std::uint32_t context = static_cast<std::uint32_t>(
+            s->img.so_base + kResourceContextElfVa);
+        rt_::watch_arm(context, context + 0x60, 128);
+        std::printf("pvz2: [watch] armed ROW 13.5.2 resource context [0x%08x,0x%08x)\n",
+                    context, context + 0x60);
+    }
+    /* watch_arm() tracks one range at a time. The resource-context watch is
+     * the default; opt-in JNI/file-driver watches replace it for focused runs. */
+    maybe_watch_jni_env(&s->img);
+
+    /* Keysplosion 5.3.1 World Keys: off by default ([mods] keysplosion).
+     * Runs before the guest reads its save: grants the 10 keys once Egypt
+     * Day 8 is completed and writes the worlds opened with keys into pp.dat
+     * (the game's own unlocked-features list). See runtime/worldkeys.cpp. */
+    pvz2_worldkeys_session_begin(pvz2_config()->userdata_dir);
+
     /* Load-time bring-up, then the registered-native lifecycle, in the exact
      * order the real Android runtime uses -- see engine/. */
-    engine::boot_native_library(&s->img, &s->rt);
+    if (!engine::boot_native_library(&s->img, &s->rt)) {
+        rt_::release_main_ctx();
+        rt_::set_session_image(nullptr, nullptr);
+        pvz2_elf_free_any(&s->img);
+        delete s;
+        return nullptr;
+    }
     engine::run_eaframework_startup(&s->img, &s->rt);
     engine::run_game_app_initialize(&s->img, &s->rt);
+    engine::run_async_io_driver_init(&s->img, &s->rt);
+    maybe_watch_file_driver(&s->img);
     engine::run_application_launch(&s->img, &s->rt);
     engine::run_surface_lifecycle(&s->img, &s->rt);
 
@@ -177,8 +348,16 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
         rt_::set_slice_override(kPcSampleSliceTicks);
     }
 
-    if (pvz2_config()->trace && s->frames_run == kSteadyStateSampleFrame) {
-        s->trace_frames_left = 2;
+    /* M0.8.44: PVZ2_TRACE_FRAME / PVZ2_TRACE_COUNT move and widen the sample
+     * (default: frame kSteadyStateSampleFrame, 2 frames). */
+    static const int trace_frame = std::getenv("PVZ2_TRACE_FRAME")
+                                       ? std::atoi(std::getenv("PVZ2_TRACE_FRAME"))
+                                       : kSteadyStateSampleFrame;
+    static const int trace_count = std::getenv("PVZ2_TRACE_COUNT")
+                                       ? std::atoi(std::getenv("PVZ2_TRACE_COUNT"))
+                                       : 2;
+    if (pvz2_config()->trace && s->frames_run == trace_frame) {
+        s->trace_frames_left = trace_count > 0 ? trace_count : 2;
         pvz2native::trace::set(true);
         std::printf("pvz2: ==== steady-state sample: tracing frames %d..%d ====\n", s->frames_run,
                     s->frames_run + s->trace_frames_left - 1);
@@ -189,13 +368,7 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
         std::fflush(stdout);
     }
 
-    /* Grant any purchase the emulated store owes the engine, here between
-     * top-level guest calls rather than reentrantly from inside RequestPayment
-     * -- see dex::iap_deliver_pending. */
-    if (pvz2_config()->emulate_iap) {
-        dex::iap_deliver_pending(&s->img, &s->rt);
-    }
-
+    pvz2_worldkeys_frame_tick(s->frames_run);
     engine::draw_frame(&s->img, &s->rt, s->frames_run);
     ++s->frames_run;
 
@@ -219,6 +392,69 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
      * blocks until the audio engine has finished the bank's last voice. This
      * call does nothing once that thread is running. */
     pvz2native::audio_pump_callbacks();
+
+    /* M0.8.45: [perf] -- one line every 10 s of steady state. Splits a slow
+     * game into "the guest frame itself is expensive" (onDrawFrame ms, and how
+     * many ARM instructions it ran -> effective MIPS of the JIT) and "the frame
+     * is cheap but the loop is not" (fps well below 1000/avg ms means the time
+     * goes to presenting, the host pump or waiting). Always on: it is a handful
+     * of additions per frame and a line every ten seconds. */
+    {
+        using clock = std::chrono::steady_clock;
+        static clock::time_point window_start = clock::now();
+        static clock::time_point previous_call{};
+        static int frames = 0, over_16 = 0, over_33 = 0, pauses = 0;
+        static double sum_ms = 0.0, max_ms = 0.0;
+        static unsigned long long sum_ticks = 0, sum_imports = 0;
+        static std::vector<double> frame_ms;
+        frame_ms.reserve(2048);
+
+        const clock::time_point call_time = clock::now();
+        double interval_ms = 0.0;
+        if (previous_call.time_since_epoch().count() != 0)
+            interval_ms = std::chrono::duration<double, std::milli>(call_time - previous_call).count();
+        previous_call = call_time;
+
+        const rt_::CallStats &f = rt_::last_call_stats();
+        ++frames;
+        sum_ms += f.ms;
+        if (f.ms > max_ms) max_ms = f.ms;
+        sum_ticks += f.ticks;
+        sum_imports += f.import_calls;
+        if (interval_ms > 0.0 && interval_ms < 5000.0) {
+            frame_ms.push_back(interval_ms);
+            if (interval_ms > 1000.0 / 60.0) ++over_16;
+            if (interval_ms > 33.3) ++over_33;
+            if (interval_ms > 100.0) ++pauses;
+        }
+        const double secs = std::chrono::duration<double>(clock::now() - window_start).count();
+        if (secs >= 10.0) {
+            const double avg = sum_ms / frames;
+            auto percentile = [](const std::vector<double> &values, double p) {
+                if (values.empty()) return 0.0;
+                std::vector<double> sorted = values;
+                std::sort(sorted.begin(), sorted.end());
+                const std::size_t index = static_cast<std::size_t>((p / 100.0) * (sorted.size() - 1));
+                return sorted[index];
+            };
+            std::printf("pvz2: [perf] %.1fs: %d frames (%.1f fps) | onDrawFrame avg %.2f ms, max "
+                        "%.1f ms | frame P50 %.2f / P95 %.2f / P99 %.2f ms | %d over 16.7, "
+                        "%d over 33.3, %d over 100 ms | %.2f M ARM instr/frame (%.0f MIPS) | %llu "
+                        "imports/frame\n",
+                        secs, frames, frames / secs, avg, max_ms,
+                        percentile(frame_ms, 50.0), percentile(frame_ms, 95.0), percentile(frame_ms, 99.0),
+                        over_16, over_33, pauses,
+                        (double)sum_ticks / frames / 1e6,
+                        sum_ms > 0.0 ? (double)sum_ticks / sum_ms / 1e3 : 0.0,
+                        sum_imports / (unsigned long long)frames);
+            std::fflush(stdout);
+            window_start = clock::now();
+            frames = over_16 = over_33 = pauses = 0;
+            sum_ms = max_ms = 0.0;
+            sum_ticks = sum_imports = 0;
+            frame_ms.clear();
+        }
+    }
 
     /* [log] input=1 heartbeat, and the point of it: if this stops right after a
      * click, the engine hung INSIDE onDrawFrame handling that click, and the
@@ -265,8 +501,26 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
     return 1;
 }
 
+extern "C" void pvz2_session_suspend_for_exit(pvz2_session_t *s) {
+    if (s == nullptr || s->img.is_64bit) return;
+    for (const char *name : {"Native_applicationWillResignActive",
+                             "Native_applicationDidEnterBackground"}) {
+        const std::uint64_t addr = dex::find_native_method_by_name(name);
+        if (addr == 0 || addr < s->img.so_base) {
+            std::printf("pvz2: [exit] %s not registered -- skipped\n", name);
+            continue;
+        }
+        rt_::run_at_offset(&s->img, &s->rt, name, addr - s->img.so_base, {0});
+    }
+    /* Both only queue an AndroidAppEvent; onDrawFrame dispatches it. */
+    for (int i = 0; i < 2; ++i) pvz2_session_frame(s);
+    std::printf("pvz2: [exit] game told it is going to the background (saves) -- closing\n");
+    std::fflush(stdout);
+}
+
 extern "C" void pvz2_session_end(pvz2_session_t *s) {
     if (s == nullptr) return;
+    pvz2_worldkeys_session_end();
     /* Stop the audio device first: its callback reads host buffers owned by the
      * audio layer, and this is also what releases the guest thread parked in
      * wait_for_completion() so it can unwind before its Jit goes away. */

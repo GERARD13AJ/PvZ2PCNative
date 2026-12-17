@@ -212,9 +212,22 @@ void c_towupper(GuestCall &c) {
     c.set_result((ch >= 'a' && ch <= 'z') ? ch - 0x20 : ch);
 }
 
+/* Android Bionic implements iswspace_l as an alias of iswspace and uses
+ * ICU's UCHAR_WHITE_SPACE property for non-ASCII code points when ICU is
+ * available. The locale_t argument is therefore intentionally ignored, just
+ * as in Bionic (which supports the C/POSIX locale only). This explicit Unicode
+ * White_Space table avoids the Windows host locale and 16-bit wchar_t ABI. */
+bool bionic_unicode_white_space(std::uint32_t wc) {
+    return (wc >= 0x0009u && wc <= 0x000Du) ||
+           wc == 0x0020u || wc == 0x0085u || wc == 0x00A0u ||
+           wc == 0x1680u ||
+           (wc >= 0x2000u && wc <= 0x200Au) ||
+           wc == 0x2028u || wc == 0x2029u ||
+           wc == 0x202Fu || wc == 0x205Fu || wc == 0x3000u;
+}
+
 void c_iswspace(GuestCall &c) {
-    std::uint32_t w = c.arg(0);
-    c.set_result((w == ' ' || (w >= 0x09 && w <= 0x0D)) ? 1u : 0u);
+    c.set_result(bionic_unicode_white_space(c.arg(0)) ? 1u : 0u);
 }
 
 void c_iswalnum(GuestCall &c) {
@@ -262,6 +275,16 @@ void c_iswxdigit(GuestCall &c) {
     c.set_result(ch >= 0 && std::isxdigit(ch) ? 1u : 0u);
 }
 
+void c_iswblank(GuestCall &c) {
+    const std::uint32_t wc = c.arg(0);
+    c.set_result((wc == ' ' || wc == '\\t') ? 1u : 0u);
+}
+
+void c_iswgraph(GuestCall &c) {
+    int ch = ascii(c.arg(0));
+    c.set_result(ch >= 0 && std::isgraph(ch) ? 1u : 0u);
+}
+
 /* wctype() hands back an opaque class id that only iswctype() consumes, so the
  * two just have to agree on the numbering. */
 const char *const kClassNames[] = {"alnum", "alpha", "blank", "cntrl", "digit",  "graph",
@@ -299,9 +322,106 @@ void c_iswctype(GuestCall &c) {
     c.set_result(r ? 1u : 0u);
 }
 
+/* ---- M0.8.45: the rest of the wide conversions libc++ links -------------
+ * Same model as c_wcstol: the number is ASCII, parsed by the host, and the end
+ * pointer advances in 4-byte units. */
+template <typename F>
+void wcsto_number(GuestCall &c, F parse) {
+    const std::uint32_t s = c.arg(0), endptr = c.arg(1);
+    const std::string text = narrow(c, s, 128);
+    char *end = nullptr;
+    parse(text.c_str(), &end);
+    if (endptr != 0) {
+        const std::uint32_t consumed = end ? (std::uint32_t)(end - text.c_str()) : 0;
+        c.write32(endptr, s + consumed * 4);
+    }
+}
+
+void c_wcstod(GuestCall &c) {
+    double v = 0;
+    wcsto_number(c, [&](const char *t, char **e) { v = std::strtod(t, e); });
+    c.set_resultd(v);
+}
+void c_wcstof(GuestCall &c) {
+    float v = 0;
+    wcsto_number(c, [&](const char *t, char **e) { v = std::strtof(t, e); });
+    c.set_resultf(v);
+}
+void c_wcstoll(GuestCall &c) {
+    long long v = 0;
+    const int base = (int)c.arg(2);
+    wcsto_number(c, [&](const char *t, char **e) { v = std::strtoll(t, e, base); });
+    c.set_result64((std::uint64_t)v);
+}
+void c_wcstoull(GuestCall &c) {
+    unsigned long long v = 0;
+    const int base = (int)c.arg(2);
+    wcsto_number(c, [&](const char *t, char **e) { v = std::strtoull(t, e, base); });
+    c.set_result64((std::uint64_t)v);
+}
+void c_wcstoul(GuestCall &c) {
+    unsigned long long v = 0;
+    const int base = (int)c.arg(2);
+    wcsto_number(c, [&](const char *t, char **e) { v = std::strtoull(t, e, base); });
+    c.set_result(v > 0xFFFFFFFFull ? 0xFFFFFFFFu : (std::uint32_t)v); /* ULONG_MAX on ARM32 */
+}
+
+/* size_t mbsnrtowcs(wchar_t *dst, const char **src, size_t nms, size_t len,
+ * mbstate_t *) -- c_mbsrtowcs with a source byte limit. Single-byte, like the
+ * rest of this file. */
+void c_mbsnrtowcs(GuestCall &c) {
+    const std::uint32_t dst = c.arg(0), psrc = c.arg(1), nms = c.arg(2), len = c.arg(3);
+    if (psrc == 0) { c.set_result(0); return; }
+    const std::uint32_t s = c.read32(psrc);
+    if (s == 0) { c.set_result(0); return; }
+    std::uint32_t i = 0;
+    for (; i < nms && (dst == 0 || i < len); ++i) {
+        const std::uint8_t b = c.read8(s + i);
+        if (b == 0) {
+            if (dst != 0) { c.write32(dst + i * 4, 0); c.write32(psrc, 0); }
+            c.set_result(i);
+            return;
+        }
+        if (dst != 0) c.write32(dst + i * 4, b);
+    }
+    if (dst != 0) c.write32(psrc, s + i);
+    c.set_result(i);
+}
+
+/* size_t wcsnrtombs(char *dst, const wchar_t **src, size_t nwc, size_t len,
+ * mbstate_t *) -- the reverse, '?' for what one byte cannot hold (as
+ * c_wcstombs does). */
+void c_wcsnrtombs(GuestCall &c) {
+    const std::uint32_t dst = c.arg(0), psrc = c.arg(1), nwc = c.arg(2), len = c.arg(3);
+    if (psrc == 0) { c.set_result(0); return; }
+    const std::uint32_t s = c.read32(psrc);
+    if (s == 0) { c.set_result(0); return; }
+    std::uint32_t i = 0;
+    for (; i < nwc && (dst == 0 || i < len); ++i) {
+        const std::uint32_t ch = c.read32(s + i * 4);
+        if (ch == 0) {
+            if (dst != 0) { c.write8(dst + i, 0); c.write32(psrc, 0); }
+            c.set_result(i);
+            return;
+        }
+        if (dst != 0) c.write8(dst + i, (std::uint8_t)(ch < 256 ? ch : '?'));
+    }
+    if (dst != 0) c.write32(psrc, s + i * 4);
+    c.set_result(i);
+}
+
 }  // namespace
 
 void register_libc_wchar(ImportTable &t) {
+    /* M0.8.45 */
+    t.add("wcstod", c_wcstod);
+    t.add("wcstof", c_wcstof);
+    t.add("wcstold", c_wcstod); /* long double == double on ARM32 */
+    t.add("wcstoll", c_wcstoll);
+    t.add("wcstoull", c_wcstoull);
+    t.add("wcstoul", c_wcstoul);
+    t.add("mbsnrtowcs", c_mbsnrtowcs);
+    t.add("wcsnrtombs", c_wcsnrtombs);
     t.add("wcslen", c_wcslen);
     t.add("wcscmp", c_wcscmp);
     t.add("wcsncmp", c_wcsncmp);
@@ -329,22 +449,44 @@ void register_libc_wchar(ImportTable &t) {
     t.add("btowc", c_btowc);
     t.add("wctob", c_wctob);
 
+    /* The game and libc++ locale facets use the C/POSIX locale. Bionic's
+     * locale-suffixed wide-character entry points therefore share the same
+     * classification/case-folding implementation; the trailing locale_t
+     * argument is intentionally ignored. Keep both the base and _l names
+     * registered so a locale-specific import never falls through unresolved. */
     t.add("towlower", c_towlower);
+    t.add("towlower_l", c_towlower);
     t.add("towupper", c_towupper);
-    t.add("iswspace", c_iswspace);
-    t.add("iswalnum", c_iswalnum);
-    t.add("iswalpha", c_iswalpha);
-    t.add("iswdigit", c_iswdigit);
-    t.add("wctype", c_wctype);
-    t.add("iswctype", c_iswctype);
+    t.add("towupper_l", c_towupper);
 
-    /* Added for 9.6.1: libc++_shared's locale facets classify through these. */
+    t.add("iswspace", c_iswspace);
+    t.add("iswspace_l", c_iswspace);
+    t.add("iswalnum", c_iswalnum);
+    t.add("iswalnum_l", c_iswalnum);
+    t.add("iswalpha", c_iswalpha);
+    t.add("iswalpha_l", c_iswalpha);
+    t.add("iswdigit", c_iswdigit);
+    t.add("iswdigit_l", c_iswdigit);
+    t.add("iswblank", c_iswblank);
+    t.add("iswblank_l", c_iswblank);
+    t.add("iswgraph", c_iswgraph);
+    t.add("iswgraph_l", c_iswgraph);
     t.add("iswlower", c_iswlower);
+    t.add("iswlower_l", c_iswlower);
     t.add("iswupper", c_iswupper);
+    t.add("iswupper_l", c_iswupper);
     t.add("iswpunct", c_iswpunct);
+    t.add("iswpunct_l", c_iswpunct);
     t.add("iswcntrl", c_iswcntrl);
+    t.add("iswcntrl_l", c_iswcntrl);
     t.add("iswprint", c_iswprint);
+    t.add("iswprint_l", c_iswprint);
     t.add("iswxdigit", c_iswxdigit);
+    t.add("iswxdigit_l", c_iswxdigit);
+    t.add("wctype", c_wctype);
+    t.add("wctype_l", c_wctype);
+    t.add("iswctype", c_iswctype);
+    t.add("iswctype_l", c_iswctype);
     t.add("mbrlen", c_mbrlen);
 }
 

@@ -9,13 +9,20 @@
 #include "runtime_internal.h"
 
 #include <algorithm>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
+#include <atomic>
+#include <chrono>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <set>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <pvz2native/config.h>
 #include <pvz2native/dex/dex.h>
@@ -61,6 +68,115 @@ GuestRuntime *g_runtime = nullptr;
 
 CallStats g_last_call_stats;
 
+/* --- M0.8.46: guest PC for the sampling profiler -----------------------------
+ *
+ * The register file of the Jit the WINDOW thread is running right now (the
+ * main context or a nested-call Jit). dynarmic writes R15 at every block exit
+ * and link, so while a block runs it holds that block's start: enough to say
+ * which guest function a JIT sample belongs to. Only stored on the window
+ * thread (guest_tls::self_id == 1), once per Run() -- not per instruction. */
+std::atomic<const std::uint32_t *> g_window_guest_regs{nullptr};
+
+/* M0.8.46: switches read on EVERY import call (up to ~130 000 per frame while a
+ * level loads), fixed for the whole session: read once in
+ * build_import_handler_cache() instead of through pvz2_config()/getenv-backed
+ * helpers each time. */
+struct HotFlags {
+    bool pc_sample = false;
+    bool gl_strict = false;
+    bool import_profile = false;
+};
+HotFlags g_hot_flags;
+
+struct WindowRegsScope {
+    const std::uint32_t *prev = nullptr;
+    bool active = false;
+    explicit WindowRegsScope(Dynarmic::A32::Jit &jit) {
+        if (guest_tls::self_id == 1) {
+            active = true;
+            prev = g_window_guest_regs.exchange(jit.Regs().data(), std::memory_order_acq_rel);
+        }
+    }
+    ~WindowRegsScope() {
+        if (active) g_window_guest_regs.store(prev, std::memory_order_release);
+    }
+};
+
+/* Function symbols of every mapped module, sorted by address, built on first
+ * use (by the profiler thread, from the immutable dynamic symbol tables). */
+struct GuestSym {
+    std::uint32_t addr, size;
+    const char *name;
+    const char *module;
+};
+std::vector<GuestSym> g_guest_syms;
+std::once_flag g_guest_syms_once;
+
+void build_guest_syms() {
+    pvz2_elf_image_t *img = g_image;
+    if (img == nullptr) return;
+    for (std::uint32_t m = 0; m < img->module_count; ++m) {
+        const pvz2_elf_module_t &mod = img->modules[m];
+        if (mod.dynsym == nullptr || mod.dynstr == nullptr) continue;
+        for (std::uint32_t i = 0; i < mod.dynsym_count; ++i) {
+            const std::uint8_t *sym = mod.dynsym + (std::size_t)i * 16u; /* Elf32_Sym */
+            std::uint32_t st_name, st_value, st_size;
+            std::memcpy(&st_name, sym + 0, 4);
+            std::memcpy(&st_value, sym + 4, 4);
+            std::memcpy(&st_size, sym + 8, 4);
+            const std::uint8_t st_info = sym[12];
+            std::uint16_t st_shndx;
+            std::memcpy(&st_shndx, sym + 14, 2);
+            if ((st_info & 0xF) != 2 /* STT_FUNC */ || st_shndx == 0 || st_value == 0) continue;
+            if (st_name >= mod.dynstr_size) continue;
+            g_guest_syms.push_back({static_cast<std::uint32_t>(mod.base + (st_value & ~1u)), st_size,
+                                    mod.dynstr + st_name, mod.name});
+        }
+    }
+    std::sort(g_guest_syms.begin(), g_guest_syms.end(),
+              [](const GuestSym &a, const GuestSym &b) { return a.addr < b.addr; });
+}
+
+extern "C" const std::uint32_t *pvz2_window_guest_regs(void) {
+    return g_window_guest_regs.load(std::memory_order_acquire);
+}
+
+/* "libPVZ2.so!Name+0x1c" when pc lies inside an exported function, otherwise
+ * "libPVZ2.so+0x123456 (after Name)" -- most engine functions are not
+ * exported, so the second form is a neighbourhood, not an identification. */
+extern "C" void pvz2_guest_symbolize(std::uint32_t pc, char *out, std::size_t n) {
+    if (out == nullptr || n == 0) return;
+    std::call_once(g_guest_syms_once, build_guest_syms);
+    const pvz2_elf_image_t *img = g_image;
+    const char *mod_name = "?";
+    std::uint64_t mod_base = 0;
+    if (img != nullptr) {
+        for (std::uint32_t m = 0; m < img->module_count; ++m) {
+            const pvz2_elf_module_t &mod = img->modules[m];
+            if (pc >= mod.base && pc < mod.base + mod.span) {
+                mod_name = mod.name;
+                mod_base = mod.base;
+                break;
+            }
+        }
+    }
+    auto it = std::upper_bound(g_guest_syms.begin(), g_guest_syms.end(), pc,
+                               [](std::uint32_t v, const GuestSym &s) { return v < s.addr; });
+    if (it != g_guest_syms.begin()) {
+        const GuestSym &s = *(it - 1);
+        if (pc < s.addr + (s.size != 0 ? s.size : 1u)) {
+            std::snprintf(out, n, "%s!%s+0x%x", s.module, s.name, pc - s.addr);
+            return;
+        }
+        if (std::strcmp(s.module, mod_name) == 0) {
+            std::snprintf(out, n, "%s+0x%llx (after %s)", mod_name,
+                          (unsigned long long)(pc - mod_base), s.name);
+            return;
+        }
+    }
+    std::snprintf(out, n, "%s+0x%llx", mod_name, (unsigned long long)(pc - mod_base));
+}
+
 ImportHandler resolve_import(std::uint32_t idx) {
     return idx < g_import_handlers.size() ? g_import_handlers[idx] : nullptr;
 }
@@ -81,6 +197,15 @@ ImportHandler resolve_import(std::uint32_t idx) {
 using Pvz2PageTable = std::array<std::uint8_t *, Dynarmic::A32::UserConfig::NUM_PAGE_TABLE_ENTRIES>;
 std::unique_ptr<Pvz2PageTable> g_page_table;
 
+/* M0.8.46: fastmem base (img->mem) or null. With it the JIT emits a guest
+ * load/store as a single `mov reg, [r13 + vaddr]`; the page table above stays
+ * as the fallback a block is retranslated onto after its first fault. Decided
+ * once in build_page_table(), before the first Jit exists. */
+std::uint8_t *g_fastmem_base = nullptr;
+
+/* diagnostics/crash_handler.cpp: expected fastmem faults are not crashes. */
+extern "C" void pvz2_crash_set_fastmem_window(const void *base, size_t size);
+
 namespace {
 std::unique_ptr<GuestThreadCtx> g_main_ctx;
 
@@ -98,6 +223,14 @@ Dynarmic::A32::UserConfig make_arm_user_config(GuestRuntime *rt, Pvz2Env *env,
      * register the JIT would otherwise reserve for the masked offset in every
      * load and store it emits. Set together with build_page_table(); see there. */
     config.absolute_offset_page_table = true;
+    if (g_fastmem_base != nullptr) {
+        config.fastmem_pointer = reinterpret_cast<std::uintptr_t>(g_fastmem_base);
+        /* An access outside guest memory (the callbacks' in_bounds() territory)
+         * faults once; dynarmic then retranslates that block onto the page-table
+         * path above, so behaviour matches the non-fastmem build exactly.
+         * Exclusive (LDREX/STREX) accesses stay on the page-table path. */
+        config.recompile_on_fastmem_failure = true;
+    }
 
     /* Tick accounting, and whether this context is worth its price -- see
      * GuestThreadCtx. Off means AddTicks/GetTicksRemaining are never called, so
@@ -114,6 +247,16 @@ Dynarmic::A32::UserConfig make_arm_user_config(GuestRuntime *rt, Pvz2Env *env,
      * default in dynarmic for a reason and a plants-vs-zombies frame is not worth
      * a wrong NaN. */
     config.optimizations = Dynarmic::all_safe_optimizations;
+    /* M0.8.45: [cpu] accuracy = auto -- see config.h. */
+    if (std::strcmp(pvz2_config()->cpu_accuracy, "auto") == 0) {
+        config.unsafe_optimizations = true;
+        config.optimizations |= Dynarmic::OptimizationFlag::Unsafe_UnfuseFMA |
+                                Dynarmic::OptimizationFlag::Unsafe_IgnoreStandardFPCRValue |
+                                Dynarmic::OptimizationFlag::Unsafe_InaccurateNaN;
+        if (pvz2_config()->cpu_ignore_global_monitor) {
+            config.optimizations |= Dynarmic::OptimizationFlag::Unsafe_IgnoreGlobalMonitor;
+        }
+    }
 
     /* The engine derives all its timing from the wall clock (gettimeofday), never
      * from the ARM generic timer, so tell the translator a wall clock backs
@@ -195,6 +338,26 @@ void build_page_table(pvz2_elf_image_t *img) {
     }
     std::printf("pvz2: guest memory mapped directly into the JIT (%u pages, %u MB)\n", mapped,
                 (unsigned)(img->mem_size >> 20));
+
+    /* M0.8.46: fastmem. Watches work by unmapping page-table entries, which a
+     * fastmem access never consults -- so any requested watch turns it off. */
+    const char *why_not = nullptr;
+    if (!pvz2_config()->cpu_fastmem) {
+        why_not = "[cpu] fastmem = 0";
+    } else if (!img->mem_fastmem_window) {
+        why_not = "guest memory is not inside a 4 GiB reservation";
+    } else if (std::getenv("PVZ2_WATCH_RESOURCE_CONTEXT") != nullptr ||
+               std::getenv("PVZ2_WATCH_JNI_ENV") != nullptr ||
+               std::getenv("PVZ2_WATCH_FILE_DRIVER") != nullptr) {
+        why_not = "a memory watch is requested (watches need the page-table path)";
+    }
+    if (why_not == nullptr) {
+        g_fastmem_base = img->mem;
+        pvz2_crash_set_fastmem_window(img->mem, ((size_t)1 << 32) + 0x10000u);
+        std::printf("pvz2: [cpu] fastmem on: guest loads/stores are one host instruction\n");
+    } else {
+        std::printf("pvz2: [cpu] fastmem off: %s\n", why_not);
+    }
 }
 
 void unmap_page_for_watch(std::uint32_t vaddr) {
@@ -202,7 +365,26 @@ void unmap_page_for_watch(std::uint32_t vaddr) {
     (*g_page_table)[vaddr >> Dynarmic::A32::UserConfig::PAGE_BITS] = nullptr;
 }
 
+/* M0.8.45: the inverse. A watched page used to stay on the slow callback path
+ * for the rest of the session even after its watch had spent its budget --
+ * and the default resource-context watch covers a page of hot engine globals,
+ * so every frame paid for it. Called when a watch ends. */
+void remap_watched_pages(std::uint8_t *mem) {
+    if (!g_page_table || mem == nullptr || g_watch_lo >= g_watch_hi) return;
+    for (std::uint32_t p = g_watch_lo; p < g_watch_hi; p += 1u << Dynarmic::A32::UserConfig::PAGE_BITS) {
+        (*g_page_table)[p >> Dynarmic::A32::UserConfig::PAGE_BITS] = mem;
+    }
+    (*g_page_table)[(g_watch_hi - 1) >> Dynarmic::A32::UserConfig::PAGE_BITS] = mem;
+}
+
+namespace {
+bool import_profile_on(); /* defined below, with the import profiler */
+}  // namespace
+
 void build_import_handler_cache(pvz2_elf_image_t *img) {
+    g_hot_flags.pc_sample = pvz2_config()->pc_sample != 0;
+    g_hot_flags.gl_strict = gl_strict_enabled();
+    g_hot_flags.import_profile = import_profile_on();
     const ImportTable &table = import_table();
     g_import_handlers.assign(img->trampoline_capacity, nullptr);
     std::uint32_t resolved = 0;
@@ -242,7 +424,9 @@ HeapLayout heap_layout_for(const pvz2_elf_image_t *img) {
 
     HeapLayout layout{base, kThreadStackBase - base};
     std::printf("pvz2: [runtime] image 0x%08x..0x%08x, guest heap 0x%08x..0x%08x (%u MB)\n",
-                img->so_base, image_end, layout.base, kThreadStackBase, layout.size >> 20);
+                static_cast<unsigned>(img->so_base), static_cast<unsigned>(image_end),
+                static_cast<unsigned>(layout.base), static_cast<unsigned>(kThreadStackBase),
+                static_cast<unsigned>(layout.size >> 20));
     return layout;
 }
 
@@ -252,6 +436,7 @@ void Pvz2Env::begin_call() {
     ticks_used = 0;
     import_calls = 0;
     jni_calls = 0;
+    diagnostic_ctor_index = 0xFFFFFFFFu;
     halted_by_guest_return = false;
     exited_early = false;
     exit_retval = 0;
@@ -261,15 +446,21 @@ void Pvz2Env::begin_call() {
     hot_seen_lrs.clear();
 }
 
-void Pvz2Env::note_watch(std::uint32_t vaddr, std::uint32_t size, std::uint32_t value) {
+void Pvz2Env::note_watch(std::uint32_t vaddr, std::uint32_t size, std::uint64_t value) {
     if (g_watch_lo == g_watch_hi || g_watch_budget == 0) return;
-    if (vaddr + size <= g_watch_lo || vaddr >= g_watch_hi) return;
+    if (static_cast<std::uint64_t>(vaddr) + size <= g_watch_lo || vaddr >= g_watch_hi) return;
     --g_watch_budget;
     auto &regs = jit->Regs();
     std::lock_guard<std::mutex> lg(rt->log_lock);
-    std::printf("pvz2: [watch] write%u 0x%08x = 0x%08x (%d)  pc=0x%08x lr=0x%08x "
+    std::printf("pvz2: [watch] write%u 0x%08x = 0x%016llx  pc=0x%08x lr=0x%08x "
                 "r0=0x%08x r1=0x%08x r4=0x%08x\n",
-                size * 8, vaddr, value, (int)value, regs[15], regs[14], regs[0], regs[1], regs[4]);
+                size * 8, vaddr, static_cast<unsigned long long>(value),
+                regs[15], regs[14], regs[0], regs[1], regs[4]);
+    if (g_watch_budget == 0) {
+        /* M0.8.45: budget spent -- give the pages back to the fast path. */
+        std::printf("pvz2: [watch] budget spent -- pages returned to the direct page table\n");
+        remap_watched_pages(img->mem);
+    }
 }
 
 std::uint8_t Pvz2Env::MemoryRead8(std::uint32_t vaddr) {
@@ -303,7 +494,7 @@ void Pvz2Env::MemoryWrite32(std::uint32_t vaddr, std::uint32_t value) {
     if (in_bounds(vaddr, 4)) std::memcpy(&img->mem[vaddr], &value, 4);
 }
 void Pvz2Env::MemoryWrite64(std::uint32_t vaddr, std::uint64_t value) {
-    note_watch(vaddr, 8, (std::uint32_t)value);
+    note_watch(vaddr, 8, value);
     if (in_bounds(vaddr, 8)) std::memcpy(&img->mem[vaddr], &value, 8);
 }
 
@@ -421,6 +612,105 @@ void Pvz2Env::return_to_caller() {
     if ((lr & 1u) != 0) jit->SetCpsr(jit->Cpsr() | 0x20u); /* resume in Thumb */
 }
 
+/* M0.8.45 diagnostic: PVZ2_IMPORT_PROFILE=1 counts every import call and the
+ * host time spent in it (inclusive of any guest callback it makes), per import.
+ * dump_import_profile() prints the top entries and resets; run_guest_call()
+ * calls it after any boot phase or frame that took >= 1 s. Worker threads
+ * share the counters, so their imports appear in whichever window they ran. */
+namespace {
+constexpr std::uint32_t kImportProfileSlots = 4096;
+struct ImportProfileSlot {
+    std::atomic<std::uint64_t> calls{0};
+    std::atomic<std::uint64_t> ns{0};
+};
+ImportProfileSlot g_import_profile[kImportProfileSlots];
+/* Imports made by the window thread (guest_tls::self_id == 1) -- the one that
+ * runs onDrawFrame -- so their cost can be set against the frame time. */
+std::atomic<std::uint64_t> g_main_import_calls{0};
+std::atomic<std::uint64_t> g_main_import_ticks{0};
+
+/* M0.8.45: the profiler's clock. The TSC costs ~10 ns to read against ~25-30 ns
+ * for steady_clock, and this runs twice per import (tens of thousands per
+ * frame). Ticks are converted to ns at dump time from a calibration against
+ * steady_clock taken over the whole run. */
+std::uint64_t prof_ticks() {
+#if defined(_MSC_VER) && defined(_M_X64)
+    return __rdtsc();
+#else
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count());
+#endif
+}
+
+struct ProfCalibration {
+    std::uint64_t ticks0;
+    std::chrono::steady_clock::time_point clock0;
+};
+const ProfCalibration &prof_calibration() {
+    static const ProfCalibration c{prof_ticks(), std::chrono::steady_clock::now()};
+    return c;
+}
+
+double prof_ns_per_tick() {
+    const ProfCalibration &c = prof_calibration();
+    const double ns = std::chrono::duration<double, std::nano>(
+        std::chrono::steady_clock::now() - c.clock0).count();
+    const double ticks = static_cast<double>(prof_ticks() - c.ticks0);
+    return ticks > 0.0 && ns > 0.0 ? ns / ticks : 1.0;
+}
+
+bool import_profile_on() {
+    static const bool on = std::getenv("PVZ2_IMPORT_PROFILE") != nullptr;
+    return on;
+}
+
+void dump_import_profile(pvz2_elf_image_t *img, const char *label, double ms) {
+    struct Row { std::uint32_t idx; std::uint64_t calls, ns; };
+    std::vector<Row> rows;
+    std::uint64_t total_calls = 0, total_ns = 0;
+    for (std::uint32_t i = 0; i < kImportProfileSlots; ++i) {
+        const std::uint64_t c = g_import_profile[i].calls.exchange(0, std::memory_order_relaxed);
+        const std::uint64_t n = g_import_profile[i].ns.exchange(0, std::memory_order_relaxed);
+        if (c == 0) continue;
+        rows.push_back({i, c, n});
+        total_calls += c;
+        total_ns += n;
+    }
+    if (rows.empty()) return;
+    /* The slots hold profiler ticks; convert them to ns for printing. */
+    const double ns_per_tick = prof_ns_per_tick();
+    for (Row &r : rows) r.ns = static_cast<std::uint64_t>(static_cast<double>(r.ns) * ns_per_tick);
+    total_ns = static_cast<std::uint64_t>(static_cast<double>(total_ns) * ns_per_tick);
+    const std::uint64_t main_calls = g_main_import_calls.exchange(0, std::memory_order_relaxed);
+    const double main_ms =
+        static_cast<double>(g_main_import_ticks.exchange(0, std::memory_order_relaxed)) *
+        ns_per_tick / 1e6;
+    std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.ns > b.ns; });
+    std::printf("pvz2: [import-profile] %s (%.1f ms): %llu import call(s), %.1f ms inside them "
+                "(all threads); top by time:\n",
+                label, ms, (unsigned long long)total_calls, total_ns / 1e6);
+    const size_t shown = std::min<size_t>(rows.size(), 25);
+    for (size_t k = 0; k < shown; ++k) {
+        const Row &r = rows[k];
+        const char *name = r.idx < img->trampoline_count ? img->trampoline_names[r.idx] : "<callback>";
+        std::printf("pvz2: [import-profile]   %-32s %10llu call(s) %9.1f ms  %7.0f ns/call\n",
+                    name, (unsigned long long)r.calls, r.ns / 1e6,
+                    static_cast<double>(r.ns) / static_cast<double>(r.calls));
+    }
+    std::sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) { return a.calls > b.calls; });
+    std::printf("pvz2: [import-profile] window thread only: %llu import call(s), %.1f ms inside them\n",
+                (unsigned long long)main_calls, main_ms);
+    std::printf("pvz2: [import-profile] top by count:");
+    for (size_t k = 0; k < std::min<size_t>(rows.size(), 10); ++k) {
+        const Row &r = rows[k];
+        const char *name = r.idx < img->trampoline_count ? img->trampoline_names[r.idx] : "<callback>";
+        std::printf(" %s=%llu", name, (unsigned long long)r.calls);
+    }
+    std::printf("\n");
+    std::fflush(stdout);
+}
+}  // namespace
+
 void Pvz2Env::handle_import_call(std::uint32_t idx) {
     auto &regs = jit->Regs();
     const char *name = (idx < img->trampoline_count) ? img->trampoline_names[idx] : "<unknown>";
@@ -447,11 +737,44 @@ void Pvz2Env::handle_import_call(std::uint32_t idx) {
      * ceiling here is a guaranteed false positive rather than a runaway guard. */
 
     if (ImportHandler fn = resolve_import(idx)) {
+        const bool ctor_trace = g_hot_flags.pc_sample &&
+                                guest_tls::self_id == 1 &&
+                                diagnostic_ctor_index >= 1136u &&
+                                diagnostic_ctor_index != 0xFFFFFFFFu;
+        if (ctor_trace) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [CTOR IMPORT BEGIN] index=%u call=%u idx=%u name=%s "
+                        "pc=0x%08x lr=0x%08x r0=0x%08x r1=0x%08x r2=0x%08x r3=0x%08x\n",
+                        diagnostic_ctor_index, import_calls, idx, name, regs[15], regs[14],
+                        regs[0], regs[1], regs[2], regs[3]);
+            std::fflush(stdout);
+        }
         GuestCall call = make_guest_call();
-        fn(call);
+        if (g_hot_flags.import_profile && idx < kImportProfileSlots) {
+            (void)prof_calibration();
+            const std::uint64_t p0 = prof_ticks();
+            fn(call);
+            const std::uint64_t dt = prof_ticks() - p0;
+            g_import_profile[idx].calls.fetch_add(1, std::memory_order_relaxed);
+            g_import_profile[idx].ns.fetch_add(dt, std::memory_order_relaxed); /* ticks */
+            if (guest_tls::self_id == 1) {
+                g_main_import_calls.fetch_add(1, std::memory_order_relaxed);
+                g_main_import_ticks.fetch_add(dt, std::memory_order_relaxed);
+            }
+        } else {
+            fn(call);
+        }
+        if (ctor_trace) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [CTOR IMPORT END] index=%u call=%u idx=%u name=%s "
+                        "returns=%s r0=0x%08x lr=0x%08x\n",
+                        diagnostic_ctor_index, import_calls, idx, name,
+                        call.returns ? "true" : "false", regs[0], regs[14]);
+            std::fflush(stdout);
+        }
         /* See gl_strict_enabled(): names the GL call that produced an error,
          * instead of letting it surface at the next draw. */
-        if (gl_strict_enabled() && name[0] == 'g' && name[1] == 'l') {
+        if (g_hot_flags.gl_strict && name[0] == 'g' && name[1] == 'l') {
             gl_check_error_after(call, name);
         }
         /* A handler that terminates the thread (pthread_exit) or redirects it
@@ -461,16 +784,9 @@ void Pvz2Env::handle_import_call(std::uint32_t idx) {
         return;
     }
 
-    /* No implementation: return 0 and resume as if the call trivially
-     * succeeded -- but SAY SO, once per distinct name.
-     *
-     * This silence has been the single most expensive bug class in the project.
-     * An unimplemented import used to fall through the whole dispatch chain
-     * leaving r0 untouched, so the guest read garbage and the symptom always
-     * surfaced far away, looking like corrupt engine data rather than a missing
-     * shim. wmemcpy, NewStringUTF, CallLongMethodV and Resources_GetAssetFileSize
-     * were each found only after a long hunt; every one would have been a single
-     * line in a dependency module. */
+    /* Unknown imports must stop the guest immediately. Returning a guessed
+     * zero value lets the game continue with invalid state and turns one missing
+     * ABI function into a misleading crash much later in boot. */
     {
         static std::mutex seen_lock;
         static std::set<std::string> seen;
@@ -481,13 +797,13 @@ void Pvz2Env::handle_import_call(std::uint32_t idx) {
         }
         if (first) {
             std::lock_guard<std::mutex> lg(rt->log_lock);
-            std::printf("pvz2: [MISSING IMPORT] %s -- unimplemented, returning 0 (lr=0x%08x)\n",
+            std::printf("pvz2: [MISSING IMPORT] %s -- no A32 handler; stopping guest session (lr=0x%08x)\n",
                         name, regs[14]);
             std::fflush(stdout);
         }
     }
-    regs[0] = 0;
-    return_to_caller();
+    should_halt = true;
+    jit->HaltExecution();
 }
 
 void Pvz2Env::CallSVC(std::uint32_t swi) {
@@ -506,8 +822,35 @@ void Pvz2Env::CallSVC(std::uint32_t swi) {
      * fake JNIEnv it installed at startup. */
     if (dex::owns_svc(swi)) {
         ++jni_calls;
+        const bool ctor_trace = g_hot_flags.pc_sample &&
+                                guest_tls::self_id == 1 &&
+                                diagnostic_ctor_index >= 1136u &&
+                                diagnostic_ctor_index != 0xFFFFFFFFu;
+        if (ctor_trace) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [CTOR JNI BEGIN] index=%u call=%u slot=%u "
+                        "pc=0x%08x lr=0x%08x r0=0x%08x r1=0x%08x r2=0x%08x r3=0x%08x\n",
+                        diagnostic_ctor_index, jni_calls, swi,
+                        static_cast<unsigned>(jit->Regs()[15]),
+                        static_cast<unsigned>(jit->Regs()[14]),
+                        static_cast<unsigned>(jit->Regs()[0]),
+                        static_cast<unsigned>(jit->Regs()[1]),
+                        static_cast<unsigned>(jit->Regs()[2]),
+                        static_cast<unsigned>(jit->Regs()[3]));
+            std::fflush(stdout);
+        }
         GuestCall call = make_guest_call();
         dex::dispatch_svc(call, swi);
+        if (ctor_trace) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [CTOR JNI END] index=%u call=%u slot=%u returns=%s "
+                        "r0=0x%08x lr=0x%08x\n",
+                        diagnostic_ctor_index, jni_calls, swi,
+                        call.returns ? "true" : "false",
+                        static_cast<unsigned>(jit->Regs()[0]),
+                        static_cast<unsigned>(jit->Regs()[14]));
+            std::fflush(stdout);
+        }
         if (call.returns) return_to_caller();
         return;
     }
@@ -517,6 +860,109 @@ void Pvz2Env::CallSVC(std::uint32_t swi) {
 
 void Pvz2Env::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception exception) {
     auto &regs = jit->Regs();
+
+    /* M0.8.30 -- state read AT the patched instruction, not after a fault.
+     * The only way to get Exception::Breakpoint here is the single ARM BKPT #0
+     * that elf32_loader.c writes when PVZ2_BKPT names an ELF VA, so `pc` is a
+     * site we asked for and not guest misbehaviour. The run stops: nothing is
+     * emulated, no register is written, and no instruction is skipped. */
+    if (exception == Dynarmic::A32::Exception::Breakpoint) {
+        const auto peek = [&](std::uint32_t address, std::uint32_t *value) -> bool {
+            if (img == nullptr || img->mem == nullptr || address == 0 ||
+                (std::uint64_t)address + 4 > img->mem_size)
+                return false;
+            *value = (std::uint32_t)img->mem[address] |
+                     ((std::uint32_t)img->mem[address + 1] << 8) |
+                     ((std::uint32_t)img->mem[address + 2] << 16) |
+                     ((std::uint32_t)img->mem[address + 3] << 24);
+            return true;
+        };
+        std::lock_guard<std::mutex> lg(rt->log_lock);
+        std::printf("pvz2: [BKPT] stopped at pc=0x%08x r15=0x%08x lr=0x%08x sp=0x%08x\n",
+                    static_cast<unsigned>(pc), static_cast<unsigned>(regs[15]),
+                    static_cast<unsigned>(regs[14]), static_cast<unsigned>(regs[13]));
+        std::printf("pvz2: [BKPT] r0=0x%08x r1=0x%08x r2=0x%08x r3=0x%08x "
+                    "r4=0x%08x r5=0x%08x r6=0x%08x r7=0x%08x\n",
+                    static_cast<unsigned>(regs[0]), static_cast<unsigned>(regs[1]),
+                    static_cast<unsigned>(regs[2]), static_cast<unsigned>(regs[3]),
+                    static_cast<unsigned>(regs[4]), static_cast<unsigned>(regs[5]),
+                    static_cast<unsigned>(regs[6]), static_cast<unsigned>(regs[7]));
+        std::printf("pvz2: [BKPT] r8=0x%08x r9=0x%08x r10=0x%08x r11=0x%08x ip=0x%08x\n",
+                    static_cast<unsigned>(regs[8]), static_cast<unsigned>(regs[9]),
+                    static_cast<unsigned>(regs[10]), static_cast<unsigned>(regs[11]),
+                    static_cast<unsigned>(regs[12]));
+        /* The three reads the resolved call site performs, in the same order:
+         *   ldr r0,[r7] ; ldr r1,[r0,#0x34] ; mov r0,r7 ; blx r1
+         * Printing them from the object's own memory is what names the vtable
+         * and slot the null came from. */
+        std::uint32_t value = 0;
+        if (peek(static_cast<std::uint32_t>(regs[7]), &value))
+            std::printf("pvz2: [BKPT] [r7]=0x%08x (vptr)\n", static_cast<unsigned>(value));
+        else
+            std::printf("pvz2: [BKPT] [r7] unreadable (r7=0x%08x)\n",
+                        static_cast<unsigned>(regs[7]));
+        const std::uint32_t base = static_cast<std::uint32_t>(regs[7]);
+        if (peek(base, &value) && peek(value + 0x34, &value))
+            std::printf("pvz2: [BKPT] [[r7]+0x34]=0x%08x (call target)\n",
+                        static_cast<unsigned>(value));
+        else
+            std::printf("pvz2: [BKPT] [[r7]+0x34] unreadable\n");
+        if (peek(static_cast<std::uint32_t>(regs[2]), &value))
+            std::printf("pvz2: [BKPT] [r2]=0x%08x\n", static_cast<unsigned>(value));
+        /* M0.8.42: optional read-only dump of guest memory at the stop.
+         * PVZ2_BKPT_DUMP=<elf_va_hex>:<bytes_hex>, e.g. 2a9a4e8:40. */
+        if (const char *dump = std::getenv("PVZ2_BKPT_DUMP")) {
+            char *end = nullptr;
+            const unsigned long va = std::strtoul(dump, &end, 16);
+            const unsigned long len = (end != nullptr && *end == ':') ? std::strtoul(end + 1, nullptr, 16) : 0x40ul;
+            const std::uint32_t base = static_cast<std::uint32_t>(img->so_base + va);
+            for (unsigned long off = 0; off < len; off += 16) {
+                std::printf("pvz2: [BKPT] dump ELF 0x%08lx:", va + off);
+                for (unsigned long k = 0; k < 16 && off + k < len; k += 4) {
+                    if (peek(base + static_cast<std::uint32_t>(off + k), &value))
+                        std::printf(" %08x", static_cast<unsigned>(value));
+                    else
+                        std::printf(" ????????");
+                }
+                std::printf("\n");
+            }
+        }
+        /* M0.8.44: register-relative dumps, comma separated:
+         * PVZ2_BKPT_DUMP_REG=r4+e0:20,sp+0:30   (register + hex offset : hex bytes).
+         * Registers r0..r12, sp, lr. Read-only, like the dump above. */
+        if (const char *spec = std::getenv("PVZ2_BKPT_DUMP_REG")) {
+            while (*spec != '\0') {
+                int reg = -1;
+                if (spec[0] == 's' && spec[1] == 'p') { reg = 13; spec += 2; }
+                else if (spec[0] == 'l' && spec[1] == 'r') { reg = 14; spec += 2; }
+                else if (spec[0] == 'r') { reg = static_cast<int>(std::strtol(spec + 1, const_cast<char **>(&spec), 10)); }
+                if (reg < 0 || reg > 14 || *spec != '+') break;
+                char *end = nullptr;
+                const unsigned long off0 = std::strtoul(spec + 1, &end, 16);
+                unsigned long len = 0x20ul;
+                if (end != nullptr && *end == ':') len = std::strtoul(end + 1, &end, 16);
+                const std::uint32_t base = static_cast<std::uint32_t>(regs[reg]) + static_cast<std::uint32_t>(off0);
+                for (unsigned long off = 0; off < len; off += 16) {
+                    std::printf("pvz2: [BKPT] dump r%d+0x%lx (0x%08x):", reg, off0 + off,
+                                static_cast<unsigned>(base + off));
+                    for (unsigned long k = 0; k < 16 && off + k < len; k += 4) {
+                        if (peek(base + static_cast<std::uint32_t>(off + k), &value))
+                            std::printf(" %08x", static_cast<unsigned>(value));
+                        else
+                            std::printf(" ????????");
+                    }
+                    std::printf("\n");
+                }
+                if (end == nullptr || *end != ',') break;
+                spec = end + 1;
+            }
+        }
+        std::fflush(stdout);
+        should_halt = true;
+        jit->HaltExecution();
+        return;
+    }
+
     {
         std::lock_guard<std::mutex> lg(rt->log_lock);
         /* NoExecuteFault below the trampoline table is MemoryReadCode refusing
@@ -534,19 +980,70 @@ void Pvz2Env::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception excepti
              * pushed out of the console by thousands of identical frames. */
             static std::set<std::uint64_t> seen;
             if (seen.insert(((std::uint64_t)pc << 32) | regs[14]).second) {
-                std::printf("pvz2: [NULL CALL] the guest branched to 0x%08x -- a null/uninitialised "
-                            "function pointer, called from lr=0x%08x (offset 0x%x). r0=0x%08x "
-                            "r1=0x%08x r2=0x%08x r3=0x%08x -- halting (this call site is "
-                            "reported once)\n",
-                            pc, regs[14],
-                            regs[14] >= img->so_base ? regs[14] - img->so_base : regs[14],
-                            regs[0], regs[1], regs[2], regs[3]);
+                std::printf("pvz2: [NULL CALL] guest branched to 0x%08x, lr=0x%08x "
+                            "(libPVZ2 offset 0x%x) -- uninitialised function pointer. "
+                            "Registers: r0=0x%08x r1=0x%08x r2=0x%08x r3=0x%08x "
+                            "r4=0x%08x r5=0x%08x r6=0x%08x r7=0x%08x "
+                            "r8=0x%08x r9=0x%08x r10=0x%08x r11=0x%08x "
+                            "ip=0x%08x sp=0x%08x\n",
+                            static_cast<unsigned>(pc), static_cast<unsigned>(regs[14]),
+                            static_cast<unsigned>(regs[14] >= img->so_base
+                                                      ? regs[14] - img->so_base
+                                                      : regs[14]),
+                            static_cast<unsigned>(regs[0]), static_cast<unsigned>(regs[1]),
+                            static_cast<unsigned>(regs[2]), static_cast<unsigned>(regs[3]),
+                            static_cast<unsigned>(regs[4]), static_cast<unsigned>(regs[5]),
+                            static_cast<unsigned>(regs[6]), static_cast<unsigned>(regs[7]),
+                            static_cast<unsigned>(regs[8]), static_cast<unsigned>(regs[9]),
+                            static_cast<unsigned>(regs[10]), static_cast<unsigned>(regs[11]),
+                            static_cast<unsigned>(regs[12]), static_cast<unsigned>(regs[13]));
+
+                /* Dump only bounded guest-memory windows. This is read-only
+                 * diagnostic instrumentation: it must never change registers,
+                 * object fields, the JIT exit reason, or callback behaviour. */
+                const auto dump_region = [&](const char *tag, std::uint32_t address,
+                                             std::uint32_t byte_count) {
+                    const std::uint64_t end = (std::uint64_t)address + byte_count;
+                    if (address == 0 || img->mem == nullptr || end > img->mem_size) {
+                        std::printf("pvz2: [NULL MEM] %s @0x%08x unavailable (size=0x%x)\n",
+                                    tag, static_cast<unsigned>(address),
+                                    static_cast<unsigned>(byte_count));
+                        return;
+                    }
+                    for (std::uint32_t offset = 0; offset < byte_count; offset += 16) {
+                        char ascii[17] = {};
+                        std::printf("pvz2: [NULL MEM] %s +0x%03x @0x%08x:",
+                                    tag, static_cast<unsigned>(offset),
+                                    static_cast<unsigned>(address + offset));
+                        for (std::uint32_t i = 0; i < 16 && offset + i < byte_count; ++i) {
+                            const std::uint8_t value = img->mem[address + offset + i];
+                            std::printf(" %02x", static_cast<unsigned>(value));
+                            ascii[i] = (value >= 32 && value <= 126) ? (char)value : '.';
+                        }
+                        std::printf("  |%s|\n", ascii);
+                    }
+                };
+
+                dump_region("stack", static_cast<std::uint32_t>(regs[13]), 0x100);
+                for (std::uint32_t index = 0; index <= 12; ++index) {
+                    const std::uint32_t address = static_cast<std::uint32_t>(regs[index]);
+                    /* 0x100, not 0x40: the object the engine was about to call
+                     * through holds two std::strings back to back (its class and
+                     * its method name). At 0x40 the class name was cut off after
+                     * "com/popcap/S", which is not enough to name the missing Java
+                     * method -- and naming it is the whole point of this dump. */
+                    if (address >= 0x1000 && (std::uint64_t)address + 0x100 <= img->mem_size)
+                        dump_region(("r" + std::to_string(index)).c_str(), address, 0x100);
+                }
+                std::fflush(stdout);
             }
         } else {
             std::printf("pvz2: exception %d raised at pc=0x%08x lr=0x%08x r0=0x%08x r1=0x%08x "
                         "r2=0x%08x r3=0x%08x -- halting\n",
-                        static_cast<int>(exception), pc, regs[14], regs[0], regs[1], regs[2],
-                        regs[3]);
+                        static_cast<int>(exception), pc,
+                        static_cast<unsigned>(regs[14]), static_cast<unsigned>(regs[0]),
+                        static_cast<unsigned>(regs[1]), static_cast<unsigned>(regs[2]),
+                        static_cast<unsigned>(regs[3]));
         }
     }
     should_halt = true;
@@ -595,6 +1092,22 @@ std::uint64_t Pvz2Env::GetTicksRemaining() {
      * always gets a full slice, and its ticks_used is reset before it could ever
      * reach kTickBudget, so it never falls into the "return 0" that would stop
      * it dead. */
+    if (pvz2_config()->pc_sample) {
+        static thread_local std::uint64_t tick_samples = 0;
+        ++tick_samples;
+        const bool main_thread = guest_tls::self_id == 1;
+        const std::uint64_t cadence = main_thread ? 1024u : 256u;
+        if (tick_samples <= 16 || (tick_samples % cadence) == 0) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [%s-tick] tid=%u sample=%llu ticks=%llu pc=0x%08x "
+                        "lr=0x%08x r0=0x%08x r1=0x%08x sp=0x%08x\n",
+                        main_thread ? "main" : "worker", guest_tls::self_id,
+                        (unsigned long long)tick_samples, (unsigned long long)ticks_used,
+                        jit->Regs()[15], jit->Regs()[14], jit->Regs()[0], jit->Regs()[1],
+                        jit->Regs()[13]);
+            std::fflush(stdout);
+        }
+    }
     std::uint64_t remaining = kPcSampleSlice;
     if (guest_tls::self_id == 1) {
         if (ticks_used >= kTickBudget) return 0;
@@ -680,10 +1193,35 @@ void apply_call_setup(Dynarmic::A32::Jit &jit, Pvz2Env &env, pvz2_elf_image_t *i
 }
 
 void run_nested(Dynarmic::A32::Jit &jit, Pvz2Env &env) {
-    while (!env.should_halt) jit.Run();
+    WindowRegsScope regs_scope(jit); /* M0.8.46: guest PC for the profiler */
+    const bool sample = pvz2_config()->pc_sample;
+    std::uint64_t slices = 0;
+    while (!env.should_halt) {
+        jit.Run();
+        ++slices;
+        /* Diagnostic mode only: spawned workers and nested callbacks normally
+         * run without cycle counting, so Run() never yields a PC to the host.
+         * When pc_sample is enabled their Jits are constructed with counting
+         * enabled and the session's small slice override makes this log useful
+         * for locating a worker that spins or waits during native startup. */
+        /* In the final constructor chain, nested once/callback routines can
+         * execute almost all their work inside a single large JIT block. The
+         * hot range is narrowed to 16 guest ticks by GetTicksRemaining(); keep
+         * enough early samples to see whether the callback returns or loops. */
+        if (sample && (slices <= 256 || (slices % 256) == 0)) {
+            std::lock_guard<std::mutex> lg(env.rt->log_lock);
+            std::printf("pvz2: [nested-pc] tid=%u slice=%llu ticks=%llu pc=0x%08x "
+                        "lr=0x%08x r0=0x%08x r1=0x%08x sp=0x%08x\n",
+                        guest_tls::self_id, (unsigned long long)slices,
+                        (unsigned long long)env.ticks_used, jit.Regs()[15],
+                        jit.Regs()[14], jit.Regs()[0], jit.Regs()[1], jit.Regs()[13]);
+            std::fflush(stdout);
+        }
+    }
 }
 
 Dynarmic::HaltReason run_jit_sliced(Dynarmic::A32::Jit &jit, Pvz2Env &env) {
+    WindowRegsScope regs_scope(jit); /* M0.8.46: guest PC for the profiler */
     Dynarmic::HaltReason hr{};
     for (;;) {
         hr = jit.Run();
@@ -706,10 +1244,12 @@ Dynarmic::HaltReason run_jit_sliced(Dynarmic::A32::Jit &jit, Pvz2Env &env) {
                             env.hot_hits, new_lr ? " NEW-LR" : "", guest_tls::self_id, pc,
                             jit.Regs()[14], jit.Regs()[0], jit.Regs()[1], jit.Regs()[4],
                             jit.Regs()[13]);
+                std::fflush(stdout);
             } else if (env.hot_hits == env.kHotHitCap) {
                 std::lock_guard<std::mutex> lg(env.rt->log_lock);
                 std::printf("pvz2: [HOT] cap reached (%u hits, %zu distinct LRs) -- reverting to "
                             "coarse sampling\n", env.hot_hits, env.hot_seen_lrs.size());
+                std::fflush(stdout);
             }
             continue;
         }
@@ -718,6 +1258,7 @@ Dynarmic::HaltReason run_jit_sliced(Dynarmic::A32::Jit &jit, Pvz2Env &env) {
             std::printf("pvz2: [pc-sample] tid=%u ticks=%llu pc=0x%08x lr=0x%08x sp=0x%08x\n",
                         guest_tls::self_id, (unsigned long long)env.ticks_used, jit.Regs()[15],
                         jit.Regs()[14], jit.Regs()[13]);
+            std::fflush(stdout);
         }
     }
     return hr;
@@ -731,17 +1272,54 @@ std::uint32_t Pvz2Env::hook_call_guest(void *env, std::uint32_t fn, const std::u
     GuestRuntime *rt = outer->rt;
     if (fn == 0) return 0;
 
+    /*
+     * Guest callbacks can themselves invoke guest callbacks (for example,
+     * pthread_once -> initialiser -> another pthread_once). ARM stacks grow
+     * down. Giving every nested Jit the same SP lets the child overwrite the
+     * paused parent's saved FP/LR and locals. Reserve one independent 128 KiB
+     * stack slice per nesting level.
+     */
     constexpr std::uint32_t kNestedStackSize = 128 * 1024;
+    constexpr std::uint32_t kNestedStackDepth = 8;
+    constexpr std::uint32_t kNestedStackTotal = kNestedStackSize * kNestedStackDepth;
+    static thread_local GuestRuntime *nested_stack_owner = nullptr;
     static thread_local std::uint32_t nested_stack_top = 0;
+    /* M0.8.45: one reusable Jit PER NESTING LEVEL. Level 0 always had one;
+     * deeper levels used to build a throwaway Jit for every single callback,
+     * which costs a fresh code cache plus re-translating everything the
+     * callback runs. OpenSSL's initialisation (constructor [1196], via
+     * pthread_once and friends) makes ~1200 such calls: 17 s of the boot.
+     * A Jit is only ever mid-Run() at its own level, and a callback it makes
+     * goes one level deeper, so a per-level Jit is never re-entered. */
+    static thread_local std::unique_ptr<GuestThreadCtx> nested_ctxs[kNestedStackDepth];
+    static thread_local GuestRuntime *nested_ctx_owner = nullptr;
+    static thread_local int nested_depth = 0;
+
+    if (nested_stack_owner != rt) {
+        nested_stack_owner = rt;
+        nested_stack_top = 0;
+    }
     if (nested_stack_top == 0) {
-        std::uint32_t base = rt->heap.alloc(kNestedStackSize);
+        std::uint32_t base = rt->heap.alloc(kNestedStackTotal);
         if (base == 0) {
             std::lock_guard<std::mutex> lg(rt->log_lock);
-            std::printf("pvz2: [call-guest] no room for a nested stack -- callback 0x%08x "
-                        "skipped\n", fn);
+            std::printf("pvz2: [call-guest] no room for %u KiB of nested callback stacks -- "
+                        "callback 0x%08x skipped\n",
+                        kNestedStackTotal / 1024, fn);
             return 0;
         }
-        nested_stack_top = (base + kNestedStackSize) & ~7u;
+        nested_stack_top = (base + kNestedStackTotal) & ~7u;
+    }
+    if (nested_depth < 0 || static_cast<std::uint32_t>(nested_depth) >= kNestedStackDepth) {
+        std::lock_guard<std::mutex> lg(rt->log_lock);
+        std::printf("pvz2: [call-guest] nested callback depth %d exceeds the %u-level "
+                    "stack reservation -- callback 0x%08x refused\n",
+                    nested_depth, kNestedStackDepth, fn);
+        return 0;
+    }
+    if (nested_ctx_owner != rt) {
+        for (auto &c : nested_ctxs) c.reset();
+        nested_ctx_owner = rt;
     }
 
     GuestCallSetup setup;
@@ -750,7 +1328,7 @@ std::uint32_t Pvz2Env::hook_call_guest(void *env, std::uint32_t fn, const std::u
     if (nargs > 2) setup.r2 = args[2];
     if (nargs > 3) setup.r3 = args[3];
     for (int i = 4; i < nargs; ++i) setup.stack_args.push_back(args[i]);
-    setup.sp = nested_stack_top;
+    setup.sp = nested_stack_top - static_cast<std::uint32_t>(nested_depth) * kNestedStackSize;
     setup.lr = outer->img->trampoline_base; /* LR -> the "$halt" sentinel */
     setup.entry_pc = fn;
 
@@ -760,61 +1338,95 @@ std::uint32_t Pvz2Env::hook_call_guest(void *env, std::uint32_t fn, const std::u
      * once. A callback that itself makes another guest callback would re-enter
      * this Jit while it is mid-Run(), so that (rare) case still gets a
      * throwaway one. */
-    static thread_local std::unique_ptr<GuestThreadCtx> nested_ctx;
-    static thread_local int nested_depth = 0;
-
-    if (nested_depth == 0) {
+    {
+        std::unique_ptr<GuestThreadCtx> &nested_ctx = nested_ctxs[nested_depth];
         if (!nested_ctx) {
-            /* No cycle counting: run_nested() drives this to completion in one
-             * go, nothing samples it, and the per-SVC tick bookkeeping would
-             * triple the host-call cost of a comparator called once per
-             * comparison. See GuestThreadCtx. */
-            nested_ctx = std::make_unique<GuestThreadCtx>(outer->img, rt, guest_tls::self_id, false);
+            /* Ordinary operation keeps cycle counting off for this very hot
+             * callback path. Diagnostic mode turns it on so run_nested() can
+             * return at the configured slice and report the guest PC. */
+            nested_ctx = std::make_unique<GuestThreadCtx>(
+                outer->img, rt, guest_tls::self_id, pvz2_config()->pc_sample);
         }
         Pvz2Env &inner = nested_ctx->env;
         inner.begin_call();
         apply_call_setup(nested_ctx->jit, inner, outer->img, setup);
+        /* Nested callbacks belong to their caller's constructor. Propagate its
+         * diagnostic index so imports inside pthread_once/qsort callbacks are
+         * traced with matching entry/return events too. */
+        inner.diagnostic_ctor_index = outer->diagnostic_ctor_index;
+        if (pvz2_config()->pc_sample && inner.diagnostic_ctor_index >= 1136u &&
+            inner.diagnostic_ctor_index != 0xFFFFFFFFu) {
+            inner.hot_lo = outer->img->so_base;
+            inner.hot_hi = outer->img->so_base + static_cast<std::uint32_t>(outer->img->so_span);
+            inner.hot_hits = 0;
+            inner.hot_seen_lrs.clear();
+        }
+        const bool callback_trace = pvz2_config()->pc_sample &&
+                                   guest_tls::self_id == 1 &&
+                                   outer->diagnostic_ctor_index >= 1136u &&
+                                   outer->diagnostic_ctor_index != 0xFFFFFFFFu;
+        if (callback_trace) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [CTOR GUEST CALLBACK BEGIN] index=%u fn=0x%08x depth=%d nargs=%d sp=0x%08x\n",
+                        outer->diagnostic_ctor_index, fn, nested_depth, nargs, setup.sp);
+            std::fflush(stdout);
+        }
 
         ++nested_depth;
         run_nested(nested_ctx->jit, inner);
         --nested_depth;
 
-        /* The nested call's ticks are the outer call's ticks: it is the same
-         * guest thread doing the work, and the budget bounds total execution.
-         * Now always 0, since the nested context does not count cycles -- kept
-         * so the accounting is right again the moment that is turned back on. */
+        if (callback_trace) {
+            std::lock_guard<std::mutex> lg(rt->log_lock);
+            std::printf("pvz2: [CTOR GUEST CALLBACK END] index=%u fn=0x%08x depth=%d "
+                        "ticks=%llu halt=%s pc=0x%08x lr=0x%08x r0=0x%08x\n",
+                        outer->diagnostic_ctor_index, fn, nested_depth,
+                        (unsigned long long)inner.ticks_used,
+                        inner.should_halt ? "true" : "false",
+                        nested_ctx->jit.Regs()[15], nested_ctx->jit.Regs()[14],
+                        nested_ctx->jit.Regs()[0]);
+            std::fflush(stdout);
+        }
+
         outer->ticks_used += inner.ticks_used;
         return nested_ctx->jit.Regs()[0];
     }
-
-    GuestThreadCtx deep(outer->img, rt, guest_tls::self_id, false);
-    apply_call_setup(deep.jit, deep.env, outer->img, setup);
-
-    ++nested_depth;
-    run_nested(deep.jit, deep.env);
-    --nested_depth;
-
-    outer->ticks_used += deep.env.ticks_used;
-    return deep.jit.Regs()[0];
 }
 
 std::uint32_t Pvz2Env::spawn_guest_thread_impl(GuestRuntime *rt, std::uint32_t start_routine,
                                                std::uint32_t arg) {
     std::uint32_t stack_top;
     std::uint32_t id;
+    std::uint32_t slot;
     {
         std::lock_guard<std::mutex> lock(rt->threads_lock);
-        if (rt->next_stack_slot >= kThreadStackMax) {
+        if (!rt->free_stack_slots.empty()) {
+            slot = rt->free_stack_slots.back();
+            rt->free_stack_slots.pop_back();
+        } else if (rt->next_stack_slot < kThreadStackMax) {
+            slot = rt->next_stack_slot++;
+        } else {
             std::lock_guard<std::mutex> lg(rt->log_lock);
-            std::printf("pvz2: out of guest thread stack slots (max %u)\n", kThreadStackMax);
+            std::printf("pvz2: out of guest thread stack slots (max %u live threads)\n",
+                        kThreadStackMax);
             return 0;
         }
-        stack_top = kThreadStackBase + (rt->next_stack_slot + 1) * kThreadStackSize;
-        rt->next_stack_slot++;
+        stack_top = kThreadStackBase + (slot + 1) * kThreadStackSize;
         id = rt->next_thread_id++;
     }
 
-    std::thread th([rt, start_routine, arg, stack_top, id]() {
+    std::thread th([rt, start_routine, arg, stack_top, id, slot]() {
+        /* M0.8.43: declared first so it is destroyed last -- the slot (its
+         * stack and its monitor processor id) returns to the pool only after
+         * this thread's Jit is gone. */
+        struct SlotRelease {
+            GuestRuntime *rt;
+            std::uint32_t slot;
+            ~SlotRelease() {
+                std::lock_guard<std::mutex> lock(rt->threads_lock);
+                rt->free_stack_slots.push_back(slot);
+            }
+        } release{rt, slot};
         guest_tls::self_id = id;
         /* One Jit for the whole life of the thread -- it only ever runs this one
          * entry point, but hook_call_guest may reuse the context too.
@@ -824,7 +1436,11 @@ std::uint32_t Pvz2Env::spawn_guest_thread_impl(GuestRuntime *rt, std::uint32_t s
          * pumps the window or samples the PC, so the accounting bought nothing
          * while charging two extra host calls per import -- on precisely the
          * threads that run for the whole session. */
-        GuestThreadCtx ctx(rt->img, rt, id, false);
+        /* Keep worker execution fast normally; with [log] pc_sample=1,
+         * enable cycle accounting so run_nested() yields at each small slice
+         * and reports this thread's PC/LR while diagnosing early startup. */
+        const bool diagnostic_cycles = pvz2_config()->pc_sample;
+        GuestThreadCtx ctx(rt->img, rt, 2u + slot, diagnostic_cycles);
         Pvz2Env &env = ctx.env;
         Dynarmic::A32::Jit &jit = ctx.jit;
         auto &regs = jit.Regs();
@@ -838,8 +1454,9 @@ std::uint32_t Pvz2Env::spawn_guest_thread_impl(GuestRuntime *rt, std::uint32_t s
 
         {
             std::lock_guard<std::mutex> lg(rt->log_lock);
-            std::printf("pvz2: [thread %u] starting at 0x%08x (arg=0x%08x)\n", id, start_routine,
-                        arg);
+            std::printf("pvz2: [thread %u] starting at 0x%08x (arg=0x%08x, cycle_count=%s)\n",
+                        id, start_routine, arg, diagnostic_cycles ? "on" : "off");
+            std::fflush(stdout);
         }
         /* Same slice trap as the nested callbacks: one Run() lasts a tick
          * slice, not a whole thread. This thread used to stop dead after
@@ -852,10 +1469,13 @@ std::uint32_t Pvz2Env::spawn_guest_thread_impl(GuestRuntime *rt, std::uint32_t s
             std::lock_guard<std::mutex> lg(rt->log_lock);
             std::printf("pvz2: [thread %u] finished, retval=0x%08x, import_calls=%u, "
                         "jni_calls=%u\n", id, retval, env.import_calls, env.jni_calls);
+            std::fflush(stdout);
         }
 
         std::lock_guard<std::mutex> lock(rt->threads_lock);
-        rt->thread_retvals[id] = retval;
+        if (rt->detached_threads.erase(id) == 0) {
+            rt->thread_retvals[id] = retval;
+        }
     });
 
     std::lock_guard<std::mutex> lock(rt->threads_lock);
@@ -908,9 +1528,45 @@ std::uint32_t make_fake_jstring(pvz2_elf_image_t *img, std::uint32_t addr, const
  * argc=argv=envp=0 like a minimal libc startup would. */
 namespace {
 
+/* M0.8.45: per-constructor wall time, so a slow boot can be pinned on the
+ * constructors that actually cost it instead of on the whole sequence. Kept
+ * always on: it is one clock read per constructor and a short summary per
+ * module (the slowest few), printed by report_slow_ctors(). */
+struct CtorTiming {
+    double ms;
+    std::uint32_t index;
+    std::uint32_t entry;
+    std::uint32_t imports;
+    std::uint64_t ticks;
+};
+std::vector<CtorTiming> g_ctor_timings;
+
+void report_slow_ctors(const char *module) {
+    if (g_ctor_timings.empty()) return;
+    double total = 0.0;
+    std::uint64_t total_ticks = 0;
+    for (const CtorTiming &t : g_ctor_timings) {
+        total += t.ms;
+        total_ticks += t.ticks;
+    }
+    std::sort(g_ctor_timings.begin(), g_ctor_timings.end(),
+              [](const CtorTiming &a, const CtorTiming &b) { return a.ms > b.ms; });
+    std::printf("pvz2: [ctor-time] %s: %zu constructor(s), %.1f ms total, %llu guest ticks; "
+                "slowest:\n", module, g_ctor_timings.size(), total,
+                (unsigned long long)total_ticks);
+    const size_t shown = std::min<size_t>(g_ctor_timings.size(), 12);
+    for (size_t k = 0; k < shown; ++k) {
+        const CtorTiming &t = g_ctor_timings[k];
+        std::printf("pvz2: [ctor-time]   [%u] 0x%08x %.1f ms, %llu ticks, %u import call(s)\n",
+                    t.index, t.entry, t.ms, (unsigned long long)t.ticks, t.imports);
+    }
+    std::fflush(stdout);
+    g_ctor_timings.clear();
+}
+
 /* One constructor entry, called the way a minimal libc startup would. */
-void run_one_ctor(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t entry_addr,
-                  const char *what, const char *module, std::uint32_t i) {
+bool run_one_ctor(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t entry_addr,
+                    const char *what, const char *module, std::uint32_t i) {
     GuestThreadCtx &ctx = main_ctx(img, rt);
     GuestCallSetup setup;
     setup.r0 = 0; /* argc */
@@ -919,21 +1575,93 @@ void run_one_ctor(pvz2_elf_image_t *img, GuestRuntime *rt, std::uint32_t entry_a
     setup.sp = kStackTop;
     setup.lr = img->trampoline_base; /* LR -> "$halt" sentinel */
     setup.entry_pc = entry_addr;
-    apply_call_setup(ctx.jit, ctx.env, img, setup);
 
+    /* Targeted constructor diagnosis: with [log] pc_sample=1, sample the last
+     * constructors at a 16-instruction slice granularity across the main ELF
+     * image. This reveals the ARM PC/LR even when a constructor spins without
+     * returning; ordinary launches keep this path disabled. */
+    if (pvz2_config()->pc_sample && i >= 1188) {
+        setup.hot_lo = img->so_base;
+        setup.hot_hi = img->so_base + static_cast<std::uint32_t>(img->so_span);
+    }
+
+    apply_call_setup(ctx.jit, ctx.env, img, setup);
+    if (pvz2_config()->pc_sample && std::strcmp(what, ".init_array") == 0) {
+        ctx.env.diagnostic_ctor_index = i;
+    }
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const std::uint32_t imports_before = ctx.env.import_calls;
+    const std::uint64_t ticks_before = ctx.env.ticks_used;
     Dynarmic::HaltReason hr = run_jit_sliced(ctx.jit, ctx.env);
+    g_ctor_timings.push_back({ms_since(t0), i, entry_addr,
+                              ctx.env.import_calls - imports_before,
+                              ctx.env.ticks_used - ticks_before});
+    ctx.env.diagnostic_ctor_index = 0xFFFFFFFFu;
     if (verbose_boot()) {
         std::printf("pvz2: %s %s[%u] (0x%08x) returned, halt_reason=0x%08x, import_calls=%u\n",
                     module, what, i, entry_addr, static_cast<unsigned>(hr), ctx.env.import_calls);
     }
+    /* A constructor is successful only when it reaches our guest-return
+     * sentinel. Missing imports, interpreter faults and budget halts must abort
+     * the entire init sequence; running later constructors on half-initialised
+     * libc++ state is unsafe and used to make diagnostics appear hung. */
+    if (ctx.env.should_halt && !ctx.env.halted_by_guest_return) {
+        std::printf("pvz2: [init] %s %s[%u] aborted; refusing to run later constructors\n",
+                    module, what, i);
+        std::fflush(stdout);
+        return false;
+    }
+    return ctx.env.halted_by_guest_return;
+}
+
+/* JNI_OnLoad belongs to one shared object, not to the whole dependency graph.
+ * Run it immediately after that object's constructors: libNimble stores its
+ * JavaVM pointer in JNI_OnLoad, and dependent libPVZ2 constructors can call
+ * EA::Nimble::getEnv() before libPVZ2 itself reaches JNI_OnLoad. */
+bool run_one_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt,
+                        const pvz2_elf_module_t &m) {
+    const std::uint32_t entry_addr = pvz2_elf_find_symbol_in(&m, "JNI_OnLoad");
+    if (entry_addr == 0) return true;
+
+    std::printf("pvz2: ---- running JNI_OnLoad [%s] at 0x%08x ----\n", m.name, entry_addr);
+
+    GuestThreadCtx &ctx = main_ctx(img, rt);
+    GuestCallSetup setup;
+    setup.r0 = dex::kJavaVmPtrAddr;
+    setup.r1 = 0;
+    setup.sp = kStackTop;
+    setup.lr = img->trampoline_base;
+    setup.entry_pc = entry_addr;
+    apply_call_setup(ctx.jit, ctx.env, img, setup);
+
+    Dynarmic::HaltReason hr = run_jit_sliced(ctx.jit, ctx.env);
+    const std::uint32_t ret = ctx.jit.Regs()[0];
+    std::printf("pvz2: JNI_OnLoad [%s] returned 0x%08x, halt_reason=0x%08x, import_calls=%u, "
+                "jni_calls=%u, ticks_used=%llu\n",
+                m.name, ret, static_cast<unsigned>(hr), ctx.env.import_calls,
+                ctx.env.jni_calls, (unsigned long long)ctx.env.ticks_used);
+
+    const bool returned_normally = ctx.env.halted_by_guest_return && !ctx.env.exited_early;
+    const bool supported_version =
+        ret == 0x00010001u || ret == 0x00010002u ||
+        ret == 0x00010004u || ret == 0x00010006u;
+    if (!returned_normally || !supported_version) {
+        std::printf("pvz2: [init] JNI_OnLoad [%s] failed validation "
+                    "(returned_normally=%s, JNI version=0x%08x); aborting library boot\n",
+                    m.name, returned_normally ? "true" : "false", ret);
+        std::fflush(stdout);
+        return false;
+    }
+    return true;
 }
 
 }  // namespace
 
-void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
+bool run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
     if (img->is_64bit) {
-        run_init_array64(img, rt);
-        return;
+        std::printf("pvz2: [init] AArch64 constructor completion is not validated by this runtime; refusing startup\n");
+        return false;
     }
     /* Every mapped module, in dependency order: libc++_shared.so's single
      * constructor has to have run before libPVZ2.so's 1044 do, or the engine's
@@ -949,7 +1677,7 @@ void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
     }
     if (total == 0 && img->module_count <= 1) {
         std::printf("pvz2: no .init_array entries, skipping\n");
-        return;
+        return true;
     }
     std::printf("pvz2: ---- running %u constructor(s) across %u module(s) ----\n", total,
                 img->module_count);
@@ -958,8 +1686,9 @@ void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
     for (std::uint32_t k = 0; k < img->module_count; ++k) {
         const pvz2_elf_module_t &m = img->modules[img->init_order[k]];
 
-        if (m.init_vaddr != 0) {
-            run_one_ctor(img, rt, m.base + m.init_vaddr, "DT_INIT", m.name, 0);
+        if (m.init_vaddr != 0 &&
+            !run_one_ctor(img, rt, m.base + m.init_vaddr, "DT_INIT", m.name, 0)) {
+            return false;
         }
         for (std::uint32_t i = 0; i < m.init_array_count; ++i) {
             std::uint32_t entry_addr = 0;
@@ -967,9 +1696,13 @@ void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
             ++done;
             if (entry_addr == 0 || entry_addr == 0xFFFFFFFFu) continue; /* some toolchains pad with -1 */
             set_status("booting: static constructors %u/%u", done, total);
-            run_one_ctor(img, rt, entry_addr, ".init_array", m.name, i);
+            if (!run_one_ctor(img, rt, entry_addr, ".init_array", m.name, i)) {
+                return false;
+            }
         }
+        report_slow_ctors(m.name);
     }
+    return true;
 }
 
 /* JNI_OnLoad(JavaVM*, void* reserved) -- a real exported symbol, but with a
@@ -994,10 +1727,10 @@ void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt) {
  *
  * In init_order, i.e. dependency before dependent -- the same order the
  * constructors ran in, and the order the Java side would load them. */
-void run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt) {
+bool run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt) {
     if (img->is_64bit) {
-        run_jni_onload64(img, rt);
-        return;
+        std::printf("pvz2: [init] AArch64 JNI_OnLoad completion is not validated by this runtime; refusing startup\n");
+        return false;
     }
     unsigned ran = 0;
     for (std::uint32_t i = 0; i < img->module_count; ++i) {
@@ -1023,17 +1756,82 @@ void run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt) {
                     m.name, ret, static_cast<unsigned>(hr), ctx.env.import_calls,
                     ctx.env.jni_calls, (unsigned long long)ctx.env.ticks_used);
 
-        /* It returns the JNI version it wants, or JNI_ERR. A library that
-         * refuses here has NOT set up its globals, and every later call into it
-         * dereferences them -- so say it now rather than let it surface as a
-         * null branch somewhere unrelated. */
-        if ((std::int32_t)ret < 0) {
-            std::printf("pvz2: [!] %s's JNI_OnLoad failed (JNI_ERR) -- its JavaVM and any cached "
-                        "classes are unset; calls into it will branch through NULL\n", m.name);
+        /* JNI_OnLoad must return normally and report a JNI version accepted by
+         * Android. A halted callback or an invalid version leaves this library's
+         * JavaVM/class cache uninitialised; do not continue to another module or
+         * any game lifecycle call in that state. */
+        const bool returned_normally = ctx.env.halted_by_guest_return &&
+                                       !ctx.env.exited_early;
+        const bool supported_version =
+            ret == 0x00010001u || /* JNI_VERSION_1_1 */
+            ret == 0x00010002u || /* JNI_VERSION_1_2 */
+            ret == 0x00010004u || /* JNI_VERSION_1_4 */
+            ret == 0x00010006u;   /* JNI_VERSION_1_6 */
+        if (!returned_normally || !supported_version) {
+            std::printf("pvz2: [init] JNI_OnLoad [%s] failed validation "
+                        "(returned_normally=%s, JNI version=0x%08x); aborting library boot\n",
+                        m.name, returned_normally ? "true" : "false", ret);
+            std::fflush(stdout);
+            return false;
         }
         ++ran;
     }
-    if (ran == 0) std::printf("pvz2: symbol 'JNI_OnLoad' not found in any module, skipping\n");
+    if (ran == 0) {
+        std::printf("pvz2: symbol 'JNI_OnLoad' not found in any module, skipping\n");
+    }
+    return true;
+}
+
+/* Load each shared object in dependency order. Its constructors run first,
+ * followed immediately by its own JNI_OnLoad, before we initialise a dependent
+ * module. libNimble stores its JavaVM pointer in JNI_OnLoad; libPVZ2 constructors
+ * call EA::Nimble::getEnv(), so a global "all constructors, then all JNI_OnLoad"
+ * pass leaves that pointer null and crashes in the dependency. */
+bool run_native_load_sequence(pvz2_elf_image_t *img, GuestRuntime *rt) {
+    if (img->is_64bit) {
+        std::printf("pvz2: [init] AArch64 native load sequence is not validated by this runtime; refusing startup\n");
+        return false;
+    }
+
+    std::uint32_t total = 0;
+    for (std::uint32_t k = 0; k < img->module_count; ++k) {
+        total += img->modules[k].init_array_count;
+    }
+    if (total == 0) {
+        std::printf("pvz2: no .init_array entries; checking module JNI_OnLoad callbacks\n");
+    } else {
+        std::printf("pvz2: ---- loading %u constructor(s) across %u module(s) ----\n",
+                    total, img->module_count);
+    }
+
+    std::uint32_t done = 0;
+    for (std::uint32_t k = 0; k < img->module_count; ++k) {
+        const pvz2_elf_module_t &m = img->modules[img->init_order[k]];
+        std::printf("pvz2: [init] loading module %s (%u/%u)\n",
+                    m.name, k + 1, img->module_count);
+
+        if (m.init_vaddr != 0 &&
+            !run_one_ctor(img, rt, m.base + m.init_vaddr, "DT_INIT", m.name, 0)) {
+            return false;
+        }
+
+        for (std::uint32_t i = 0; i < m.init_array_count; ++i) {
+            std::uint32_t entry_addr = 0;
+            std::memcpy(&entry_addr, &img->mem[m.base + m.init_array_vaddr + i * 4], 4);
+            ++done;
+            if (entry_addr == 0 || entry_addr == 0xFFFFFFFFu) continue;
+            set_status("booting: static constructors %u/%u", done, total);
+            if (!run_one_ctor(img, rt, entry_addr, ".init_array", m.name, i)) {
+                return false;
+            }
+        }
+
+        report_slow_ctors(m.name);
+        if (!run_one_jni_onload(img, rt, m)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void run_export(pvz2_elf_image_t *img, GuestRuntime *rt, const char *entry_name,
@@ -1108,6 +1906,14 @@ void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
     const double ms = ms_since(t0);
     g_last_call_stats = {ctx.env.import_calls, ctx.env.jni_calls, ctx.env.ticks_used, ms,
                          ctx.jit.Regs()[0]};
+    if (import_profile_on()) {
+        if (ms >= 1000.0) {
+            dump_import_profile(img, label, ms);
+        } else {
+            static unsigned quiet = 0;
+            if (++quiet % 600 == 0) dump_import_profile(img, "last 600 fast calls", ms);
+        }
+    }
 
     /* Did it actually return? A guest function that runs to its own `BX lr`
      * pops its frame first, so SP comes back to exactly the value set up here.

@@ -182,9 +182,13 @@ void register_libc_locale(ImportTable &t) {
     t.add("freelocale", c_freelocale);
     t.add("localeconv", c_localeconv);
     t.add("strcoll", c_strcoll);
+    t.add("strcoll_l", c_strcoll);       /* M0.8.43: one locale, locale_t arg unused */
     t.add("strxfrm", c_strxfrm);
+    t.add("strxfrm_l", c_strxfrm);       /* M0.8.43: one locale, locale_t arg unused */
     t.add("wcscoll", c_wcscoll);
     t.add("wcsxfrm", c_wcsxfrm);
+    t.add("wcscoll_l", c_wcscoll); /* M0.8.45: one locale, locale_t arg unused */
+    t.add("wcsxfrm_l", c_wcsxfrm); /* M0.8.45: one locale, locale_t arg unused */
 }
 
 void initialize_data_imports(pvz2_elf_image_t *img, GuestRuntime *rt) {

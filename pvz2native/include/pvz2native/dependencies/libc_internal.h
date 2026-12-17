@@ -57,6 +57,8 @@ private:
  * restricted to a safe character set), so field width/precision/flags behave
  * exactly like the real thing without reimplementing them. */
 std::string format(GuestCall &c, std::uint32_t fmt_addr, VaSource &args);
+/* M0.8.45: same, on a format string already read (wide printf decodes its own). */
+std::string format_text(GuestCall &c, const std::string &fmt, VaSource &args);
 
 /* The scanf half: consumes `input` per the guest format string, storing through
  * the pointers `args` yields. Returns the number of fields successfully

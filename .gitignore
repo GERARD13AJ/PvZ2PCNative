@@ -1,5 +1,25 @@
 build/
+build-win64/
 game/
+
+# Python test/cache artefacts and local source backups
+__pycache__/
+
+# .NET launcher build outputs
+**/bin/
+**/obj/
+**/publish/
+*.py[cod]
+*.pre-*.bak
+
+# User mods and profile data are local by default; never commit game-derived files
+mods/*/
+!mods/README.txt
+profiles/*.json
+profiles/*.json.tmp
+mod-overlays/*
+!mod-overlays/README.txt
+
 *.swp
 *.swo
 *~
@@ -37,3 +57,52 @@ userdata/
 
 # Archivos del juego Android / APK
 PvZ2 Reflourished 1.4.2.apk
+
+# Local pre-edit backups of project sources (analysis artefacts, not sources)
+tools/elf/backups/
+
+# Carpetas de compilación con sufijo (build-win64-m0847, build-win64-hooks...)
+build-*/
+
+# Binarios compilados y símbolos: se regeneran, no se suben
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.ilk
+
+# Paquete de pruebas del usuario: binarios, runtimes y capturas del juego
+PRUEBAS_USUARIO_PVZ2PC/Launcher*/
+PRUEBAS_USUARIO_PVZ2PC/Runtime/
+PRUEBAS_USUARIO_PVZ2PC/Compiladores/
+PRUEBAS_USUARIO_PVZ2PC/SourceBackups/
+PRUEBAS_USUARIO_PVZ2PC/Pruebas/
+
+# Capturas de pantalla del juego (arte de EA/PopCap)
+*.png
+*.jpg
+!SDL/**
+!third_party/**
+
+# Copias de seguridad locales de tareas y archivos de herramientas de agentes
+_task_backups/
+*.bak
+dsh-plugins/
+inbox/
+investigation.cany/
+craft.json
+feed.json
+transcript.json
+usage.json
+
+# Código descompilado y volcados de desensamblado del juego original (propiedad de EA/PopCap)
+tools/diagnostics/SexyAppFrameworkActivity.java
+tools/diagnostics/*_disasm_*.txt
+tools/diagnostics/*_literal_resolve.txt
+PRUEBAS_USUARIO_PVZ2PC/Informes/REA/*DISASSEMBLY*.txt
+PRUEBAS_USUARIO_PVZ2PC/Informes/REA/disassembly_*.txt
+
+# Registros de sesiones de agentes
+*.jsonl
+gitstatus.tmp

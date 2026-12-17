@@ -43,19 +43,20 @@ void pvz2_frame_limit_init(void) {
         return;
     }
 
-    /* Vsync stays ON under a finite cap: it is what keeps the presented frame
-     * whole (no tearing), and the wait below only has to do anything when the
-     * cap is BELOW the refresh rate. So the effective rate is min(cap, refresh),
-     * and the default 120 changes nothing for the usual 60 Hz display -- it only
-     * bites on a 120/144/240 Hz one, where the old code let the engine redraw at
-     * the panel's full rate for no visible gain. Adaptive vsync first (no stutter
-     * when a frame misses vblank), plain vsync if the driver lacks it. */
-    if (SDL_GL_SetSwapInterval(-1) != 0) {
+    /* Vsync stays ON under a finite cap unless the user turns it off: it is what
+     * keeps the presented frame whole (no tearing), and the wait below only has
+     * to do anything when the cap is BELOW the refresh rate. So the effective
+     * rate is min(cap, refresh). Adaptive vsync first (no stutter when a frame
+     * misses vblank), plain vsync if the driver lacks it. */
+    const int vsync = pvz2_config()->video_vsync != 0;
+    if (!vsync) {
+        SDL_GL_SetSwapInterval(0);
+    } else if (SDL_GL_SetSwapInterval(-1) != 0) {
         SDL_GL_SetSwapInterval(1);
     }
     g_frame_ticks = g_perf_freq / (Uint64)fps;
-    printf("video: frame limit %d FPS (vsync on, so the display's refresh rate can cap it lower)\n",
-           fps);
+    printf("video: frame limit %d FPS (vsync %s, so the display's refresh rate can cap it lower)\n",
+           fps, vsync ? "on" : "off");
 }
 
 void pvz2_frame_limit_wait(void) {

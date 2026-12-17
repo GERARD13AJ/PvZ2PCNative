@@ -58,10 +58,29 @@ std::string translate(GuestRuntime *rt, std::string p) {
      * the layer every path already passes through on its way to libc, so it
      * covers the mkdir that creates it as well as the reads and writes. */
     static const char kEngineDataDir[] = "No_Backup";
-    static const char kHostDataDir[] = "userdata";
-    for (std::size_t at = p.find(kEngineDataDir); at != std::string::npos;
-         at = p.find(kEngineDataDir, at + sizeof(kHostDataDir) - 1)) {
-        p.replace(at, sizeof(kEngineDataDir) - 1, kHostDataDir);
+    const std::string &host_data_dir = pvz2_config()->userdata_dir;
+    const std::size_t data_at = p.find(kEngineDataDir);
+    const std::size_t data_len = sizeof(kEngineDataDir) - 1;
+    if (!host_data_dir.empty() && data_at != std::string::npos) {
+        /* No_Backup is the guest's data-root, not a subdirectory of the host
+         * working directory. The common guest spelling is "./No_Backup/file".
+         * Replacing only the token used to produce "./C:/.../file", which is
+         * still relative on Windows and makes every save open fail. Replace the
+         * entire guest root (including an optional "./") with the configured
+         * absolute userdata directory, then append only the relative tail. */
+        const bool component_start = data_at == 0 || p[data_at - 1] == '/';
+        const std::size_t after = data_at + data_len;
+        const bool component_end = after == p.size() || p[after] == '/';
+        if (component_start && component_end) {
+            std::string root = host_data_dir;
+            while (!root.empty() && root.back() == '/') {
+                root.pop_back();
+            }
+            std::string tail = p.substr(after);
+            while (!tail.empty() && tail.front() == '/') tail.erase(0, 1);
+            p = root;
+            if (!tail.empty()) p += "/" + tail;
+        }
     }
 
     std::size_t slash = p.find_last_of('/');

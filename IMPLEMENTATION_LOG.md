@@ -1,0 +1,1501 @@
+# Implementation log
+
+## 2026-11-07 — Initial PC audit
+- Connected to DESKTOP-DCB2B5V through the user's authorized Desktop Commander connection.
+- OS: Windows 11 Pro build 26200, 64-bit.
+- Motherboard: Gigabyte H510M H V2.
+- CPU: Intel Core i5-10400F, 6 cores / 12 threads.
+- GPU: NVIDIA GeForce RTX 3050, reported 4 GB VRAM.
+- RAM: 15.9 GB detected.
+- C: NTFS; approximately 21.9 GB free after the build.
+- D: exFAT, approximately 298.9 GB free. Not selected for Visual Studio build output.
+- Visual Studio Community 2022 installed (17.14.36616.10); MSVC 19.44.35219 x64.
+- Windows SDK 10.0.26100.0; VS-bundled CMake 3.31.6 and Ninja 1.12.1.
+- Git, Node.js 24.18.0 and Python 3.14.6 found.
+- The compiler was not on the normal PowerShell PATH; the VS x64 compiler environment and direct compiler binary were verified.
+- Found an unrelated, nearly empty Documents\GitHub\pvz-mod repository. It was not modified.
+
+## 2026-11-07 — Source research and baseline
+- Inspected OptiJuegos/PvZ2Native README, root CMake and game symbol table. Its CMake selects A32 only; README documents ARM32 and notes graphics/audio/input work as incomplete.
+- Inspected SrDicov/PvZ-2-RE README, changelog, root CMake, MSVC batch file, A64 runtime source and ELF64 loader source.
+- Confirmed PvZ-2-RE is a fork of PvZ2Native and its root CMake selects A32 and A64.
+- Found the upstream compile-msvc.bat selects Win32/build-win32. That is incompatible with the required x64 host.
+- Confirmed Dynarmic documentation lists A32/A64 guest support and x86-64/AArch64 host support.
+- Reviewed TwinStar ToolKit docs for RTON, PTX, textures, RSG/RSB, manifests and other resource formats.
+- PyVZ2 README declares GPL-3.0; no code from it has been incorporated.
+- The level editor page exports JSON/RTON level data; it remains an external research reference.
+
+## 2026-11-07 — Project setup
+- User identified C:\Users\mark1\Desktop\pvz 2 = pc as the intended project directory.
+- Verified it existed and contained zero child items before checkout.
+- Checked out a shallow source baseline from SrDicov/PvZ-2-RE into that empty directory; preserved LICENSE and upstream documentation in README.upstream.md.
+- Added AGENTS.md, PROJECT_SPEC.md, ROADMAP.md, ARCHITECTURE_DECISIONS.md, IMPLEMENTATION_LOG.md, TEST_REPORT.md and the project-level README.md.
+- Added a local compile-msvc.bat targeting Visual Studio 2022 x64 and preserved the original as compile-msvc.upstream.bat.
+- Added build-win64/ to .gitignore; generated build products do not appear in Git status.
+
+## 2026-11-07 — Windows x64 portability and build
+- Added Windows-only cursor dynamic-loading wrappers using LoadLibraryA/GetProcAddress/FreeLibrary while retaining the POSIX path on non-Windows platforms.
+- Fixed the MSVC chrono conversion in libc_pthread.cpp with an explicit duration_cast.
+- Added a minimal Windows ELF64 compatibility header defining only the ELF64 structures/constants used by the loader. Compile-time size checks protect ABI layout; Linux continues to include system elf.h.
+- Added direct.h for the Windows _mkdir declaration in main.c.
+- Configured CMake with Visual Studio 17 2022, generator platform x64, bundled Boost 1.84.0 and the Windows SDK.
+- First builds exposed portability errors (chrono, POSIX dynamic loader headers, elf.h); these were corrected and rebuilt.
+- Release x64 target pvz2native compiled successfully (MSBuild exit code 0).
+- DUMPBIN verified PE machine 8664 (x64); initial executable size 7,316,480 bytes.
+- Initial --help launch exposed missing z.dll. Added a Windows CMake post-build copy rule and explicit z.dll staging to compile-msvc.bat; staged the DLL in the current app output folder and verified --help returns exit code 0.
+- Fixed batch quoting for the spaced project path by using pushd and relative CMake source/build paths. Full compile-msvc.bat completed successfully with CMake configure, Release build and z.dll staging.
+- Added the APK/ELF package inspector. It now parses AndroidManifest.xml in binary or text XML form, reports package name/versionCode, hashes APK/native library/OBB data, and compares the OBB basename with the conventional main.<versionCode>.<package>.obb pattern without claiming the content pairing is verified.
+- Added tools/android_manifest.py to parse binary Android XML and text manifests, including package name, versionCode and optional versionCodeMajor. The APK inspector now checks the expected conventional OBB filename without claiming content-level pairing.
+- Expanded package inspector tests to 17; latest run passed 17/17.
+- Added tools/mod_manager.py: manifest validation, profiles, dependency/conflict resolution, version gating, optional hash validation, deterministic load order, priority-based collision resolution, separate overlay generation and no-overwrite protection.
+- Added mods/README.txt with the schema and CLI examples. The runtime does not yet mount staged overlays.
+- Added 12 synthetic mod-manager tests, including a guard against overwriting the reserved overlay-manifest.json integrity record. The initial combined run exposed a fixture collision caused by the test helper assigning the same destination to all default mods; fixed the fixtures so only the dedicated collision test uses a shared target. Latest combined suite: 29/29 tests pass.
+- No original APK/OBB or game binary has been supplied; real game boot and gameplay remain untested.
+
+## 2026-11-07 — Safety and integrity audit
+- Audited runtime import dispatch, JNI purchase hooks, version symbol tables and A64 thread support.
+- Removed the fake Google Play purchase provider implementation. The replacement hook reports purchases unavailable and never manufactures SKU catalogues, payment receipts, signatures, tokens or FirePaymentComplete/FireDidRefresh callbacks.
+- Removed emulate_iap from config and removed purchase/receipt patch offsets from GameSymbols.
+- Replaced executable purchase patching with an explicit no-patch entry point; purchase verification remains untouched.
+- Changed unknown A32 and A64 imports to halt guest execution with a symbol-specific log instead of returning zero and allowing invalid state to continue.
+- Changed A64 pthread_create/join stubs to log unsupported operations. Thread creation returns 0 so the guest pthread shim reports EAGAIN rather than believing a thread started.
+- Created pre-safety backups for all touched files; these backup suffixes are ignored by Git.
+- Rebuilt Release x64 target after the integrity changes: MSBuild exit code 0, CMake post-build copied z.dll.
+- Real APK/OBB still not supplied; no game runtime boot or play test performed.
+- The inspector's OBB filename comparison is only a naming check. The actual expansion archive contents and release compatibility remain unverified until the user provides their files.
+
+
+## 2026-11-07 — Profile-aware native configuration and launcher alpha
+- Added native CLI parsing for --config <path>. The native runtime retains the executable-local config.ini default, but a launcher can now pass a per-session file. Unknown options, repeated --config, missing values and overlong config paths are rejected.
+- Added [paths] userdata to the native configuration model and self-seeded INI. Its default is <exe folder>/userdata.
+- Changed the VFS No_Backup redirection to use pvz2_config()->userdata_dir instead of a hard-coded userdata folder. The existing save path remains the independent store for prefs.dat.
+- Rebuilt using compile-msvc.bat. CMake configure/generate and the Windows x64 Release build completed successfully; z.dll was staged beside the executable. The C4305 warning in the new argument parser was corrected before this successful build. Inherited CRT warnings remain.
+- Verified native --help returns exit code 0 and prints --config; an unknown option prints an error and returns code 2.
+- Created Launcher/Pvz2Pc.Launcher, a .NET 10 WPF application. The first alpha provides a local library, free-named profiles, archive/reactivate, local .so + OBB registration, ELF architecture/type check, SHA-256 hashes, hash revalidation on launch, profile/build-specific config generation, runtime selection and integrated Mods-folder detection.
+- The launcher created %LOCALAPPDATA%\PVZ2PCNative\{Launcher,Mods,Profiles,Sessions} and persisted an initial profile in Launcher\state.json.
+- dotnet build Launcher\Pvz2Pc.Launcher\Pvz2Pc.Launcher.csproj -c Release completed with 0 warnings and 0 errors.
+- Started the WPF app using the generated .NET assembly; Windows reported its main window title as PVZ 2 PC Native Launcher and Responding=True.
+- Important limitation: this is a launcher alpha, not a full game installer. It currently registers extracted local ELF + OBB files only; it does not inspect an APK signature or prove the OBB pairing. Mods are discovered in the folder but are not mounted by the native VFS. No real game files are present, so game boot and gameplay remain blocked.
+
+## 2026-11-07 — Version catalogue, package import and shared builds
+- Added a launcher catalogue with selected recent international (ROW) releases and engine-table reference builds 1.6.10 NA and 4.5.2 ROW. The catalogue distinguishes known native fingerprints from unknown/unverified releases; an entry does not mean local real-game boot has passed.
+- Researched APKMirror and Uptodown as archive sources. The launcher opens the selected source page and watches the standard Downloads folder; it does not bypass provider download controls or scrape undocumented endpoints. If the browser saves elsewhere, a manual import picker remains available.
+- Added APK/XAPK/APKM/ZIP import. It inspects nested APKs without extracting the whole archive, parses AndroidManifest.xml, checks package name and versionCode, extracts ARM32/ARM64 libPVZ2.so, prefers ARM32 when both are available, and requires a matching OBB filename.
+- Added bounded archive, manifest and entry sizes, staging directories, SHA-256 calculation and content-keyed shared storage. Identical runtime .so + OBB content reuses the existing global folder rather than duplicating game files for each profile.
+- Added a per-profile PreferredBuildId. Each profile can select a different version; preferences and No_Backup data still use separate profile/version paths.
+- Pinned the published APKMirror SHA-256 of the exact 13.5.2 bundle. The importer rejects a package whose complete-file hash differs from that published value.
+- Added synthetic import smoke tests covering XAPK inspection, manifest parsing, ARM32 ELF extraction, matching OBB, standalone APK + external OBB, deduplication and rejection of a bad published SHA-256. Test fixtures are synthetic and do not prove real PvZ2 compatibility.
+- Fixed a temporary staging-directory leak discovered by the deduplication smoke test.
+- WPF launcher compiled successfully with .NET SDK 10.0.402: 0 warnings and 0 errors. The launcher process opened and Windows reported its main window Responding=True.
+- Current profiles are launcher-local save slots, not EA accounts; no in-game profile menu or online login has been added. Runtime config remains network=none.
+- Android signing-certificate verification and antivirus scanning are not implemented. A source-page click does not prove the actual origin of a file detected in Downloads. Real game files and real gameplay remain absent/unverified.
+
+
+## 2026-11-07 — APKPure direct package, real 13.5.2 import and native diagnosis
+- Confirmed APKPure's ROW XAPK endpoint from the user's Windows PC. A HEAD request returned HTTPS 302 to data.winudf.com and an application/octet-stream with Content-Length 1,001,915,936 bytes; no browser process or browser permission was needed.
+- Downloaded the actual Plants vs Zombies 2 13.5.2 ROW XAPK to %LOCALAPPDATA%\PVZ2PCNative\Downloads. The completed file size was 1,001,915,936 bytes and its SHA-256 matched APKPure's published digest baf8956da089acd4eb658aff146360c8e2e2e496ca3bcb905c11eff8c5ce56c1.
+- The archive contains com.ea.game.pvz2_row.apk and main.1064.com.ea.game.pvz2_row.obb. The APK advertises ARM32 native library. The actual importer extracted 43,997,528-byte libPVZ2.so and 935,854,080-byte OBB; their SHA-256 values were recorded. This was a real package import using PackageArchiveImporter, not a synthetic fixture.
+- Added DirectPackageDownloader.cs and a catalogue-pinned direct-download entry for 13.5.2 only. It uses HTTPS HttpClient redirects, allows the observed APKPure CDN host, validates expected size and published whole-package SHA-256, deletes partial files on failure, and does not open a browser. The WPF project compiled with 0 warnings and 0 errors. The UI click-path has not yet been exercised end-to-end.
+- Registered the 13.5.2 build in the local launcher state for profile Jugador 1. The shared GameVersions content key is cac41c9be6a788c85e2790034fcdc2ebcfe77ed938fd491a5e082adaed176a5b. Per-profile save paths remain separate. This is only a launcher library registration.
+- Rebuilt the native Windows x64 executable successfully after removing invalid GUI-subsystem CRT stream redirection. The launcher now captures both native stdout and stderr to each session's runtime.log.
+- Real runtime probe with the 13.5.2 files: SDL window/GL context initialisation passed; NVIDIA RTX 3050 OpenGL 4.6 and GPU check passed; ELF32 ARM shared object loaded into guest address space (42 MB image, 184 imports); version detection then correctly rejected it because no matching kVersions fingerprint exists.
+- Additional diagnostic: the 13.5.2 library uses GNU hash and has no DT_HASH. Current ELF32 loader logs that its exports are invisible to symbol lookup. GNU hash support is required before JNI/native export lookup can be trusted.
+- Confirmed no playable menu, level, audio, controls or save I/O was reached. Native process exited after unknown-version rejection. 13.5.2 must not be labelled compatible yet.
+- Final existing Python suite: 29/29 tests passed (0.230s); native --help exit code 0. These are inspector/mod-manager tests, not game-play tests.
+- Version distinctions retained: 1.6.10 table entry is NA; 4.5.2 is ROW; 9.6.1 is Reflourished, not original ROW. The first ROW archive candidate 1.4.244592 has no engine symbol entry. Only 13.5.2 has a currently pinned direct-download URL/hash/size; historic downloads remain disabled until individually verified.
+- Security limitation: whole-file SHA-256 proves equality to APKPure's published digest, not EA's cryptographic signing certificate or malware-free status. No independent EA signer verification or antivirus scan exists yet.
+
+
+## 2026-11-07 — Carpeta de pruebas del usuario y registro global segmentado
+- Creada PRUEBAS_USUARIO_PVZ2PC en la raíz del repositorio para reunir el material que el usuario necesita probar: Launcher, Runtime, Compiladores, Pruebas e Informes.
+- Publicado el launcher WPF como aplicación autónoma Windows x64 mediante .NET 10 (dotnet publish -c Release -r win-x64 --self-contained true). Publicación terminada con código 0.
+- Ejecutado el launcher publicado desde la carpeta de pruebas: ventana PVZ 2 PC Native Launcher, Responding=True. El proceso de comprobación se cerró al terminar el smoke test.
+- Copiados pvz2native.exe y z.dll a Runtime. SHA-256 de ambos ficheros coincide exactamente con el ejecutable y DLL de la carpeta Release del proyecto.
+- Verificado el launcher también desde Abrir_Launcher.bat; el proceso mostró su ventana y se cerró al finalizar la comprobación.
+- Verificado Registrar_Actividad.bat: registra un mensaje de prueba en el log global.
+- Creado tools/project-log.ps1 y REGISTRAR_LOG.bat. El registro común usa JSONL, fecha UTC/local, nivel, componente, evento y sesión; bloquea escrituras concurrentes mediante mutex; divide mensajes largos en bloques de 7.000 caracteres; rota antes de superar 5 MiB por segmento; conserva todos los segmentos sin borrado automático.
+- Probada la rotación con límite temporal de 256 KiB para comprobar el mecanismo; se archivó PROYECTO_000001.log y continuó PROYECTO_ACTUAL.log. El límite operativo predeterminado sigue siendo 5 MiB.
+- Añadidos scripts de apertura, compilación y verificación en Compiladores, además de instrucciones y lista de pruebas manuales.
+- Comprobación de herramientas: MSVC C/C++ x64, Linker, MSBuild, Visual Studio DevCmd, CMake 3.31.6, Ninja 1.12.1, Windows SDK 10.0.26100, .NET SDK 10.0.402, Python 3.14.6 y Git localizados.
+- Suite Python: 29/29 tests correctos. Runtime incluido: --help devuelve 0 y una opción desconocida devuelve 2.
+- Validación de integridad: libPVZ2.so, OBB 13.5.2, libNimble.so y libc++_shared.so mantienen sus tamaños y SHA-256 registrados.
+- Se detectó un proceso nativo previo todavía abierto con una ruta de configuración de sesión; no se terminó ni se modificó para no cerrar una sesión existente.
+- La ejecución completa de Plants vs. Zombies 2 13.5.2 continúa bloqueada en towupper_l; no se ha alcanzado el menú ni se ha probado gameplay.
+- No se creó una carpeta Compartir. La política de versiones reserva 1.0.0 para el primer estado jugable demostrado.
+
+
+## 2026-11-07 — Integración del registro global con sesiones nativas
+- Se revisó el punto del launcher WPF que captura stdout/stderr del runtime en runtime.log por sesión.
+- Se añadió búsqueda del registrador global desde el directorio de la aplicación publicada, recorriendo ancestros hasta encontrar tools/project-log.ps1.
+- El launcher registra SESSION_START con PID, perfil, build, ejecutable y config al iniciar el runtime.
+- Al terminar el proceso, cierra runtime.log, importa la salida completa al registro global y guarda SESSION_END con el código de salida. La importación se hace fuera del hilo UI, tras terminar la sesión; no es en directo.
+- Se optimizó Action IMPORT del logger para agrupar las líneas en bloques de hasta aproximadamente 7.000 caracteres y reducir aperturas del archivo por línea.
+- Se probó la nueva importación agrupada con un archivo de 1.000 líneas; terminó con IMPORT_SELF_TEST_PASS.
+- El launcher WPF se publicó otra vez en Release autónomo Windows x64 mediante Compilar_Launcher.bat; código 0 tras el cambio del código C#.
+- Probar_Todo.bat volvió a finalizar con código 0: herramientas PASS, launcher PASS, runtime CLI PASS, 29 tests Python PASS, hashes de 13.5.2 y dependencias PASS. El juego sigue BLOCKED en towupper_l.
+- La importación global de una sesión real del juego aún no puede validarse porque el juego no llega al menú ni a una sesión jugable.
+
+
+## 2026-11-07 — 13.5.2 native compatibility investigation (runtime rebuild)
+
+- Rebuilt the x64 native runtime after adding Android Bionic locale-suffixed wide-character imports, `__vsnprintf_chk`, per-library constructor/JNI_OnLoad sequencing, and a local fake Nimble Log object for offline startup. Incremental CMake/MSBuild build completed with `BUILD_EXIT=0`.
+- Verified `libNimble.so` now runs its `JNI_OnLoad` after its own constructors and returns `JNI_VERSION_1_6` before dependent `libPVZ2.so` initialisation.
+- Re-ran the internal constructor/JNI probe. It advanced beyond earlier missing Unicode/stdio imports and the previous null JavaVM call. The latest trace still stopped producing progress during the final `libPVZ2.so` constructor sequence; the process became non-responsive and was stopped. The probe does not start the game lifecycle.
+- The normal launch path was separately tested with the real 13.5.2 config. SDL/OpenGL and NVIDIA RTX 3050 detection succeed; ELF32 loads 11,767 GNU-hash symbols, maps three modules and reports 482 imports. The strict version detector then rejects the library because it matches none of the known entries in `kVersions`, and the process exits with code 1. No unsupported offsets were substituted.
+- Copied the newly built `pvz2native.exe` and `z.dll` to `PRUEBAS_USUARIO_PVZ2PC\\Runtime`; source/package SHA-256 values match exactly: EXE `198AFC4E67B2FCA866B9AA7E5CCB93A113DD4A1F371D4953E9859C7AEBE51B77`, z.dll `4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE`.
+- Updated the user-facing status, manual test list and verification script so the current blocker is the missing verified 13.5.2 fingerprint/JNI table and incomplete constructors, not the previously fixed `towupper_l` import.
+- Re-ran the user folder verification: compiler tools PASS; WPF launcher window PASS; packaged runtime help PASS; invalid argument handling PASS; local file integrity PASS; Python suite PASS (29/29). The report correctly marks real game boot/menu/gameplay as BLOCKED and the build as NOT 1.0.0.
+- Overall: still NOT PLAYABLE. Remaining work is to derive and independently validate the exact 13.5.2 native lifecycle/JNI/surface/render entries, complete constructors and JNI, then verify a real menu, resource reads, controls, graphics, audio, saves and a playable session.
+
+
+## 2026-11-07 — Continuidad y diagnóstico JNI/constructores: actualización nocturna
+- Se leyó el archivo de continuidad del usuario 1- LEER INPORTANTE.md. Se respetó su propósito: guía para orientar los siguientes chats, no un archivo ejecutable ni un recurso que haya que implementar.
+- Se inspeccionó REGISTROS DE PROJECTO. Los cinco archivos originales estaban vacíos (0 bytes). Se corrigieron tres nombres mal escritos y se crearon documentos de entrada, progreso, errores, prioridades, recordatorios e historial.
+- Revisión Java de EA Nimble 13.5.2: Log.getComponent() devuelve com/ea/nimble/ILog, no una instancia de Log. Se corrigió el hook para devolver un objeto ILog estable compartido por GuestRuntime.
+- Se añadió a GuestRuntime el almacenamiento del singleton ILog y el método get_or_create_nimble_log(). Se añadieron hooks locales para los métodos ILog utilizados durante el arranque.
+- En dynarmic_config.cpp se amplió el diagnóstico de constructores: muestreo del PC principal y de hilos, corte de JIT reducido al habilitar pc_sample, registro de ticks del trabajador y salida inmediata de líneas críticas. La instrumentación permanece condicionada al modo de diagnóstico; el lanzamiento normal no la activa.
+- La sonda jni_probe_main_tick.stdout.log registra el retorno de libPVZ2.so .init_array[1195]. No demuestra el retorno de los índices 1196–1202 ni la finalización del JNI_OnLoad principal.
+- El trabajador tid=2 repite una rutina periódica de espera temporizada. El muestreo no demuestra que este trabajador sea la causa del bloqueo del hilo principal.
+- El último registro del hilo principal fue tid=1 sample=467968, PC=0x00001004. Después se registraron ticks del trabajador pero no una finalización global. Se detuvo manualmente la sonda para no dejar un proceso consumiendo recursos.
+- Se corrigieron los tipos pasados a printf para imprimir registros ARM32 de 32 bits con formatos %x de forma coherente. La compilación final sigue generando avisos C4244 en otras conversiones de anchura que deben revisarse individualmente.
+- Compilación final: CMake/MSBuild Release x64, BUILD_EXIT=0.
+- Runtime sincronizado en PRUEBAS_USUARIO_PVZ2PC/Runtime: SHA-256 pvz2native.exe = 8CA1C901F893FA991C7F02BF0E5A3C56B64FC1C8C15633E26DB98C2215C5E50F; SHA-256 z.dll = 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE. Ambos hashes de origen y copia coinciden.
+- Prueba del runtime empaquetado: --help devuelve código 0.
+- Se comprobó que no había ningún proceso pvz2native.exe activo al cerrar la actualización.
+- No se modificó kVersions, no se añadieron offsets inventados y no se declaró 13.5.2 jugable.
+
+
+## 2026-11-08 — Reentrant callback stacks and completed 13.5.2 JNI preflight
+
+- Inspected the exact 13.5.2 ARM32 libPVZ2.so and disassembled the callback chain around init_array[1196].
+- Identified a nested guest-stack alias: nested callbacks received the same SP while their parent callback was suspended, allowing a child callback to overwrite the parent's saved FP/LR/locals.
+- Updated Pvz2Env::hook_call_guest to reserve 8 independent 128 KiB guest-stack slices per host thread; depth selects a separate SP and over-depth calls fail loudly with a diagnostic.
+- Bound the thread-local reusable nested callback JIT to its owning GuestRuntime; reset it when a different runtime/session is encountered.
+- Kept the depth-0 reusable JIT optimization; deeper/reentrant callbacks use an independent GuestThreadCtx.
+- Earlier change in the same diagnostic effort: pthread_once uses std::call_once and CRYPTO_THREAD_run_once is registered with the OpenSSL once semantics.
+- Updated the JNI probe cleanup to call audio::shutdown() and join_leftover_guest_threads() before releasing the main JIT, detaching the session image, freeing the ELF and destroying GuestRuntime.
+- Release x64 build via compile-msvc.bat: BUILD SUCCESSFUL, exit code 0.
+- Runtime staged in PRUEBAS_USUARIO_PVZ2PC/Runtime. SHA-256 exe Release/runtime: 09358FE6353D9685B347DAE1F5C661C6CB695FD80C1DB44962462E5E8D89F6A4. SHA-256 z.dll Release/runtime: 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE. Both pairs match.
+- Runtime --help returned exit 0.
+- Probe jni_probe_final_cleanup.stdout.log: libPVZ2.so .init_array[1196]..[1201] returned; JNI_OnLoad [libPVZ2.so] returned 0x00010004; 15 native methods registered; safe-before-version-specific-startup marker; PROBE_EXIT=0.
+- The log also observes guest tid=2 starting at 0x0221a20c and cycling through 0x022a2274–0x022a2358. Its exact subsystem/routine and individual completion remain unverified; no [thread 2] finished marker appears.
+- No pvz2native.exe process remains after the probe. C4244 integer-conversion warnings remain; they were not suppressed.
+- This is a successful constructors/JNI preflight, not a normal game boot or gameplay test. Version 13.5.2 still lacks a validated kVersions fingerprint/lifecycle table.
+
+
+## 2026-11-08 — tid=2 identity instrumentation
+
+- Extended the guest \`pthread_create\` import handler to log the caller LR, attributes, start routine, argument pointer and the first eight 32-bit words of the argument block. The create semantics and return value were not changed.
+- Added an explicit \`fflush(stdout)\` after the guest-thread completion record so the final marker is not lost to buffering.
+- Rebuilt Release x64 successfully and synchronized \`pvz2native.exe\` and \`z.dll\` into the user test Runtime.
+- SHA-256 EXE (Release and Runtime): \`812EDF7FE623E74100EFC1E9438F53D6ABC8B671E7BA7CC1A67EFEB3BC702118\`. SHA-256 z.dll (Release and Runtime): \`4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE\`.
+- Runtime \`--help\`: exit 0. \`git diff --check\`: passed.
+- The new probe captured tid=2 creation in constructor 1161 and the callable/context pair. PLT relocation mapping identifies its mutex, condition-variable, clock and pthread-exit helpers; details are in \`ANALISIS_TID2_2026-11-08.md\`.
+- The run reached constructor returns 1196–1201, JNI_OnLoad 0x00010004 and 15 registered natives, then remained in cleanup with the worker still waiting. The exact probe process was verified and manually stopped; the appended \`PROBE_EXIT=-1\` is not a guest crash result.
+- Python tools unit tests were rerun after these diagnostic source edits: 29/29 passed.
+
+
+## 2026-11-08 — pthread detached semantics and clean JNI preflight
+
+- Confirmed the exact guest sequence in constructor 1161: pthread_attr_init, pthread_attr_setstacksize(0x10000), pthread_attr_setdetachstate(1), pthread_create, pthread_attr_destroy. PLT slot 260 is pthread_attr_setdetachstate.
+- Root cause of previous probe shutdown wait: libc_pthread.cpp registered pthread_attr_setdetachstate as c_ok and c_create ignored the attr pointer, so a guest detached worker was incorrectly retained as joinable in GuestRuntime.
+- Added per-runtime guest pthread attr detachstate tracking; attr_init defaults joinable, setdetachstate validates/stores 0 or 1, attr_destroy clears the state, and pthread_create detaches the host std::thread when requested. pthread_detach uses the same helper. Worker completion removes transient detached bookkeeping without leaving stale join results.
+- Probe-only session branch now shuts down host audio, flushes diagnostics and uses std::_Exit; it does not free the ELF/runtime under a process-lifetime detached worker. This does not alter the normal game session path.
+- Release x64 build: BUILD SUCCESSFUL, exit 0. Release and Runtime EXE SHA-256 match: F4F877AFF422EE7DB24616AA0FC148BAF30A... (full value can be recovered with Get-FileHash; copies match). z.dll hashes match at 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE.
+- Packaged Runtime --help: exit 0. Python tooling tests: 29/29. git diff --check: exit 0.
+- jni_probe_detach_fixed.stdout.log: detach=1, detached guest tid=2, constructors 1196–1201 returned, JNI_OnLoad 0x00010004, 15 native methods, safe-preflight marker, process exit 0 after 38.30 s. No lingering pvz2native.exe.
+- The guest worker's own [thread 2] finished marker is absent. Process-level clean exit is proven; individual worker shutdown and normal game-session lifetime remain to validate.
+
+
+## 2026-11-08 — M0.8.5 dependency coverage and normal boot test
+
+- Backed up `libc_stdio.cpp`, `libc_stdlib.cpp` and `libm.cpp` under `PRUEBAS_USUARIO_PVZ2PC/Informes/SourceBackups/M0.8.5` before edits.
+- Registered Bionic `strtoll_l` and `strtoull_l` through the existing 64-bit conversion handlers; ignored only the `locale_t` argument because the current guest locale layer exposes C locale only.
+- Added `sincosf` using the ARM32 softfp core-register ABI and bounds-checked output pointers.
+- Added Bionic fortified `__vsprintf_chk`, including object-size and guest-memory-range checks; overflow halts explicitly.
+- Compiled with `compile-msvc.bat`. Release EXE SHA-256 `EF31FE6682F5E5628615C2213A0427B07B8E5FBA136F583C9F3044D2FCA0EAEC`; z.dll SHA-256 `4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE`.
+- CLI smoke tests: `--help` exit 0; unknown option exit 2. Python tooling suite: 29/29.
+- Staged a copy into `Runtime/M085` and used a separate `M085Preflight` profile with persistence disabled.
+- Normal 13.5.2 startup: 1,202 libPVZ2 constructors returned; JNI_OnLoad 0x00010004; GameAppInitialize and application lifecycle callbacks ran; OBB indexer found 9,425 files across 2,666 RSGs (25 skipped); SDL window reached title `PvZ 2: RE - 59 FPS` and frame callback count exceeded 1,500.
+- Captured PrintWindow image: client area black. GL logs show 0/9 non-black final composite samples and non-finite screenMatrix uploads. Native_onDrawFrame[1] reported an SP imbalance of 162 words; four null guest function-pointer call sites were logged.
+- The same run logged an unresolved ASSET:main.pak lookup, snapshot2.dat.tmp open failure and Player profiles SavePackage failure. libc_misc.cpp still refuses mmap with MAP_FAILED/ENOMEM by design; its relevance to this version remains unproven.
+- No game assets were modified and no online purchase/network verification was bypassed. The test process was stopped after evidence capture; no pvz2native process remains.
+
+**Current interpretation:** the M0.8.5 dependency changes compile and permit the real game to advance into its frame loop. Graphics/scene initialization is not yet correct; no menu or playable level has been demonstrated.
+## 2026-11-08 — M0.8.6, M0.8.7 y M0.8.8
+
+### M0.8.6 — userdata y muestras RGBA
+- Se guardaron backups de vfs.cpp, libc_unistd.cpp y libgles.cpp en SourceBackups/M0.8.6.
+- vfs::translate sustituye el componente No_Backup completo (incluido ./) por userdata_dir y conserva el sufijo relativo; se evita generar rutas inválidas ./C:/....
+- libc_unistd.cpp:c_mkdir propaga errores y verifica que el destino sea realmente un directorio.
+- Las sondas GL imprimen nueve muestras RGBA de la superficie FBO y del framebuffer de ventana, además de GL_READ_BUFFER.
+- Build Release correcto y binarios Release/Runtime sincronizados. No conservo aquí el SHA-256 completo del EXE M0.8.6; no se debe interpretar el prefijo abreviado como hash íntegro. z.dll SHA-256 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE. --help 0; argumento inválido 2; Python 29/29; diff-check 0.
+- normal_boot_1352_m086.stdout.log confirma snapshot2.dat.tmp -> OK en perfil M086 aislado. No demuestra serialización y relectura completa tras reiniciar.
+- La ventana sigue negra; screenMatrix no finita, SP de frame 1 desviado y cuatro call sites nulos siguen presentes.
+
+### M0.8.7 — callback HTTP offline para ROW 13.5.2
+- La tabla AndroidHttpTransaction del ELF 13.5.2 contiene HttpTransactionError(J)V en offset 0x021B0640. Se comprobó mediante R_ARM_RELATIVE y desensamblado ARM32.
+- Se añadió jni_native.http_transaction_error = 0x021B0640 solo a 13.5.2-row-arm32. La función encola el error en la cola del motor; no simula HTTP 200 ni facturación.
+- Backup de symbols.cpp en SourceBackups/M0.8.6/symbols.cpp.pre-http1352.bak.
+- Build Release correcto. EXE D300B992F262E86AC49D9DE80B62E31316EEF51C4AE238CE8EA9A0CE2207856A; z.dll 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE. CLI 0/2; Python 29/29.
+- M087 registra dos llamadas a HttpTransactionError. snapshot2.dat.tmp y global_save_data.hash abren OK en perfiles de prueba. No demuestra una descarga online ni persistencia completa.
+- M087GLProbe compila un fragment shader magenta constante, pero el framebuffer final queda 0/9 no negro (RGBA 0,0,0,0). El fallo no se explica únicamente por muestreo de textura; la causa de rasterización/destino sigue abierta.
+
+### M0.8.8 — instrumentación del framebuffer
+- main.c mide el píxel central tras el clear del host y tras el frame invitado; registra FBO, draw/read buffer, viewport, clear color, máscara y RGBA. Solo se activa con los switches GL de diagnóstico y durante los dos primeros frames.
+- libgles.cpp consulta sin alterar alpha test/ref, logic op, polygon mode, multisampling, sample coverage/invert, framebuffer sRGB, depth clamp, clip planes, buffers y clear color.
+- Build Release x64 correcto. EXE Release/Runtime F8FB3B38742563B95B010690A487EA78CF41FAB2FE426960F2FD748A9E28D235; z.dll Release/Runtime 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE.
+- --help 0; argumento inválido 2; Python 29/29; git diff --check 0.
+- Runtime/M088 creado con config.m088gl.ini, perfil M088GLProbe, persist_saves=0, debug_clear=1 y flat_fragment=1.
+- La validación visual de M088 no se ejecutó: se detectó otra instancia M086 activa desde timeout.exe, PID 44708, config.m086.ini. No se cerró porque no se confirmó su propiedad y no se ejecutaron dos runtimes a la vez.
+- Estado global: NO JUGABLE.
+## 2026-11-08 — M0.8.8 A/B de shader y M0.8.9 fragment_probe
+
+M088GLProbe, con el mismo EXE M088 y perfil aislado: flat_fragment=1 escribe 9/9 muestras magenta (255,0,255,255) en GL_BACK. M088OriginalProbe, mismos buffers, viewport y estados GL pero flat_fragment=0: 0/9 muestras no negras (0,0,0,255). El clear host es correcto. Alpha test, logic op, wireframe, sample coverage, framebuffer sRGB, depth clamp y clip planes están desactivados. Esto demuestra que el destino/backbuffer y el rasterizado pueden escribir; el fallo está en el shader original o sus entradas (textura, UV, color varying, alpha/premultiplicación). No se ha identificado cuál es exactamente.
+
+El frame 1 sigue con Null Call LR 0x2334271, SP 162 palabras por debajo del esperado; tras el halt se observa FBO 1 enlazado y el ciclo normal no ha vuelto a FBO 0. Permanecen los otros tres Null Calls. Los procesos M088 iniciados aquí (3012 y 20904) fueron detenidos después de guardar sus logs, con salida confirmada.
+
+M0.8.9 añade [gl] fragment_probe (0 original, 1 textura cruda, 2 color varying, 3 texture*color sin premultiplicar, 4 gradiente UV). Se mantiene flat_fragment como prueba magenta, con prioridad. La sonda solo afecta al shader compuesto identificado por texVarying0, colorVarying y sampler2D tex; otros fragment shaders quedan intactos.
+
+Backups M0.8.9: libgles.cpp.pre-m089.bak SHA E0F276668374A0961A255AB44BB29088FB0BFC8B8E3046312D395499556B7AA1; config.cpp.pre-m089.bak SHA 258D8E2D5EC6F043BC447796F9FC4F7EC130A068F0C4E9EA9C4AA6F57940FAA5; config.h.pre-m089.bak SHA 5CE2E0D6877016D6620D22FA6D62E4780CE2672B29F0F274A54ADF3B01E478AF.
+
+Build Release x64 BUILD SUCCESSFUL. EXE Release/Runtime M089 SHA D8BBD8EBED7FC5D3BCAADAB5E200D40B0E37701CC1AA74BDB5B0FDEC5AA66AE5; z.dll Release/Runtime SHA 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE. CLI --help 0, inválido 2; Python 29/29; git diff --check 0.
+
+Runtime/M089 preparado con config.texture.ini (1), config.colour.ini (2), config.no_premultiply.ini (3) y config.uv.ini (4), cada una con perfil separado y persist_saves=0. La primera ejecución no pudo iniciar: otra instancia externa Runtime/M086 seguía activa bajo timeout.exe, PID 38860. No se detuvo ni se abrieron dos juegos simultáneamente. Estado global NO JUGABLE.
+## 2026-11-08 — M0.8.9: primeras mediciones de fragment_probe
+
+- config.texture.ini (probe 1) se ejecutó en Runtime/M089 con perfil M089TextureProbe. El fragment shader informó mode=raw-texture en shaders 7, 9, 16 y 18.
+- Composite #0: 6/9 muestras RGB no negras. Entre los valores: 56,240,142,255; 32,242,142,255; 0,244,142,255; 121,108,111,255; 69,83,72,255; 116,114,105,255; y tres muestras 0,0,0,255.
+- Esto prueba que la ruta texture2D y las UV asociadas sí obtienen color en parte de la cuadrícula del composite. La textura no está globalmente vacía ni toda negra. No demuestra que cada recurso/texel sea correcto.
+- config.colour.ini (probe 2) se ejecutó en perfil M089ColourProbe. Los shaders diagnosticados 7, 9, 16 y 18 usaron vertex-colour. Composite #0: 9/9 muestras 255,255,255,255. El varying de color llega como blanco.
+- Estos dos resultados descartan que el negro se deba únicamente a una textura completamente vacía o a un color varying negro. El siguiente punto es modo 3 (texture*color sin premultiplicar) frente al shader original, para aislar la operación color.rgb *= color.a.
+- Los procesos M089Texture PID 45200 y M089Colour PID 33292 fueron detenidos tras guardar logs; salida confirmada.
+- Al preparar el modo 3 se detectó otra instancia externa M086, PID 45980, config.m086.ini, iniciada 2026-11-08 04:25:02. No se detuvo ni se lanzó otro runtime simultáneo. La prueba no-premultiply sigue pendiente.
+- Logs: normal_boot_1352_m089_texture.stdout.log y normal_boot_1352_m089_colour.stdout.log.
+## 2026-11-08 — M0.8.9: resultado del producto textura×color y M0.8.10
+
+Probe 3 (texture-times-colour sin premultiplicar) en Runtime/M089, perfil M089NoPremultiplyProbe:
+- 6/9 muestras no negras.
+- RGBA idéntico al probe 1 raw-texture: 56,240,142,255 | 32,242,142,255 | 0,244,142,255 | 121,108,111,255 | 69,83,72,255 | 116,114,105,255 | tres muestras 0,0,0,255.
+- Probe 2 vertex-colour permanece 9/9 blanco.
+Conclusión provisional: textura, UV y color varying individuales funcionan, y el producto directo también. El shader original sigue negro, por lo que la diferencia pendiente está en la forma de la variable local o en el bloque color.rgb *= color.a / salida de la variable local. No afirmar aún que el alfa sea la causa.
+
+El proceso propio M089NoPremultiply PID 42616 se detuvo y salió correctamente tras guardar log. Logs: normal_boot_1352_m089_texture.stdout.log, normal_boot_1352_m089_colour.stdout.log y normal_boot_1352_m089_no_premultiply.stdout.log.
+
+### M0.8.10 — probes que reproducen el bloque original
+- Se ampliaron fragment_probe con modo 5: declara lowp vec4 color = texture2D(...) * colorVarying y escribe gl_FragColor=color, sin alpha multiply.
+- Modo 6 reproduce la misma variable local, añade color.rgb *= color.a y escribe gl_FragColor=color. Esto compara el bloque original con el modo 5 manteniendo las mismas declaraciones.
+- La primera build tuvo error C2248 ajeno al shader: android_game_app.cpp consultaba el miembro privado RsbIndex::entries_. Se respaldó el archivo y se corrigió a RsbIndex::size(), API pública con el mismo conteo.
+- Backup android_game_app.cpp.pre-rsb-accessor-fix.bak SHA 1F419B441F1F05B674F8519FC01415789EF970E7BB908213375A1E7F218F84C1.
+- Build Release x64 BUILD SUCCESSFUL. EXE Release/Runtime M0810 SHA-256 20F5D5A98E165C395E688632B22E9C92E4E2BE1C79A116254C675C35C81B7A40; z.dll Release/Runtime 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE.
+- CLI --help 0, inválido 2; Python 29/29; git diff --check 0.
+- Runtime/M0810 preparado con config.local_no_alpha.ini (probe 5) y config.local_with_alpha.ini (probe 6), perfiles independientes y persist_saves=0.
+- Los modos 5/6 aún no se ejecutaron: se detectó una instancia M086 externa PID 22736 con config.m086.ini, iniciada 04:32:52, bajo un proceso padre externo. No se detuvo ni se abrió una segunda instancia.
+### M0.8.10 — resultado probe5 (variable local sin alpha multiply)
+
+- Se ejecutó config.local_no_alpha.ini con perfil M0810LocalNoAlphaProbe.
+- Los shaders 7, 9, 16 y 18 fueron sustituidos por el modo local-colour-no-alpha-multiply.
+- Composite #0: 6/9 muestras no negras, RGBA idénticos a los modos 1 y 3: 56,240,142,255; 32,242,142,255; 0,244,142,255; 121,108,111,255; 69,83,72,255; 116,114,105,255; tres 0,0,0,255.
+- Por tanto, declarar una variable local lowp vec4 color y asignarla a gl_FragColor funciona. El problema no es la variable local.
+- La única diferencia pendiente frente al shader original es color.rgb *= color.a; probe6 debe confirmarlo con el mismo bloque.
+- Proceso propio PID31208 fue detenido tras el log y salida confirmada. Log: normal_boot_1352_m0810_local_no_alpha.stdout.log.
+- M086 externo PID43776, start 04:36:31, bajo timeout.exe, sigue activo 60 FPS. Probe6 queda pendiente sin cerrar ese proceso ni solapar runtimes.
+### M0.8.10 — resultado probe6 y control original pendiente
+
+- Probe6 reproduce la variable local color y la operación original color.rgb *= color.a.
+- Los shaders 7, 9, 16 y 18 fueron sustituidos por local-colour-with-alpha-multiply.
+- Composite #0: 6/9 muestras RGB no negras, pero con mucho menos brillo: 0,2,1,255 | 0,2,1,255 | 0,2,1,255 | 46,41,42,255 | 26,31,27,255 | 50,49,45,255 | tres 0,0,0,255. Máximo sum RGB=144.
+- Por tanto, incluso con la multiplicación el bloque de prueba no queda negro absoluto; produce una imagen muy oscura. Esto no coincide exactamente con el shader original de M0.8.8, que dio 0/9 no negros.
+- No es correcto declarar que color.rgb *= color.a sea por sí sola la causa del negro. La operación sí reduce mucho la salida en el bloque diagnóstico, pero existe una diferencia pendiente entre ese shader inyectado y la compilación normal original.
+- Proceso propio M0810 mode6 PID46444 terminó por sí solo; se verificó su salida. Log normal_boot_1352_m0810_local_with_alpha.stdout.log.
+- Se creó config.original.ini con fragment_probe=0 y perfil M0810OriginalControl para comparar el shader original en la misma build y configuración; no se pudo lanzar porque una instancia externa M086 (PID46180, timeout.exe parent PID32472) ya estaba activa desde 04:40:11. No se cerró ni se abrió otro juego a la vez.
+- Próximo test: ejecutar Runtime/M0810/config.original.ini cuando la instancia M086 externa termine y comparar 0/9 vs 6/9 oscuras. Después decidir si hace falta probe7 con fuente original multiline exacta o comparar textura/uniformes/fingerprint entre M088 y M0810.
+### M0.8.10 — control del shader original en la misma build
+
+- Se ejecutó config.original.ini con fragment_probe=0 y perfil M0810OriginalControl sobre el mismo EXE M0.8.10 que los modos 5/6.
+- El shader original compilado produjo exactamente las mismas nueve muestras que el modo6: seis RGB no negros (0,2,1; 0,2,1; 0,2,1; 46,41,42; 26,31,27; 50,49,45) y tres negras. Máximo sum RGB=144.
+- Esto confirma que M0.8.10 modo0 y modo6 son equivalentes a nivel de salida medida. El shader original actual no da 0/9 completamente negro; produce una salida muy oscura. El resultado M0.8.8 de 0/9 no se reproduce en M0.8.10.
+- snapshot2.dat.tmp se abre OK en M0810OriginalControl.
+- Tras el primer frame, el backbuffer GL_BACK contiene esos píxeles oscuros; el segundo frame sigue fallando por Null Call LR 0x2334271/SP 162 palabras abajo y deja FBO1 activo. Los otros tres Null Calls persisten.
+- El proceso propio PID34828 se detuvo tras guardar el log; se confirmó salida. Log normal_boot_1352_m0810_original.stdout.log.
+- Estado: no se ha probado una corrección jugable; el shader genera color demasiado oscuro y frame1 sigue roto.
+### M0.8.11 — probes adicionales de alfa (fuente añadida; build pendiente de confirmación)
+
+- Se guardaron backups previos de libgles.cpp, config.cpp y config.h en SourceBackups/M0.8.11.
+- Se amplió fragment_probe con modo 7: salida en escala de grises del componente color.a de la variable local, alpha final constante 1.
+- Se añadió modo 8: expresión explícita gl_FragColor = vec4(color.rgb * vec3(color.a), color.a), que compara una multiplicación vectorial con la asignación compuesta color.rgb *= color.a.
+- Los modos solo sustituyen el cuerpo del fragment shader compuesto identificado por texVarying0/colorVarying/sampler2D tex; flat_fragment sigue teniendo prioridad.
+- Se inició una nueva compilación Release. El resultado de esa compilación y las pruebas de M0.8.11 todavía no están confirmados en este registro; no considerar estos probes listos para usar hasta verificar BUILD SUCCESSFUL, sincronización de Runtime y tests.
+- Estado global sigue NO JUGABLE.
+
+## M0.8.13 — paridad Java de Resources_GetAssetFileInfo (2026-11-08)
+
+- Se contrastó SexyAppFrameworkActivity de ROW 13.5.2: Resources_GetAssetFileInfo consulta primero new File(path); si existe, devuelve la ruta con offset 0 y File.length(); solo en caso contrario consulta AssetManager.openFd().
+- Se actualizó pvz2native/src/dex/hooks/android_game_app.cpp para seguir ese orden. La rama de disco usa vfs::translate(), escribe offset/tamaño de 64 bits y devuelve la ruta de invitado original. El fallback RSB conserva las restricciones para recursos comprimidos.
+- Release x64 BUILD SUCCESSFUL mediante PRUEBAS_USUARIO_PVZ2PC/Compiladores/Compilar_Runtime.bat. EXE SHA-256 580D31B33885AD5236A4A2D9B99E1DADF2B2137D27A13656981AA05AB24AA8C7; z.dll 4D6914F00FDD8DDD3220A3795406E9E5A03C5ADAF1789AC650BAA8A2C5A5C9CE.
+- Runtime M0813 preparado en PRUEBAS_USUARIO_PVZ2PC/Runtime/M0813. --help exit 0; argumento inválido exit 2.
+- Prueba M0813 con perfil aislado M0813AssetInfo: log confirma disk-file branch para global_save_data.hash (24 bytes) y global_save_data (941 bytes), y apertura libc correcta. También reconoce el OBB como archivo de disco.
+- No se alteró el perfil real del jugador; se copiaron solo tres ficheros de prueba desde M0812NullMem al perfil aislado M0813AssetInfo.
+- La prueba no resolvió los cuatro Null Call sites ni screenMatrix no finita. Estado global NO JUGABLE. Informe: PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_M0813_20261108.md.
+
+## M0.8.14 — sonda del objeto nulo del primer frame (2026-11-08)
+
+- Se añadió una sonda de solo lectura en guest_probe.cpp para inspeccionar el slot candidato de runtime 0x02b9a794 (offset ELF 0x2a9a794), derivado de los registros del primer NULL CALL en 0x0233426e. No modifica memoria del invitado.
+- La build Release x64 terminó con BUILD SUCCESSFUL. Runtime M0814Probe aislado, network=none y persist_saves=0; se reutilizaron solo tres ficheros de datos de prueba.
+- El slot dio NULL en los ocho checkpoints desde antes de WillFinishLaunching hasta después de los primeros frames. Native_onSurfaceCreated, surfaceChanged y DidBecomeActive retornaron; Native_onDrawFrame[1] volvió a intentar BLX r2 con r2=0.
+- Identidad global exacta todavía no confirmada. Hipótesis: servicio nativo de archivos/recursos, posiblemente Sexy::AndroidAsyncIOFileDriver. No se aplicó una reparación especulativa.
+- Informe: PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_M0814_CAUSA_RAIZ_20261108.md. Estado NO JUGABLE.
+
+
+## 08/11/2026 — M0815/M0816: watchpoint y censo JNI ampliado
+- Se instrumentó de forma diagnóstica el rango global cargado 0x02b9a778–0x02b9a7d8 antes de los constructores; no se modifica la memoria del juego.
+- M0815 registró dos escrituras de .init_array[1178] en +0x58 y +0x5C, ambas con 0xFFFFFFFF. No se registró escritura en el campo candidato +0x1C (0x02b9a794).
+- El constructor es real, pero estas escrituras no inicializan el campo que causa la llamada nula. La clase propietaria y el escritor esperado siguen sin identificar.
+- M0816 amplió el censo JNI a 128 entradas; registró 85 métodos durante el arranque. Resources_GetUserDataFolder se invocó una vez y aparece conectado al hook, por lo que la hipótesis concreta de que nunca se registre o nunca se llame pierde fuerza.
+- Se observan varias llamadas Glue/CSDK/Nimble sin implementar, aún sin relación causal probada con el bloqueo.
+- El primer Native_onDrawFrame vuelve a registrar cuatro sitios de llamada nula. El proceso siguió en el bucle del host hasta aproximadamente el frame 47507, pero eso no prueba renderizado correcto ni jugabilidad.
+- No se ha creado un arreglo artificial ni una primera versión jugable. Informe completo: PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_M0815_M0816_WATCHPOINT_JNI_20261108.md.
+
+
+## M0815/M0816 — 2026-11-08 — instrumentación de slot y censo JNI
+
+- M0815: se activó watchpoint de escritura antes de boot_native_library para el rango runtime 0x02b9a778–0x02b9a7d8. Constructor .init_array[1178] escribió +0x58 y +0x5C = 0xFFFFFFFF. No se observó escritura +0x1C (0x02b9a794).
+- Se corrigió una referencia de namespace en session.cpp a pvz2native::sym(); Release x64 compiló.
+- M0816: jni_env.cpp amplió kMaxLines del censo a 128; Release x64 compiló.
+- kVersions ya contiene 13.5.2-row-arm32 y M0816 confirmó la huella en runtime. Los resúmenes antiguos que afirmaban que faltaba fingerprint quedan supersedidos.
+- M0816 ejecutó GameAppInitialize y lifecycle/surface; el primer frame se detuvo por llamada virtual a null. No se parcheó el objeto y no se alteró el OBB.
+- Backups de session.cpp, guest_probe.cpp y dynarmic_config.cpp guardados en PRUEBAS_USUARIO_PVZ2PC/SourceBackups/M0815.
+
+## M0.8.18 - Propiedad y publicacion del slot 0x02a9a794 (2026-11-08)
+
+Informe completo: `PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_M0818_OWNERSHIP_SLOT_20261108.md`.
+
+Cambios de codigo:
+- `pvz2native/src/engine/lifecycle.cpp` (`run_surface_lifecycle`): eliminada la llamada
+  experimental al constructor `0x021a0828` con lista de argumentos vacia. Un ctor C++
+  recibe `this` en r0, y `run_at_offset` coloca ahi el bloque falso de JNI: no construia
+  ni publicaba nada, y sustituia un fallo ruidoso por un uso silencioso. El propio fichero
+  documenta por que no se fabrica el objeto.
+- `pvz2native/src/game/symbols.cpp` (entrada `13.5.2-row-arm32`): `.global.app`
+  `0x02a9a764` -> `0`. `.init_array[1176]` (Thumb `0x02334d08`) demuestra que es un byte
+  de guarda de inicializacion estatica de un objeto de 12 bytes en `0x02a9a758`; el valor
+  anterior hacia que el diagnostico leyera memoria baja como campos de LawnApp.
+- `tools/elf/xref.py`: herramienta nueva de solo lectura (capstone) con modos `info`,
+  `fn`, `strs`, `scan`, `stores`, `callers`, `sym`, `name`, `dwords`; corrige el calculo
+  del literal Thumb (`Align(PC,4)+imm` en `ldr`, `PC+4` en `ADD Rd,PC`).
+- `.gitignore`: excluye `tools/elf/backups/`.
+
+Hallazgos estructurales (desensamblado y comandos en el informe):
+- `[0x02a9a778+0x1c]` no es miembro de estructura: el GOT `0x029e160c...0x029e16a4` tiene
+  una `R_ARM_RELATIVE` por cada global del bloque, asi que `0x02a9a794` es un global
+  independiente y `0x02a9a778` solo el ancla elegida por el compilador.
+- Unico sitio que escribe el slot: `0x02332cb2` `str r0,[r5,#0x1c]` (seguido de `beq`,
+  lectura de vptr y `blx [vptr+8]`) y `0x02332d02` `str r4,[r5,#0x1c]` (ruta de fallo,
+  publica 0), ambos en la funcion `0x023328bc`.
+- Esa funcion no tiene ninguna rama (`b/b.w/bl/blx`), ni referencia PC-relativa, ni
+  relocacion que la nombre: no puede haberse ejecutado. Coincide con el watchpoint, que
+  nunca vio una escritura en `+0x1c`.
+- Los natives del ciclo de vida son ARM (`0x0216096c` = `push {fp,lr}; mov fp,sp;
+  pop {fp,lr}; b 0x01c82470`); los datos "derivados del patron" en esa direccion se
+  leyeron con decodificador Thumb. `probe.publish_thunk = 0x02161234` queda descartado
+  como thunk de publicacion (no contiene store a `0x02a9a798`); no se sustituye por otro
+  valor sin evidencia.
+
+Compilacion: `MSBuild.exe build-win64/PvZ-2-RE.sln -p:Configuration=Release
+-p:Platform=x64` -> BUILD_EXIT=0. EXE
+`ab2cc61f0ddf291e6ce4417fbbe3fb84bbde9c9b2ee1de43757701da4aed5204`, `z.dll` sin cambios.
+Los .bat de compilacion no se pudieron invocar desde este shell.
+
+## M0.8.19 - Correccion de metodo en xref.py y de las conclusiones de M0.8.18 (2026-11-08)
+
+Ver `PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_M0818_OWNERSHIP_SLOT_20261108.md`, seccion "M0.8.19".
+
+- `stores` sobre el bloque `0x02a9a740:0x02a9a7e0` devuelve **282** impactos, no 2; la
+  cifra anterior se tomo de una salida truncada. La afirmacion "unico escritor" de M0.8.18
+  queda retirada.
+- `tools/elf/xref.py` decodifica todo como Thumb en `stores`/`callers`/`scan`/`dwords`
+  (lineas 344, 435, 540, 585); solo `fn` admite `--arm`. Mientras no clasifique el modo por
+  funcion, sus resultados no prueban alcanzabilidad. Es el siguiente arreglo de herramienta.
+- El cuerpo `0x023328bc..0x02332ea8` es Thumb al 100 % (ARM: 1 %). El store `0x02332cb2`
+  escribe un cero conocido (`movs r0,#0`) y el `beq` siguiente es constante: no publica ni
+  llama a virtual. La descripcion de M0.8.18 era incorrecta.
+- Los NULL CALL se deduplican con un `static std::set` en `dynarmic_config.cpp:578`: son
+  registros de arranque, no sintomas por frame.
+- No se modifica codigo en este ciclo; `lifecycle.cpp` esta siendo editado por otra sesion
+  (mtime 22:38) y hay `MSBuild` en curso.
+
+## M0.8.20 - Launcher 0.2.1 y paquete consolidado (2026-11-08)
+
+Launcher:
+- `Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj`: `Version` 0.1.0 -> 0.2.1.
+- `MainWindow.xaml.cs` (`ResolveRuntimePath`): ahora acumula tres candidatos por nivel de
+  directorio (`build-win64/pvz2native/Release`, `Runtime`, `PRUEBAS_USUARIO_PVZ2PC/Runtime`) y
+  elige el mas reciente por `LastWriteTimeUtc`; antes un launcher fuera del arbol no encontraba
+  runtime.
+- `MainWindow.xaml`: `BuildStatusText` en la cabecera con "Build de pruebas M0.8.19 - Estado:
+  NO JUGABLE - sin menu ni partida verificada".
+- `PRUEBAS_USUARIO_PVZ2PC/Abrir_Launcher.bat`: prefiere `Launcher_0.2.1` y cae a `Launcher`.
+  Motivo: el publish sobre `Launcher` fallo con MSB3027/MSB3021 por el `.dll` bloqueado por el
+  proceso PID 19876; no se cerro el proceso del usuario.
+
+Paquete:
+- Publicado `dotnet publish -c Release -r win-x64 --self-contained true` en
+  `PRUEBAS_USUARIO_PVZ2PC/Launcher_0.2.1` (exit 0, PE FileVersion 0.2.1.0, SHA-256
+  `32bfb095ccbd94b9bb6ce5f01ec6f7212785bb5b3930a9d5aee5b0766d3a1c70`).
+- Copiados `pvz2native.exe` (SHA-256 `96737055148394b78b33f8f6324ed701c26a5c8d01013b497dcb7bb70d6e1172`)
+  y `z.dll` a `PRUEBAS_USUARIO_PVZ2PC/Runtime`.
+- Nuevas carpetas `Herramientas` y `Documentos`; `MANIFIESTO_SHA256.txt`.
+- Informe: `PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_GENERAL_PAQUETE_0.2.1_20261108.md`.
+
+## M0.8.26 — Traza de ejecución del inicializador (2026-11-08 23:35)
+
+Objetivo: responder con evidencia si el invitado ejecuta el inicializador del objeto global
+`0x02a9a778` (`ELF VA 0x023328bc`) y su invocador `0x0218d828`, en lugar de inferirlo.
+
+Cambio (solo lectura, no escribe estado del invitado):
+- `pvz2native/src/diagnostics/guest_probe.cpp`: el bloque `[gate-candidate]` ahora vuelca los
+  18 dwords de `0x2a9a778..0x2a9a7bf` y clasifica `+0x20`. Justificación del discriminador:
+  `+0x20` (`0x2a9a798`) se escribe `0x10` UNA sola vez en toda la función (`0x023329fc`) y
+  ningún store de la función —en ninguna de sus dos ramas— escribe 0 ahí; en cambio `+0x1c`
+  vale 0 tanto si la función no corre como si toma la rama cero (`0x02332cb2`), así que no
+  servía para decidir. `+0x44` es el mismo tipo de huella con un puntero de código
+  (`0x0233410b`).
+
+Incidente de build: `LNK1104` porque una instancia previa retenía
+`build-win64/pvz2native/Release/pvz2native.exe`. Se comprobó con `Get-Process pvz2native` y se
+cerró SOLO el PID 41320, cuya ruta estaba dentro de `build-win64` (artefacto propio). No se
+tocó ninguna otra instancia.
+
+Comandos y resultados:
+- `MSBuild.exe build-win64/PvZ-2-RE.sln -p:Configuration=Release -p:Platform=x64 -m -v:m -nologo`
+  → `BUILD_EXIT=0`, 0 errores, 0 avisos C4244.
+- Binario: `build-win64/pvz2native/Release/pvz2native.exe`, 7.350.784 bytes,
+  SHA-256 (prefijo) `edac5c478485b8594d65244ed4a8bfb7`; copiado a
+  `PRUEBAS_USUARIO_PVZ2PC/Runtime/M0818/pvz2native.exe`.
+- `timeout 150 ./pvz2native.exe --config config.normal.ini` en ese sandbox → `RUN_EXIT=124`
+  (corte por tiempo, esperado), 25.554 líneas de stdout en `normal_m0826.stdout.log`.
+
+Resultado (evidencia literal en el log):
+- `[gate-candidate] ... +0x20=00000000 (0x023328bc NEVER reached 0x023329fc)  +0x44=00000000`
+  en los SEIS puntos de control (antes/después de WillFinishLaunching, LifecycleObserver,
+  WillBecomeForeground, Notify*, DidBecomeActive y tras los primeros frames).
+- `0x02a9a778` permanece a cero salvo `+0x1c = 0x032b20b0`, que es exactamente el valor que
+  escribe a mano `run_async_io_driver_init`. Es decir: el único escritor de ese campo es
+  nuestro código de host; la cadena del motor sigue sin ejecutarse.
+- El global del driver `0x02b9a798` sigue NULL en todos los puntos.
+- `createNativeApplicationLifecycleObserver`: excepción 0 en `pc=0x02a9c8c0`, `lr=0x02bb0117`
+  (pc dentro de `.data.rel.ro` ⇒ datos ejecutados como código), y `onSurfaceCreated`:
+  excepción 0 en `pc=0x007e8b64`, `lr=0x02267948`. Ambos halts son consecuencia de un objeto
+  que no existe, no la causa.
+- Bucle de frames: 7.245 llamadas (`[0]..[7244]`), todas `ticks_used=5`,
+  `import_calls=0`, `jni_calls=0` ⇒ `onDrawFrame` no drena ningún mensaje.
+- Comparado con la corrida anterior (`normal.stdout.log`): `NULL CALL` 4 → 1; máximo de ticks
+  por llamada 1.916.915.057 → 7.210. La publicación manual del driver elimina los saltos al
+  vacío de 645 M de ticks, pero NO crea ni el `app` ni el driver global.
+
+Conclusión registrada: la hipótesis «el motor inicializa el objeto y nosotros no lo vemos»
+queda REFUTADA por huella de escritura única. El inicializador no se ejecuta nunca en todo el
+arranque. Publicar más slots a mano no puede sustituirlo (evidencia: el frame sigue siendo un
+no-op de 5 ticks).
+
+Nuevo análisis: `python tools/elf/scan_auto.py <elf> stores 0x216096c:0x216156c` → 0 stores,
+`Native_applicationWillFinishLaunching` es un envoltorio de cola sin escrituras globales
+propias; el global del `app` no se puede localizar por ahí (y `symbols.cpp` lo tiene a 0).
+
+## M0.8.27 — Punto exacto del NULL CALL de WillFinishLaunching (2026-11-08 23:52)
+
+Cambio: en `dynarmic_config.cpp`, el volcado de registros del NULL CALL pasa de 0x40 a 0x100
+bytes por registro (seguía cortando el nombre de clase en "com/popcap/S"). Solo lectura.
+
+Comando: `MSBuild ... -p:Configuration=Release -p:Platform=x64` → `BUILD_EXIT=0`;
+`timeout 60 ./pvz2native.exe --config config.normal.ini` → `RUN_EXIT=124`,
+log `normal_m0827.stdout.log`.
+
+Evidencia nueva (literal):
+- `[NULL CALL] guest branched to 0x00000000, lr=0x022a560c (libPVZ2 offset 0x21a560c)`
+  con `r5=0x00007000` (que es exactamente `kJniEnvPtrAddr`, el JNIEnv falso) y `r8=0x0319126c`.
+- El objeto apuntado por r8/r9 contiene, completo:
+  `com/popcap/SexyAppFramework/AndroidNotification.<init>()V`,
+  `com/popcap/SexyAppFramework/AndroidNotification.deleteNotificationChannel(Ljava/lang/String;)V`
+  y el marcador `Uninitialized Java Method`.
+- Desensamblado ARM del punto de llamada (ELF 0x021a55fc..0x021a5608):
+  `ldr r0,[r7]` / `ldr r1,[r0,#0x34]` / `mov r0,r7` / `blx r1` → el destino es un slot +0x34
+  de una vtable, y `r1` llega 0.
+- `Native_applicationWillFinishLaunching`: `sp=0x15fffe50` (esperado 0x16000000), 108 palabras,
+  29 imports, 1 JNI, 1129 ticks. Es el halt que impide construir `LawnApp`.
+- La tabla del JNIEnv falso está completa: 236 slots con stub (`[dex] JNIEnv at 0x00007000
+  (236 slots)`), así que el salto a 0 NO es un hueco de nuestra tabla JNI.
+
+Nota de honestidad: el volcado muestra `r7=0` y `r2=0x032b3240`, que no pueden ser ciertos a la
+vez con `ldr r0,[r7]` sin abortar antes; por eso NO se afirma qué slot concreto es. Se necesita
+una captura en el punto exacto (breakpoint real), no una inferencia.
+
+## M0.8.28 — Puente AndroidNotification: probado y REFUTADO como causa (2026-11-09 00:00)
+
+Motivo: la clase `com/popcap/SexyAppFramework/AndroidNotification` no tenía hooks, y el motor
+construye un `JavaMethod` para su `<init>()V` justo antes del salto a NULL.
+
+Cambio (mínimo, sin ficheros nuevos ni tocar el build): en `src/dex/hooks/framework_activity.cpp`
+se añaden `t.add(kNotification, "<init>", noop)` y
+`t.add(kNotification, "deleteNotificationChannel", noop)` dentro de `register_framework_activity`.
+Ambos son `void`, así que el no-op es el valor por defecto correcto de Java para un puerto de
+escritorio (no hay bandeja de notificaciones). No se fabrica ningún objeto ni puntero.
+
+Comandos: `MSBuild ...` → `BUILD_EXIT=0`; `timeout 45 ./pvz2native.exe --config config.normal.ini`
+→ `RUN_EXIT=124`, log `normal_m0828.stdout.log`.
+
+Resultado: **idéntico** al anterior.
+- Mismo `[NULL CALL] ... lr=0x022a560c`, mismos registros.
+- `WillFinishLaunching` sigue halvando en `sp=0x15fffe50` (108 palabras).
+- El driver global `0x02b9a798` sigue NULL; el histograma de ticks no cambia.
+
+Conclusión: la ausencia de hooks de `AndroidNotification` NO es la causa del salto a NULL. El
+hook se conserva por paridad con la capa Java real (la clase existe:
+`SexyAppFrameworkActivity.CreateGameApp` hace `new AndroidNotification()` antes de
+`Native_GameAppInitialize`), pero el defecto está aguas arriba: el objeto sobre el que se hace
+la llamada virtual llega nulo, no el método Java.
+
+## M0.8.29 — El constructor 0x021a55d4 sólo se invoca por vtable (2026-11-09 00:10)
+
+Comando: script de escaneo ARM/Thumb + literales sobre el ELF 13.5.2 (salida completa en
+`tools/elf/logs/m0829_callers_21a55d4.md`).
+
+### Referencias a `0x021a55d4` (constructor del JavaMethod)
+
+Ramas ARM directas: 0. Llamadas Thumb BL/BLX: 0. Referencias literales: 3.
+
+**slot 0x?** (None, fichero 0x299867c)
+
+**slot 0x?** (None, fichero 0x2998760)
+
+**slot 0x?** (None, fichero 0x29989f8)
+
+Conclusi�n: el constructor no tiene ni un solo llamador directo; se invoca s�lo a trav�s
+de slots de vtable/funci�n instalados en `.data.rel.ro`. Es despacho virtual, coherente con
+el `blx r1` de 0x021a5608: el objeto receptor (r7) debe venir de una vtable construida en
+tiempo de ejecuci�n, y llega nulo.
+
+### Addendum M0.8.29 — direcciones resueltas y corrección del log
+
+El script anterior no pudo mapear fichero->VA (los dicts de sección no traen la clave que
+esperaba) y además guardó los acentos mal codificados. Los datos válidos son estos:
+
+- Los tres literales caen en `.data.rel.ro` (VA 0x028b3d00..0x029de51c).
+- En este ELF las secciones cargables tienen p_vaddr == p_offset (la misma propiedad que
+  permitió citar la tabla JNINativeMethod como "ELF file offset 0x2996a94"), así que las
+  direcciones son **0x0299867c**, **0x02998760** y **0x029989f8**.
+- Son slots de vtable: el constructor se instala en tres tablas virtuales y **no recibe
+  ninguna llamada directa** en los 33 MB de `.text` (0 ramas ARM, 0 BL/BLX Thumb).
+
+Conclusión: el receptor de `blx r1` es un objeto cuyo vptr se construye en ejecución. Si ese
+objeto no se construye —lo ya probado para 0x02a9a778 y para LawnApp— el slot +0x34 lee 0.
+El log `tools/elf/logs/m0829_callers_21a55d4.md` queda como salida cruda (acentos rotos);
+este addendum es la versión válida.
+
+## M0.8.30 — Parada real en el invitado con PVZ2_BKPT (2026-11-09 00:40)
+
+Cambio: instrumento de diagnóstico apagado por defecto, en dos ficheros.
+- `elf32/elf32_loader.c`: si la variable de entorno `PVZ2_BKPT` contiene una VA ELF, escribe
+  `BKPT #0` (0xe1200070) sobre esa única instrucción **antes** de crear el JIT (no hay bloque
+  traducido que invalidar) e imprime la palabra original.
+- `runtime/dynarmic_config.cpp`: `ExceptionRaised` trata `Exception::Breakpoint` volcando el
+  estado real en esa instrucción y deteniendo la ejecución. No simula, no escribe registros,
+  no salta instrucciones.
+
+Comandos: `MSBuild ... Release x64` → `BUILD_EXIT=0`;
+`PVZ2_BKPT=21a5608 timeout 60 ./pvz2native.exe` y `PVZ2_BKPT=21a55d4 ...`.
+
+Evidencia en la instrucción del fallo (ELF 0x021a5608, el `blx r1`):
+```
+elf32_loader: [BKPT] ELF 0x021a5608 -> runtime 0x022a5608, was 0xe12fff31, now BKPT #0
+pvz2: [BKPT] stopped at pc=0x022a5608 r15=0x022a560c lr=0x02ca3c0b sp=0x15fffe50
+pvz2: [BKPT] r0=0x00000000 r1=0x00000000 r2=0x032b3240 r3=0x032b36c0 r4=0x032b3240 r5=0x00007000 r6=0x0000a080 r7=0x00000000
+pvz2: [BKPT] [r7] unreadable (r7=0x00000000)
+pvz2: [BKPT] [r2]=0x00000000
+```
+La palabra original `0xe12fff31` confirma que la instrucción es `blx r1`, y en ese instante
+`r1` ya es 0. Con r7=0, los `ldr` anteriores leen de la página 0, que las callbacks de memoria
+del JIT devuelven como 0 en vez de abortar: de ahí que `r0` y `r1` lleguen a 0 sin excepción
+en 0x021a55fc. Eso reconcilia el dump que antes no cuadraba.
+
+Evidencia en la ENTRADA de la función (ELF 0x021a55d4, `PVZ2_BKPT=21a55d4`):
+```
+elf32_loader: [BKPT] ELF 0x021a55d4 -> runtime 0x022a55d4, was 0xe92d48f0, now BKPT #0
+pvz2: [BKPT] stopped at pc=0x022a55d4 r15=0x022a55d8 lr=0x02261a74 sp=0x15fffe68
+pvz2: [BKPT] r0=0x00007000 r1=0x0000a080 r2=0x00000000 r3=0x022a55d4 r4=0x032a1f00 r5=0x03191260 r6=0x032b2804 r7=0x00007000
+```
+**El tercer argumento (r2) llega NULL desde el llamador**, cuyo retorno es `lr=0x02261a74`
+(ELF 0x02161a74), dentro de `Native_applicationWillFinishLaunching`. El constructor hace
+`ldr r0,[r7]` con r7=r2=0 y acaba en `blx` a 0. La causa no es JNI ni un hook ausente: el
+propio motor pasa un objeto nulo.
+
+## M0.8.31 — Llamador identificado y desensamblado
+
+Salida completa: `tools/elf/logs/m0831_caller_21a55d4_entry.md`.
+
+### Llamador del constructor: ELF 0x02161a70 -> 0x021a55d4 (lr 0x02161a74)
+
+```
+0x02161a20: ldr      r2, [r0]
+0x02161a24: ldr      r4, [pc, #0x20]
+            ; literal @0x02161a4c = 0x00917ccc
+0x02161a28: ldr      r4, [pc, r4]
+            ; literal no resuelto: list index out of range
+0x02161a2c: ldr      r3, [r2, #0x60]
+0x02161a30: mov      r2, #0
+0x02161a34: ldr      r1, [r4, #8]
+0x02161a38: blx      r3
+0x02161a3c: ldr      r1, [r4, #8]
+0x02161a40: subs     r0, r0, #1
+0x02161a44: movne    r0, r1
+0x02161a48: pop      {r4, sl, fp, pc}
+0x02161a4c: addseq   r7, r1, ip, asr #25
+0x02161a50: push     {r4, sl, fp, lr}
+0x02161a54: add      fp, sp, #8
+0x02161a58: ldr      r2, [r0]
+0x02161a5c: ldr      r4, [pc, #0x20]
+            ; literal @0x02161a84 = 0x00917c94
+0x02161a60: ldr      r4, [pc, r4]
+            ; literal no resuelto: list index out of range
+0x02161a64: ldr      r3, [r2, #0x60]
+0x02161a68: mov      r2, #0
+0x02161a6c: ldr      r1, [r4, #0x10]
+0x02161a70: blx      r3   <== call (r2 = 3er argumento)
+0x02161a74: ldr      r1, [r4, #0x10]
+0x02161a78: subs     r0, r0, #1
+```
+
+Nota: el `bl` de 0x02161a70 fija lr=0x02161a74, que es exactamente el valor observado en la
+parada de entrada; por tanto este es el llamador y su r2 es el argumento que llega NULL.
+
+## M0.8.32 — El receptor del despacho virtual en ELF 0x02161a58 (2026-11-09 00:55)
+
+`PVZ2_BKPT=2161a58 timeout 60 ./pvz2native.exe --config config.normal.ini` — parada inmediatamente
+antes de `ldr r2,[r0]` / `ldr r3,[r2,#0x60]`, que es donde el llamador elige el método y fija
+`r2=0` como tercer argumento. Lectura literal:
+
+```
+elf32_loader: [BKPT] ELF 0x02161a58 -> runtime 0x02261a58, was 0xe5902000, now BKPT #0
+pvz2: [BKPT] stopped at pc=0x02261a58 r15=0x02261a5c lr=0x022aeea4 sp=0x15fffe68
+pvz2: [BKPT] r0=0x00007000 r1=0xdeadbeef r2=0xdeadbeef r3=0x00008130 r4=0x03191270 r5=0x03191260 r6=0x032b2804 r7=0x00007000
+pvz2: [BKPT] r8=0x0319126c r9=0x03191264 r10=0x00000000 r11=0x15fffe70 ip=0x02cab2fc
+pvz2: [BKPT] [r7]=0x02a9c61c (vptr)
+pvz2: [BKPT] [[r7]+0x34]=0x022a328c (call target)
+```
+
+Interpretación acotada: si `r0` fuese el JNIEnv falso (0x00007000), el motor estaría tratando
+nuestra tabla de stubs como un objeto C++ y el slot +0x60 sería código leído como puntero; si
+`r0` es una dirección de imagen, el objeto es del propio motor y el NULL es un campo suyo sin
+inicializar. La línea de arriba decide entre las dos, sin suposiciones.
+
+### Resolución de M0.8.32
+
+La parada responde la pregunta sin ambigüedad: `r0=0x00007000`, que es exactamente
+`kJniEnvPtrAddr` (el JNIEnv falso que exponemos). El motor hace `ldr r2,[r0]` sobre ese
+puntero, es decir **lo desreferencia como si fuese un objeto C++**:
+`[0x7000]=0x02a9c61c` (vptr dentro de la imagen) y `[[0x7000]+0x34]=0x022a328c`
+(ELF 0x021a328c). Además `r1=0xdeadbeef` y `r2=0xdeadbeef` en ese punto: el centinela
+clásico de memoria rellenada, no argumentos reales.
+
+Secuencia completa ya probada, sin inferencias:
+1. ELF 0x02161a58 (dentro de `WillFinishLaunching`): `ldr r2,[r0]` con r0=0x7000.
+2. ELF 0x02161a64: `ldr r3,[r2,#0x60]` elige el método virtual.
+3. ELF 0x02161a68: `mov r2,#0` fija el tercer argumento a NULL **a propósito**.
+4. ELF 0x02161a70: `blx r3` entra en 0x021a55d4 (confirmado por lr=0x02261a74).
+5. 0x021a55d4 hace `r7=r2=0` y `ldr r0,[r7]`; la página 0 devuelve 0, `ldr r1,[r0,#0x34]`
+   devuelve 0 y `blx r1` salta a 0: el NULL CALL que mata el arranque.
+
+Conclusión: no falta un método Java ni un hook; el motor ejecuta una llamada virtual con
+argumentos centinela (0xdeadbeef) y un objeto nulo, sobre estado de framework que nunca se
+construyó. Es la misma causa raíz que `.app=0` y el driver global NULL, ahora localizada en
+una instrucción concreta y reproducible.
+
+## 2026-12-09 — Revisión general (solo lectura, sin cambios de código)
+- No source edits, no build, no runtime execution. Reviewed git state, M0.8.41 diffs against their `.bak` copies, the M0.8.40 runtime log and disk usage.
+- C: has 19 MB free; builds are blocked until space is freed. `build-win64` exe SHA-256 `c845a4f5…` equals `PRUEBAS_USUARIO_PVZ2PC/Runtime/M0840/pvz2native.exe` (M0.8.40); M0.8.41 edits remain uncompiled.
+- Main finding: `engine::run_async_io_driver_init()` constructs `Sexy::AndroidFileSearch` from the host and publishes it to the game global, leaving member `+0x84` unset; this is the most likely cause of the M0.8.40 NULL CALL at `lr=0x022a3b5c`. Not yet tested.
+- Report and recommended order of work: `REGISTROS DE PROJECTO/REVISION_GENERAL_2026-12-09.md`.
+
+## 2026-12-09 — M0.8.42: interruptor de la inyección del host + traslado a D:
+- `pvz2native/src/engine/lifecycle.cpp` (backup `.pre-m0842-noinject.bak`): `PVZ2_HOST_FILE_DRIVER=0` desactiva `run_async_io_driver_init()`; el log marca la publicación como `HOST-INJECTED`. Por defecto el comportamiento no cambia.
+- `pvz2native/src/diagnostics/guest_probe.cpp` (backup `.pre-m0842-gatetext.bak`): el texto `[gate]` ya no dice que el ctor del juego llegó a esa línea cuando el valor puede venir del host.
+- Las ediciones M0.8.41 (vigilancia de +0x84) quedan compiladas por primera vez.
+- Datos movidos a `D:\PVZ2PC` por petición del usuario (robocopy + SHA-256 de cada archivo). Ver `REGISTROS DE PROJECTO/REVISION_GENERAL_2026-12-09.md` §7.
+- `AGENTS.md` (backup `.pre-20261209-launcher-download.bak`): el launcher puede descargar el juego (decisión del usuario); usar primero los sistemas originales del juego.
+- Resultados: TEST_REPORT `T-M0.8.42`.
+
+## 2026-12-09 — M0.8.43: el motor de sonido arranca y aparece la pantalla de título
+Cada archivo tocado tiene una copia `.pre-m0842-*`/`.pre-m0843-*.bak`. Todo lo nuevo de diagnóstico está apagado por defecto.
+- `dependencies/libc_misc.cpp`: `mmap` anónimo servido desde el heap del invitado (memoria a cero y alineada a página); `munmap` solo libera mapeos enteros; nuevo `madvise` (DONTNEED pone a cero); `mremap` rechazado y anotado en el log; `__mmap2`, `__register_atfork`, `android_set_abort_message` (escribe el motivo en el log) e `isatty`. El comentario antiguo ("los llamadores recurren a malloc") era falso para Wwise.
+- `dex/jni_env.cpp`: `Get(Static)FieldID` recuerda qué campo es; `GetStatic*Field` responde `android.os.Build.MANUFACTURER/BRAND`="PvZ2PC" y `MODEL/DEVICE/PRODUCT`="PvZ 2: RE PC", y anota en el log como `UNKNOWN` todo lo demás (antes devolvía 0 en silencio).
+- `runtime` (guest_runtime.h, dynarmic_config.h/.cpp): 24 huecos de pila (antes 8) que se reciclan al terminar cada hilo; `processor_id` = 2 + hueco; espacio de direcciones de 1,5 GB (heap de 1.451 MB; pilas en 0x5D800000..0x5F800000).
+- `libc_string/unistd/stdio/locale.cpp`, `libm.cpp`: alias `__*_chk` de fortify, `fseeko`/`ftello`, `strcoll_l`/`strxfrm_l`, `exp2f`, `expf`, `round` y `sincos`.
+- `game/symbols.h/.cpp` + `dex/hooks/android_game_app.cpp`: `app_version_code=1064` y `app_version_name="13.5.2"` por versión. `Info_SysGetProductVersion` devuelve un int (antes devolvía la cadena "1").
+- Diagnóstico: `PVZ2_BKPT` acepta direcciones Thumb (impares); `PVZ2_BKPT_DUMP=va:len`; `PVZ2_SNAPSHOT_FRAMES=n,m` (PNG del backbuffer, en `main.c`, usando stb_image_write).
+- Herramientas nuevas fuera del repo: `D:\PVZ2PC\analisis\{pcrel_scan,find_refs,disasm_range,missing_imports}.py`, `capture_window.ps1`.
+- Resultados: TEST_REPORT `T-M0.8.43`.
+
+## 2026-12-10 — M0.8.44: respuestas reales a Java y aviso de red
+Copias `.pre-m0844-*.bak` junto a cada archivo.
+- `dependencies/dependency.cpp`: `PVZ2_TRACE_STEADY_ONLY=1` → con `[log] trace=1` solo se trazan los frames de muestra, no el arranque.
+- `dex/hooks/android_surface_view.cpp`: `Graphics_Get/SetGLViewScaleFactor` como el Java 13.5.2 (campo inicial 0,5f; Set lo guarda). Antes Get devolvía 0 y Set se perdía.
+- `dex/jni_env.cpp`: campos estáticos `Build$VERSION.SDK_INT`=34 (coherente con Diag_GetOSVersion "14"), `Build$VERSION.RELEASE`="14", `Context.AUDIO_SERVICE`="audio", `nimble/Error.ERROR_DOMAIN`="NimbleError" (valor del APK).
+- `dex/hooks/android_game_app.cpp`: se reactiva el registro `[input] touch` (solo con `[log] input=1`).
+- `game/symbols.h/.cpp` + `engine/frame.cpp`: `native.set_network_status` (13.5.2: ELF 0x021aec5c, sacado de la tabla JNINativeMethod en 0x0299cc78). Se llama en el frame 0 y cada 60 frames con `[game] network`, como el BroadcastReceiver de AndroidHttpProxy. Las demás versiones no cambian (valor 0).
+- Herramienta fuera del repo: `D:\PVZ2PC\analisis\click_window.ps1` (clics por PostMessage).
+- Resultados: TEST_REPORT `T-M0.8.44`.
+
+## 2026-12-10 (tarde) — M0.8.44: del túnel turquesa al tutorial
+Copias `.pre-m0844-*.bak` junto a cada archivo. Todo lo de diagnóstico está apagado por defecto.
+- `dex/hooks/android_platform.cpp` (csdk.glucentralservices.util.AndroidPlatform, Java de classes5.dex descompilado con jadx):
+  - cola de respuestas diferidas a funciones nativas (`pump_glu_timers`, llamada entre frames desde `engine/frame.cpp`);
+  - `scheduleEvent` → `onTimerEvent`;
+  - `requestCMPConsentInfo` → `onRequestCMPConsentInfoComplete(false)` (respuesta de UMP sin conexión);
+  - `showCMPConsentForm` → `onShowCMPConsentFormComplete(error)`;
+  - `showConsent` → `onShowConsentComplete("WebView not available in this port")` + `deleteConsentCallbacks`. Interruptor solo de prueba: `PVZ2_TEST_CONSENT_RESULT`;
+  - `read/writeProperties` con `String[]` de verdad y `readSharedProperty`;
+  - `getRamAmount` (double), `getCpuCoreCount`=4, `getDeviceTier`=257, `getCpuName`="armeabi-v7a", `getLanguage`="es-ES".
+- `dex/hooks/java_util.cpp` (NUEVO): HashMap/Map, Set/Collection/ArrayList, Iterator, Map.Entry, Boolean/Long/Integer/Double/Float, y `GluAnalytics.get/setCustomProperties`.
+- `dex/jni_env.cpp`: los `New*Array` se ponen a cero y apuntan su tamaño (`get_array_length`); `CallDoubleMethod` en ARM32 devuelve r0:r1; `GetFieldID` reutiliza los ids; `Boolean.TRUE/FALSE`.
+- `runtime/guest_runtime.cpp`: los objetos JNI salen del heap del invitado (antes, de un rango de 512 handles compartido con clases y métodos); aviso cuando el rango se agota.
+- `dex/hooks/android_surface_view.cpp`: `Graphics_Get/SetGLViewScaleFactor` (0,5 por defecto, como el Java).
+- `game/symbols.*` + `engine/frame.cpp`: `Native_SetCurrentNetworkStatus` cada 60 frames (como el BroadcastReceiver de AndroidHttpProxy).
+- `input/input_queue.cpp`: registros de toque y de tecla como en `AndroidUIEventManager` de la 13.5.2 (id = 1, posición anterior, tapCount = 1, timestamp en segundos; tecla: unicode +8, acción +12).
+- `main.c`: el juego mantiene la superficie fija del arranque; la ventana se escala con bandas negras y las coordenadas de entrada se convierten igual. `PVZ2_TEST_DRAG` (arrastres de prueba).
+- Diagnóstico: `PVZ2_TRACE_SEEKS`, `PVZ2_TRACE_UNWIND`, `PVZ2_TRACE_STEADY_ONLY`, `PVZ2_TRACE_FRAME`/`COUNT`; `syslog`/`openlog`/`closelog`.
+- Herramientas fuera del repo (D:\PVZ2PC\analisis): `arm_fn_strings.py`, `fn_strings.py`, `click_window.ps1`, `drag_window.ps1`, `maximize_window.ps1`.
+
+## 2026-12-11 — M0.8.44 (final de la sesión nocturna): presentación del frame y texturas nulas
+- `src/main.c`:
+  - `present_game_texture()`: copia en la ventana la textura del último dibujo a la ventana, escalada y girada. Si no se puede, se usa `present_scaled()`. `PVZ2_PRESENT_GUEST=1` vuelve al quad del juego.
+  - Un `onSurfaceChanged` extra con el mismo tamaño tras el arranque.
+  - `PVZ2_IGNORE_HOST_INPUT` (pruebas) y `PVZ2_SNAPSHOT_FBO` (captura de un FBO del juego).
+- `src/dependencies/libgles.cpp` (copias `.pre-m0844-presenttex.bak` y `.pre-m0844-texnull.bak`): contador de dibujos a la ventana y textura usada; `glTexImage2D` con NULL a ceros.
+- `src/dex/hooks/android_surface_view.cpp`: `PVZ2_GLVIEW_SCALE_GET` (diagnóstico; 0 = no se ve nada, 1,0 = sigue ampliado).
+- `src/runtime/dynarmic_config.cpp`: `PVZ2_BKPT_DUMP_REG=rN+off:len,sp+off:len`.
+- `src/session.cpp`: `PVZ2_TRACE_FRAME`/`PVZ2_TRACE_COUNT` (COUNT debe ser ≥ 2: con 1 no traza nada).
+
+## 2026-12-11 — M0.8.45: arranque 47 s más rápido y ratón real
+- `src/runtime/dynarmic_config.cpp` (copia `.pre-m0845-ctortime.bak`):
+  - `[ctor-time]`: tiempo, ticks e imports por constructor; `report_slow_ctors()` imprime el total y los 12 más lentos por módulo.
+  - `hook_call_guest`: un Jit reutilizable POR NIVEL de anidamiento (`nested_ctxs[kNestedStackDepth]`, por hilo). Antes, los niveles ≥1
+    creaban y destruían un Jit en cada llamada (OpenSSL en el constructor [1196]: 17,4 s). Se quita el camino `deep` de un solo uso.
+- `src/input/input_queue.cpp` (copia `.pre-m0845-coalesce.bak`): los MOVE seguidos del mismo dedo que el juego aún no ha leído se juntan
+  en el último (Android agrupa igual); aviso único `[input] queue full` si la cola llega a 256.
+- `src/main.c` (copia `.pre-m0845-title.bak`): `test_title_suffix()` → `[PRUEBA: ratón desactivado]` en el título cuando
+  `PVZ2_IGNORE_HOST_INPUT` está puesto.
+- Herramienta fuera del repo: `D:\PVZ2PC\analisis\drag_real.ps1` (arrastre con el cursor de verdad, en coordenadas del área cliente).
+- `src/runtime/dynarmic_config.cpp` (copia `.pre-m0845-importprof.bak`): `PVZ2_IMPORT_PROFILE=1` cuenta llamadas y tiempo del host por import
+  (incluye callbacks al invitado; suma todos los hilos) y `[import-profile]` imprime los 25 más caros y los 10 más llamados tras
+  cada fase/frame de ≥1 s (y cada 600 frames rápidos). Build `D:\PVZ2PC\pvz2_build_m0845d.log` → BUILD SUCCESSFUL. Pendiente de probar
+  (no se abre mientras el usuario juega en la ventana `raton`).
+- `src/main.c` (copia `.pre-m0845-noreinit.bak`): la superficie del juego ya no cambia tras el arranque (antes se mandaba
+  `onSurfaceChanged` en cada redimensionado y los toques dejaban de acertar); `PVZ2_LIVE_RESIZE=1` para experimentos.
+  `keep_game_aspect()`: al restaurar, la ventana toma la proporción del juego. La ventana nace con `SDL_WINDOW_MAXIMIZED`
+  si `[video] maximized=1` y no es pantalla completa. `[present]` se anuncia de nuevo si cambia la textura o su tamaño.
+- `include/pvz2native/config.h` + `src/config.cpp` (copias `.pre-m0845-maximized.bak`): opción `[video] maximized` (1 por defecto).
+
+## 2026-12-11/12 — M0.8.45 (segunda parte): cierre seguro, Esc = atrás, cursor propio, imports y Java en bloque
+- **Causa de los "cierres con fallo"** (Egipto 20:27, juego2 20:46): al pulsar Esc, `exit(0)` ejecutaba los destructores
+  estáticos; el de `SpinLockImpl` de dynarmic (código generado con Xbyak) devolvía su página a RW mientras hilos del
+  juego seguían haciendo LDREX/STREX → violación de acceso EXECUTE (capturada por la caja negra: página de 1 MiB RW,
+  retorno en el `.exe` junto a `InitOnceBeginInitialize`, código `0xC3` = `ret` generado).
+  - `dynarmic/src/dynarmic/common/spin_lock_x64.cpp` (copia `.pre-m0845-leak.bak`): `SpinLockImpl& impl = *new SpinLockImpl;` (nunca se destruye).
+  - `src/main.c` (copia `.pre-m0845-quit.bak`): Esc → BACK de Android (`pvz2_input_push_back_button`, registro tipo 5 +
+    3×0xDEADBEEF, de `UIBackButtonEvent.Serialize`); la X → `pvz2_session_suspend_for_exit` (Native_applicationWillResignActive
+    + Native_applicationDidEnterBackground, que solo encolan eventos, + 2 frames) y `fflush(NULL)` + `_Exit(0)`; durante el
+    arranque, salida inmediata. Nunca más `exit()`.
+  - `src/session.cpp`, `include/pvz2native/pvz2_session.h`, `src/dex/jni_env.cpp` (`find_native_method_by_name`),
+    `src/input/input_queue.cpp` (+ `.h`), `src/dex/hooks/android_game_app.cpp` (registro tipo 5 en el log).
+- `src/diagnostics/crash_handler.cpp` (NUEVO): caja negra (manejador vectorizado + filtro): código, dirección, tipo de
+  acceso, estado de la memoria (libre/reservada/comprometida, tamaño de la reserva), registros y minivolcado `crash_*.dmp`.
+- `src/gfx/cursor.cpp`: cursor propio dibujado en código (flecha blanca 48 px con borde negro y sombra, 4x4 muestras),
+  si no hay `cursor.svg`+`resvg.dll`; `[paths] cursor = system` deja el de Windows.
+- Rendimiento: `[perf]` cada 10 s (session.cpp); la vigilancia de memoria del contexto de recursos ya no se arma por
+  defecto (`PVZ2_WATCH_RESOURCE_CONTEXT=1`) y una vigilancia agotada devuelve sus páginas a la tabla directa
+  (`remap_watched_pages`): antes, una página de variables globales calientes iba por el camino lento TODA la partida.
+- Cargador (`elf32_loader.c`, `elf_loader.h`, copia `.pre-m0845-weak.bak`): símbolos WEAK de función sin definición ni
+  manejador → 0, como el enlazador de Android (los 21 `Anzu_*`, anuncios dentro del juego).
+- Imports nuevos (censo estático, `analisis/missing_imports.py`, copias `.pre-m0845-imports.bak`): `__FD_SET_chk`,
+  `__FD_ISSET_chk`, `__cmsg_nxthdr`, `__get_h_errno`, `getservbyname`, `recvmmsg`/`sendmmsg` (EBADF), `openat`, `unlinkat`,
+  `fdopendir` (ENOTSUP), `ftruncate64`, `fchown`, `mkfifo` (EPERM), `utimes`, `statvfs` (ENOSYS), `fileno`, `swprintf`,
+  `strtold(_l)`, `wcstod/f/ld/ll/ull/ul`, `mbsnrtowcs`, `wcsnrtombs`, `wcscoll_l`, `wcsxfrm_l`, `__ctype_get_mb_cur_max`.
+  `vswprintf` leía el formato ancho como estrecho (solo veía "%"): ahora decodifica UTF-32→UTF-8→UTF-32.
+- Respuestas Java (censo `[jni-census]` en GetMethodID; copias `.pre-m0845-java.bak`): Glu `sendHTTPRequest`/`downloadFile`
+  (→ código -1 como un móvil sin red), `getAgeRange` (→ puerta de edad), `showWebView` (→ error), `md5` (RFC 1321,
+  verificado contra hashlib), `getLocale` (""), `isNewInstall`, `privateFilePath()` SIN argumento (de ahí venía la
+  carpeta `userdata/&N`, E-R05), `getScreenSize` real; `Graphics_GetPointSizeInPixels` 1.0 (antes 0.0), `GetSafeRect`,
+  `Diag_GetMemory*` (heap del juego), `Device_ExitToHome/KillApplication`, `getTimezone` ("UTC+01:00");
+  `NewDirectByteBuffer` guarda la capacidad y `GetDirectBufferCapacity` devuelve un jlong correcto.
+- Censo Java: 110 métodos sin respuesta → 77 tras el lote.
+- `src/runtime/guest_heap.cpp` + `include/pvz2native/runtime/guest_heap.h` (copias `.pre-m0845-smallbins.bak`): listas de
+  bloques libres por clase de 16 bytes hasta 1 KB (tope 8 192 por clase); se vacían al árbol antes de declarar memoria
+  agotada (también en `alloc_aligned`, segundo intento); desactivadas con la cuarentena de diagnóstico.
+- `src/runtime/dynarmic_config.cpp` (copia `.pre-m0845-rdtsc.bak`): el perfilador de imports usa el TSC (`__rdtsc`,
+  calibrado contra steady_clock) y separa el tiempo del hilo de la ventana (`window thread only`).
+- `D:\PVZ2PC` organizado: `JUGAR\Jugar.bat` (usa `.\pvz2native.exe`: en algunos entornos cmd no busca en la carpeta actual),
+  `PARTIDA_GUARDADA`, `logs_compilacion`, `pruebas\_antiguas`, `LEEME_MAPA_CARPETAS.txt`.
+- `include/pvz2native/config.h`, `src/config.cpp`, `src/runtime/dynarmic_config.cpp` (copias `.pre-m0845-cpuacc.bak`):
+  `[cpu] accuracy = safe|auto` (auto = las 3 optimizaciones de coma flotante de yuzu) y `[cpu] ignore_global_monitor`
+  (apagado). Medido: sin ganancia (T-M0.8.45e). Por defecto `safe`.
+
+## 2026-12-12 — M0.8.46: 60 FPS en la pantalla pesada (fastmem + estado GL propio) y herramientas para ver sin monitor
+Builds (todas BUILD SUCCESSFUL, registros en `D:\PVZ2PC\logs_compilacion\`): `pvz2_build_m0845p.log` (muestreador con
+exports), `m0846a` (fastmem), `m0846b` (muestreador: quién hace cada llamada al sistema), `m0846c` (muestreador: primer
+marco de pvz2native.exe en la pila), `m0846d` (estado GL propio), `m0846e` (captura bajo demanda). Comando de siempre:
+`cmd /c "call compile-msvc.bat" > D:\PVZ2PC\logs_compilacion\pvz2_build_<id>.log 2>&1`.
+- **Fastmem de dynarmic** (copias `.pre-m0846-fastmem.bak` de `config.h`, `config.cpp`, `elf_image.h`, `elf32_loader.c`,
+  `dynarmic_config.cpp`, `crash_handler.cpp`):
+  - `elf32_loader.c`: en Windows la memoria del juego ya no es un `calloc`: se RESERVAN 4 GiB + 64 KiB de direcciones
+    (`VirtualAlloc MEM_RESERVE`, no gasta RAM) y se CONFIRMAN solo `mem_size + PVZ2_MEM_GUARD_SLACK` (lo mismo que daba
+    calloc). Nuevo campo `mem_fastmem_window` en `pvz2_elf_image_t`; se libera con `VirtualFree`. Si la reserva falla,
+    vuelve a `calloc` y el fastmem queda apagado (lo dice el registro).
+  - `dynarmic_config.cpp`: `build_page_table()` decide el fastmem una vez, antes del primer Jit: `UserConfig.fastmem_pointer
+    = img->mem` y `recompile_on_fastmem_failure = true`. La tabla de páginas sigue como camino de respaldo: un acceso fuera
+    de la memoria del juego falla una vez y dynarmic retraduce ese bloque por el camino lento (mismo comportamiento que
+    antes). Se apaga solo con `[cpu] fastmem = 0`, sin la ventana de 4 GiB o con cualquier vigilancia de memoria
+    (`PVZ2_WATCH_RESOURCE_CONTEXT/JNI_ENV/FILE_DRIVER`, que funcionan quitando páginas de la tabla). Registro:
+    `[cpu] fastmem on/off: <motivo>`.
+  - `config.h/.cpp`: `[cpu] fastmem` (por defecto 1).
+  - `crash_handler.cpp`: la caja negra ignora los fallos de acceso ESPERADOS del fastmem (destino dentro de la ventana y
+    instrucción en memoria privada = código traducido); los demás se siguen registrando igual.
+- **Estado GL propio** (`libgles.cpp`, copia `.pre-m0846-glshadow.bak`): el programa activo, la unidad de textura activa,
+  la textura 2D de cada unidad (32) y el framebuffer se copian de las llamadas GL del juego en vez de preguntarlos al
+  driver en CADA dibujo (`glGetIntegerv` x2-4 y `glGetError` x2 por `glDrawArrays`, `GL_CURRENT_PROGRAM` por
+  `glUniformMatrix4fv`, `GL_FRAMEBUFFER_BINDING` por `glBindFramebuffer`). `glDeleteTextures/glDeleteFramebuffers` ponen a
+  0 lo que estaba enlazado, como hace GL. Nuestros `glGetError` de diagnóstico solo corren en los primeros 4 000 controles
+  (arranque y primeras pantallas) o siempre con `[gl] strict = 1`; los `glGetError` del propio juego siguen llegando al
+  driver (no se oculta ningún error al juego). Motivo: con la "optimización multihilo" del driver de NVIDIA cada consulta
+  obliga al hilo del juego a esperar al hilo del driver (`SetEvent` + `GetExitCodeThread`, dos llamadas al sistema).
+- **Muestreador** (`sample_profiler.cpp`, copias `.v1.bak` y `.v2.bak`): además del reparto por módulo, agrupa por la
+  función exportada más cercana, dice qué función llamó a cada llamada al sistema (`[rsp]` en el stub) y cuál es el primer
+  marco de `pvz2native.exe` en la pila (copia 96 palabras de pila con el hilo suspendido). Solo con `PVZ2_SAMPLE_PROFILE=1`.
+- **Captura bajo demanda** (`main.c`, copia `.pre-m0846-snapreq.bak`): con `PVZ2_SNAPSHOT_ON_REQUEST=1`, si aparece un
+  archivo `snapshot.request` en la carpeta de trabajo, el juego guarda `snapshot_frame_<n>.png` leyendo el back buffer de
+  GL y borra el archivo (se mira cada 30 frames). Funciona con el monitor apagado, cuando las capturas de ventana solo dan
+  imágenes viejas o negras (E-R08).
+
+## 2026-12-12 — M0.8.46 launcher: Ajustes reales, tema oscuro completo y captura sin pantalla
+Copias: `App.xaml.cs.pre-m0846-capture.bak`, `MainWindow.xaml.cs.pre-m0846-capture.bak`, `*.pre-m0846-ui.bak` (`App.xaml`,
+`MainWindow.xaml`, `MainWindow.xaml.cs`, `Models.cs`, `VersionCatalog.cs`). Build: `dotnet build .\Launcher\Pvz2Pc.Launcher\Pvz2Pc.Launcher.csproj -c Release` → 0 errores, 0 advertencias.
+- `--captura <archivo.png> [--pestana <nombre>]` (`App.RunCapture`): dibuja la ventana en un PNG con WPF y se cierra, sin
+  el aviso de "ya está abierto" ni el diálogo de importar partida (`MainWindow.SuppressStartupDialogs`). Funciona con el
+  monitor apagado. Así se han revisado las 6 pestañas.
+- **Ajustes** (`GameSettings` en `state.json`, valores validados contra listas fijas): ventana maximizada, pantalla completa,
+  cursor propio (apagado → `[paths] cursor = system`), límite de FPS (30/60/120/144), idioma (es_ES/en_US), modo rápido
+  (`[cpu] fastmem`) y registro detallado (`[log] verbose` + `input`). Se escriben en el `config.ini` de la sesión al pulsar
+  JUGAR. Las claves que un motor antiguo no conoce se ignoran (config.cpp), así que no rompe versiones viejas.
+- Tema: desplegable oscuro (antes una caja blanca casi ilegible), interruptores, barras de desplazamiento oscuras, brillo
+  del sol con degradado radial (antes un desenfoque recortado en cuadrado) y franjas de césped en el panel de inicio.
+- Mods: si no hay ninguno, explica qué hacer. Catálogo: dos líneas por versión (sin texto cortado).
+- Textos corregidos: la 13.5.2 ya no dice "compatibilidad pendiente" ni "el motor no tiene huella 13.5.2" (es la que se
+  juega); la versión del motor se lee de `VERSION.txt` junto al ejecutable en vez de ir escrita a mano; novedades de M0.8.46.
+- Hallazgo: el acceso directo del escritorio "PVZ 2 PC Native Launcher" abre
+  `%LOCALAPPDATA%\PVZ2PCNative\Launcher\RepairBuild\` (publicación del 8-11-2026): ninguna mejora del launcher posterior
+  llegaba al usuario. Pendiente: publicar la versión nueva ahí (guardando la vieja).
+
+## 2026-12-12 — M0.8.46 (cierre): revisión independiente, arreglos, JUGAR actualizado y launcher publicado
+- **Revisión** (workflow `wf_f1662abe-b79`: 4 revisores por dimensión + 1 verificador que intenta refutar cada hallazgo; 17
+  agentes): 13 hallazgos → **5 confirmados** (1 medio, 4 bajos), 8 refutados. Todos corregidos (build `pvz2_build_m0846g.log`):
+  1. (medio) `libgles.cpp`: los errores de subida de texturas (`glCompressedTexImage2D`, ETC1→RGB8) se comprueban SIEMPRE
+     (`report_gl_error(..., always=true)`); el tope de 4000 queda solo para los dibujos (se agota hacia la pantalla de título).
+  2. `crash_handler.cpp` + `elf32_loader.c`: la ventana del fastmem se anula (`pvz2_crash_set_fastmem_window(NULL,0)`) antes
+     del `VirtualFree`; límites atómicos (alto antes que bajo al registrar, bajo primero al anular). Antes, si el arranque
+     fallaba con un hilo del juego aún vivo, sus fallos sobre memoria liberada no dejaban rastro en la caja negra.
+  3. `sample_profiler.cpp` (copia `.v3.bak`): solo copia la pila si la región está confirmada y sin `PAGE_GUARD`/`NOACCESS`.
+  4. `sample_profiler.cpp`: `nearest_export` fija la DLL (`GetModuleHandleEx` + `FreeLibrary`) mientras lee sus cabeceras.
+  5. `main.c`: la captura bajo demanda solo se hace si `snapshot.request` se pudo borrar; si no, lo avisa y se desactiva.
+- **Heap** (`guest_heap.h/.cpp`, copias `.pre-m0846-oplog.bak`): el registro forense de operaciones pasa de `std::deque` a un
+  búfer circular fijo de 16 384 entradas (`OpLog`). La `deque` de MSVC guarda un solo elemento de 24 bytes por bloque, así
+  que cada `malloc`/`free` del juego hacía otras dos operaciones del heap de Windows.
+- **strcmp/wcscmp & cía** (`libc_string.cpp`, copia `.pre-m0846-cmpfast.bak`): `compare_bytes`/`compare_wide` leen directamente
+  la memoria mientras ambos textos están dentro de ella; fuera, el camino de siempre (mismo resultado exacto).
+- **JUGAR**: `D:\PVZ2PC\JUGAR\pvz2native.exe` = m0846g (SHA-256 `2b05ed4388fc3213cc22f526dfd9987b6bd835fea7f592674e9db8a3922b4981`,
+  verificado tras copiar); la anterior en `JUGAR\anteriores\pvz2native_M0.8.45_m0845k.exe` (+ su VERSION.txt); `VERSION.txt`
+  actualizado; mapa de símbolos en `D:\PVZ2PC\logs_compilacion\pvz2native_m0846g.map` (para resolver direcciones de un fallo).
+- **Launcher publicado** donde apunta el acceso directo del escritorio: `dotnet publish -c Release -r win-x64 --self-contained true`
+  a `%LOCALAPPDATA%\PVZ2PCNative\Launcher\RepairBuild\`. ERROR MÍO: el renombrado previo de la carpeta vieja (copia de
+  seguridad) falló con "acceso denegado" y, al ir encadenado con `;`, la publicación sobrescribió el launcher del 8-11-2026
+  sin copia. Era una versión obsoleta y no contenía datos (perfiles/partidas están en `state.json` y en otras carpetas,
+  comprobado intacto), pero se perdió. Ver ERRORES.md E-R09.
+
+## 2026-12-12 — M0.8.46 detector de tirones ([hitch]) (build `pvz2_build_m0846h.log`, NO pasado a JUGAR)
+- `sample_profiler.cpp` (copia `.v4.bak`) + `main.c`: `pvz2_sample_frame_boundary()` marca el final de cada frame (y uno
+  antes de arrancar la sesión, así el arranque cuenta como un "frame" largo). Con `PVZ2_SAMPLE_PROFILE=1`, cada frame de
+  200 ms o más imprime `[hitch] frame N took X ms`: reparto por módulo, RVAs de pvz2native.exe y funciones del sistema de
+  ESE frame. Sin la variable no hace nada (dos comprobaciones de puntero nulo por frame).
+
+## 2026-12-12 — M0.8.46 perfil de funciones del JUEGO y menos coste por import (build `pvz2_build_m0846i.log`, NO en JUGAR)
+Copia: `dynarmic_config.cpp.pre-m0846-guestprof.bak`.
+- `dynarmic_config.cpp`: `g_window_guest_regs` (registro del Jit que ejecuta AHORA el hilo de la ventana; se guarda en cada
+  `Run()` de `run_jit_sliced`/`run_nested` con `WindowRegsScope`, no por instrucción) y `pvz2_guest_symbolize(pc)` (símbolos
+  FUNC de las tablas dinámicas de todos los módulos, ordenados una vez: "libPVZ2.so!Nombre+0x1c" o "libPVZ2.so+0x... (after X)").
+- `sample_profiler.cpp`: cada muestra en código traducido guarda el PC del juego; `[hitch]` y el informe de 10 s añaden
+  "guest functions" y "guest hot PCs".
+- Imports: `pc_sample`, `gl_strict` y el perfil de imports se leen UNA vez (`g_hot_flags` en `build_import_handler_cache`) en
+  vez de en cada llamada (hasta 130 000 por frame en las cargas).
+
+## 2026-12-13 — Sandbox Toolkit: panel local de diagnóstico (primera rebanada compilable)
+
+- Se guardó una copia verificable previa de los ocho archivos que esta tarea podía modificar en
+  `_task_backups/SandboxToolkit-20261213/`; cada SHA-256 coincide con el manifiesto.
+- Launcher: se añadió el interruptor opcional por perfil y se guarda en la configuración del próximo lanzamiento.
+  La salida del Toolkit se limita al directorio único de la sesión/perfil.
+- Motor: se añadió el panel anfitrión F8, con navegación de teclado, diagnóstico de frames/FPS/estado del runtime y captura
+  de pantalla bajo demanda. La captura se guarda en la carpeta de la sesión de ese perfil.
+- El panel no escribe `pp.dat`, `local_profiles` ni `userdata`; tampoco cambia monedas, gemas, soles o gameplay. Las
+  categorías no implementadas se identifican como no disponibles. El interruptor está apagado por defecto.
+- Se aisló el estado OpenGL del panel, incluidos FBO, matrices, arrays y el VBO enlazado, para que el texto generado desde
+  memoria anfitriona no se interprete como un desplazamiento de un VBO del juego.
+- Esto es una herramienta integrada de diagnóstico, no un cargador dinámico de mods ni una API pública de mods.
+  `tools/mod_manager.py` sigue preparando overlays de recursos que el runtime no monta.
+- World Keys clásicas: no implementadas en este cambio. El progreso actual solo contiene `PlayCount`, que confirma que
+  se jugó un nivel, no que se completó; todavía no hay un paquete histórico 5.2.1 comprobado para validar los eventos y
+  recompensas originales. No se concedieron llaves ni se editaron perfiles.
+- Build nativo de desarrollo en `build-win64-sandbox-20261213/`; no sustituye el binario histórico M0.8.46g. La interfaz
+  compilada del Launcher está en `build-launcher-sandbox-20261213/`.
+
+
+### Addendum forense — rastros de World Keys en el paquete 13.5.2
+
+- Búsqueda acotada de solo lectura: no hay un APK/XAPK/OBB 5.2.1 en GameVersions, Backups, Downloads ni en la carpeta del proyecto.
+  El paquete instalado contiene un OBB RSB de 13.5.2 y su `libPVZ2.so`.
+- El ELF conserva cadenas `feature_worldkeys`, `feature_grant_worldkeys`, `WorldKeysCollected`, `CollectableWorldKey`,
+  `world_trophy_<mundo>` y `played_gargantuar_<mundo>`.
+- El índice RSB del OBB actual conserva recursos nombrados `WORLDKEY_ICON_KEY_<mundo>`, `WORLDKEY_HUD`,
+  `WORLDKEY_GRANT_IMAGE` y `WorldKeyGiftDialog.rton`.
+- Estas son piezas originales reutilizables y una pista concreta para la siguiente ingeniería inversa. No prueban por sí solas
+  que la lógica 1.7–5.2.1 siga ejecutándose ni que `played_gargantuar_*` signifique victoria. El guardado legible examinado
+  no incluye esos marcadores; `PlayCount` sigue sin demostrar finalización. No se modificó ningún guardado.
+
+
+### Addendum — contraste de reglas con datos 13.5.2
+
+- Se inspeccionó el índice RSB del OBB instalado y se decodificaron de forma puntual, en una carpeta temporal ajena al proyecto,
+  `WORLDMAPLIST.RTON`, `WORLDMAPDATA.RTON`, `GAMEFEATURES.RTON`, `COLLECTABLETYPES.RTON` y niveles Egypt/Pirate.
+- `COLLECTABLETYPES.RTON` conserva los tipos originales `CollectableWorldKey`, con icono, sonido de caída/recogida y diálogo
+  por mundo. `WORLDKEYGIFTDIALOG.RTON` también existe.
+- El mapa actual contiene `key_gate` como nodos de retos y `WORLDMAPLIST.RTON` encadena los mundos mediante
+  `*_stargate_start`. Son datos del sistema 13.5.2; no equivalen automáticamente al sistema clásico de llaves.
+- En `egypt25.rton`, la recompensa actual es `worldtrophy: worldkey_pirate` y desbloquea `pirate_stargate_start` más
+  `world_trophy_egypt`. `egypt8.rton` es un nivel actual distinto y no contiene recompensa de World Key. Por tanto, no
+  se deben reutilizar las reglas actuales como si fueran las del Gargantuar clásico.
+- Resultado: ya se conocen recursos originales reutilizables y la diferencia entre el flujo lineal actual y los rastros
+  heredados. Falta confirmar cómo se reactiva la lógica antigua y qué registro de guardado acredita una victoria. El modo
+  clásico y la migración retroactiva siguen sin habilitarse.
+
+
+## 2026-12-13 — Continuación World Keys: referencias ELF y verificación
+
+- Confirmado de nuevo el SHA-256 del libPVZ2.so 13.5.2: D76027827C303063A7A704C3BDFD97A2C9169DC2E4AD003EF43861B6F6A280AF.
+- LIEF ubica feature_worldkeys (.rodata VA 0x005B6EF8), feature_grant_worldkeys (0x005C6B88) y played_gargantuar_egypt (0x00646875) en el ELF. Los nombres aparecen referenciados por una tabla de cadenas en .data.rel.ro; un barrido de materializaciones directas no encontró referencias directas desde código para las dos banderas. Eso no demuestra que estén muertas: el motor puede acceder a ellas mediante su registro genérico.
+- En los datos 13.5.2, feature_unlock_world_<mundo> abre el correspondiente *_stargate_start; los niveles actuales asignan trofeos/llaves temáticas. Esta estructura no acredita el inventario clásico ni permite inferir el nivel histórico que entregaba cada llave.
+- Por seguridad, todavía no se activó ninguna bandera, no se concedieron llaves y no se tocó ningún guardado. La migración retroactiva requiere identificar una marca de victoria fiable y las IDs históricas exactas de los niveles.
+
+Historial contrastado: [World Key](https://plantsvszombies.wiki.gg/wiki/World_Key), [versión 1.7](https://plantsvszombies.wiki.gg/wiki/Plants_vs._Zombies_2/Version_1.7) y [historial de actualizaciones](https://plantsvszombies.wiki.gg/wiki/Plants_vs._Zombies_2/Update_history). La fuente describe el sistema clásico 1.7–5.2.1 como una llave obtenida al vencer el nivel Gargantuar de cualquier mundo y utilizable para escoger mundo; 5.3.1 dio una cadena de 10 llaves tras Egipto - Día 8 y 8.9.1 introdujo la progresión lineal posterior.
+
+## 2026-12-13 — Sandbox Toolkit: exportación de métricas CSV
+
+- Se añadió una acción funcional en la pestaña Diagnóstico del panel F8: exporta las hasta 120 muestras recientes de intervalos entre inicios de frame a `sandbox_frame_intervals_<epoch>_<suffix>.csv` bajo `sandbox_data` del perfil activo.
+- El archivo se crea con modo exclusivo para no sobrescribir exportaciones anteriores. Incluye `sample_index`, `interval_ms` y `over_33_3_ms`; el panel presenta el nombre o el error. ENTER y clic ejecutan la exportación.
+- El intervalo incluye esperas/presentación y no identifica por sí mismo CPU o GPU. No se modifican `save`, `userdata`, saldos ni memoria del juego.
+- Se trabajó sobre la copia aislada de C: (sin recopiar el árbol completo). Antes de integrar se guardó `pvz2native/src/mods/sandbox_toolkit.cpp` en `_task_backups/SandboxMetricsCsv-20261213/`; SHA-256 original y backup: `E44D839931738253FEBD19BCB3C589C464615F041F4B83BDA60005A4CCE77EDA`.
+- Fuente integrada en D: y verificada contra el candidato compilado: SHA-256 `CEB98FC451525100E4FC254B5D25FD844B737E8297B8693274FA35E6E1269334`.
+- Compilación Release x64 en C: con Visual Studio 2022: exit 0. No hubo warning en el archivo modificado; MSBuild mantiene el warning `MSB8029` por la ruta de build bajo Temp.
+- El ejecutable de prueba queda solo en C: (`pvz2native.exe`, 7,607,296 bytes, SHA-256 `F8D8956ADB9C85ACDD033EB1ED6C824C9365AFC16C34553CD2F151C387C35267`); no sustituye ningún binario de D: ni el histórico M0.8.46g.
+
+## 2026-12-13 - Downloader: unique partial files per attempt
+
+- Source review: the final XAPK is already preserved when present; its size/SHA-256 are checked and `File.Move(..., overwrite: false)` prevents replacement. The actual risk was a shared `finalPath + ".partial"` opened with `FileMode.Create`, allowing parallel attempts to truncate or interfere with an earlier partial.
+- `Launcher/Pvz2Pc.Launcher/DirectPackageDownloader.cs`: each attempt now reserves a random file under the downloads directory with `FileMode.CreateNew` and `FileShare.None`. Failure cleanup only targets the partial created by that attempt; old partials and final XAPKs are not reused or overwritten.
+- Source backup: `_task_backups/DirectDownloader-20261213/DirectPackageDownloader.cs`, SHA-256 `409BA3FB1942A27D12ACBF6FA1EE3C1359D3217E65A7FDE8157ACE6686359D8E`. Current source SHA-256: `04C5B8D9EE9E575BF8FAF428C4C16286ED16DABEAF3A3E6146C3C73BB931E70D`.
+- `AUTONOMOUS_PROGRESS.md`, `IMPLEMENTATION_LOG.md`, and `TEST_REPORT.md` were also backed up before updating; each backup was hash-verified.
+- The change was built from D: with artifacts directed to C:. No published Launcher, downloaded package, Launcher state, profile, or save was modified.
+
+## 2026-12-13 - Sandbox Toolkit: 60 FPS frame-budget metric
+
+- `pvz2native/src/mods/sandbox_toolkit.cpp` retains the existing `over_33_3_ms` CSV column in place and appends `over_16_7_ms`. The Diagnostics page shows both thresholds and their counts; the export button hitbox was moved to match the compact layout.
+- The 16.7 ms value is a frame-start interval including presentation/waits. It is an alert against the 60 FPS budget, not CPU/GPU attribution.
+- Work used the existing isolated C: mirror. Before integration, D: source was backed up at `_task_backups/Sandbox60FpsThreshold-20261213/pvz2native/src/mods/sandbox_toolkit.cpp`, SHA-256 `CEB98FC451525100E4FC254B5D25FD844B737E8297B8693274FA35E6E1269334`. Integrated source SHA-256 `24257141F92895552EE389A42BE4356645BD6006D33076446E83376CE830D4AC` matches the built candidate.
+- CMake Release build in `C:\Users\mark1\AppData\Local\Temp\PVZ2PC_SandboxToolkit_Build_20261213` succeeded (exit 0). MSB8029 warnings remain because that build directory is in Temp. The development executable is 7,607,296 bytes, SHA-256 `B2652D7E248D9D98F571E4CBFF609806BCD20D7E7225D300B25D842F98D0B3B2`; it was not copied into D: build outputs or installed over M0.8.46g.
+
+## 2026-12-13 - Mummy Memory evidence checkpoint
+
+- The wiki describes international Mummy Memory levels on Ancient Egypt Days 7, 16, and 23; players flip Camel Zombie signs and match symbols. It says the levels were removed in 6.7.1 and replaced with normal levels. The Chinese version lists Days 6 and 12.
+- Local 13.5.2 index scan found no resource names containing `mummy`, `memory`, or `brainbuster`; it did find Camel Zombie board-flip artwork. This does not establish that the minigame logic or original level data remain.
+- Repo tools contain RSB name/index readers but no identified RTON decoder. The decoded current Egypt levels in the earlier research folder are not proof of the old minigame levels.
+- Status: BLOCKED for faithful recovery until historical level/script data can be verified. No substitute minigame was added and the OBB was not modified.
+- References: https://plantsvszombies.wiki.gg/wiki/Mummy_Memory and https://plantsvszombies.wiki.gg/wiki/Plants_vs._Zombies_2/Update_history
+
+## 2026-12-13 - Launcher Mods: manifest inventory only
+
+- Added `Launcher/Pvz2Pc.Launcher/ModManifestInventory.cs` and updated `MainWindow.xaml.cs` / `MainWindow.xaml` so the Mods tab parses each first-level `mod.json`, reports folders without manifests and malformed manifests, checks essential schema/id/files fields, and skips reparse-point directories/manifests. It caps manifest size at 1 MiB.
+- The UI labels results as parsed manifests, not loadable mods. It does NOT validate referenced files/paths or their hashes, resolve installed dependencies, evaluate a selected game version, or mount content. No activation controls were added.
+- Backups: `_task_backups/ModManifestInventory-20261213/Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs` SHA-256 `F195B5BFC8DB63C265BF6E0338657A68C39575D72E685AFA18DADD3253B79B1E`; `MainWindow.xaml` SHA-256 `534316265E98EA5D0A1329979842298EAD7115F3ED4D794FB9645EC21E8FA009`. `ModManifestInventory.cs` was a new file.
+- Launcher Release build artifacts were directed to `C:\Users\mark1\AppData\Local\Temp\PVZ2PC_LauncherModInventoryFinal_20261213_e8c0813e44a642758de625a0b7ac2dd3`; exit 0, 0 warnings, 0 errors. DLL: 261,632 bytes, SHA-256 `CDD612884714C1A6937607BB49B0A19EB381ADA9F85D9D1E7DD2AEF6C40C5AAC`.
+- Temporary C# smoke harness in `C:\Users\mark1\AppData\Local\Temp\PVZ2PC_ModInventorySmoke_20261213_51804bfbc7b84826bbdb2c010633a7e5` passed valid, missing, malformed, mismatched-id, and optional-null-hash cases; it verified the manifest source bytes were unchanged. It did not open the WPF window or mount a mod.
+
+## 2026-12-13 - Store policy and native asset path review
+
+- EA's official PvZ Mod Policy: https://help.ea.com/en/articles/plants-vs-zombies/mod-policy/. It supports mods for most PvZ games, with restrictions: no commercial profit/fees or in-mod monetary transactions; do not bypass official monetization/access gates or unlock premium content/currency in the live official vanilla game; no game-file redistribution for premium titles; restrictions on publishing platforms and promotion with EA/PopCap marks/art. The policy says it does not apply to Chinese versions.
+- Current `purchase_driver.cpp` returns `CanMakePayments=false`, rejects `RequestPayment`, and has no product catalogue. No store UI, catalogue of project-authored goods, or runtime mod mount was added. A local store should wait for original project content and a real isolated mount path; no EA currency/premium goods should be used.
+- Read-only native path review: `Resources_GetAssetFileInfo` first checks the translated host path, then returns an offset/size from `RsbIndex`; `Resources_GetAssetFileSize` currently reads the RSB index only. A future overlay therefore needs a profile-scoped root, safe path mapping and matching overrides in both hooks, plus a test proving the original OBB is untouched. No engine source was modified in this review.
+
+
+## 2026-12-13 - Optional native resource overlay
+
+- Added pvz2native/src/runtime/resource_overlay.cpp and its header. The resolver maps guest asset names under an explicitly configured root, checks canonical containment, reports the real size, and rejects traversal, unsafe Windows names, No_Backup, overlay metadata, main.rsb, and OBB files.
+- Added optional [mods] resource_overlay configuration. Empty is the default. Resources_GetAssetFileInfo and Resources_GetAssetFileSize share this resolver and fall back to the existing RSB index on a miss.
+- Updated mods/README.txt to distinguish staging from Launcher install/activation. Launcher config/state and all game data remain unchanged.
+- Verified pre-edit backups under _task_backups/NativeResourceOverlay-20261213/ by SHA-256.
+- Build: CMake Release pvz2native clean-first build in C:/Users/mark1/AppData/Local/Temp/PVZ2PC_SandboxToolkit_Build_20261213 -> exit 0. Existing MSB8029 and MSVC warnings remain. New artifact: 7,620,608 bytes, SHA-256 0BACF389463E1C384A07D9A20749E0A6D2009995C740ED5C310C675A55F9A553. Previous temporary EXE preserved with SHA-256 B2652D7E248D9D98F571E4CBFF609806BCD20D7E7225D300B25D842F98D0B3B2.
+- Isolated MSVC harness passed 11 resolver cases plus config default/relative/absolute handling; symlink escape test passed. py -3.14 -m unittest discover tools/tests -v -> 29/29 PASS.
+- Game asset override and gameplay were not tested; no game was started.
+
+- Build diagnostic: the first incremental attempt failed with LNK2019 for resource_overlay::resolve; CMake had the new source in the generated project, and the clean-first rebuild compiled it and linked successfully.
+
+## 2026-12-13 — Launcher resource overlay por perfil
+
+- Archivos: `Launcher/Pvz2Pc.Launcher/ResourceOverlayPackage.cs` (nuevo), `MainWindow.xaml`, `MainWindow.xaml.cs`, `Models.cs`, `LauncherStore.cs`, `mods/README.txt`.
+- La pestaña Mods permite importar una carpeta de overlay staging. Solo copia recursos enumerados y validados por el manifiesto a un almacén separado por perfil y GameBuild. La selección/activación queda en el `state.json` del Launcher; los perfiles antiguos reciben valores vacíos por defecto y no se cambia su partida.
+- El overlay queda desactivado después de importar. Al iniciar, si el perfil lo activó, el Launcher revalida esquema, versión del juego, rutas, duplicados y hashes, registra el manifiesto en el log/sesión y agrega `resource_overlay` a la configuración temporal. Si está desactivado no se emite esa clave.
+- Se preservan los archivos de usuario existentes. La importación no edita OBB, saves, ELF ni M0.8.46g.
+- Backup previo verificado por SHA-256: `_task_backups/LauncherOverlayActivation-20261213/` (incluye `mods/README.txt`).
+- Build x64 Release en copia C: aislada: `dotnet build ... --configuration Release --output ... --verbosity minimal` -> exit 0, 0 warnings, 0 errors. El primer intento contra el árbol D: mezcló `obj` histórico y el temporal; no se limpiaron ni borraron esos artefactos. El build final usó una copia de fuentes sin `obj/bin`, cuyos cinco archivos modificados se verificaron iguales por SHA-256.
+- Tests: harness de validación/importación -> 8 PASS; `py -3.14 -m unittest discover tools/tests -v` -> 29/29 PASS.
+- Launcher UI y juego con asset overlay: no ejecutados. El binario compilado es un artefacto C: temporal de desarrollo, no un release ni una prueba de juego.
+## 2026-12-13 — Sandbox Toolkit: historial de intervalos de frame
+
+- `pvz2native/src/mods/sandbox_toolkit.cpp`: historial circular de intervalos ampliado de 120 a 3.600 muestras (hasta ~60 segundos a 60 FPS). La vista muestra muestras actuales/capacidad; el CSV existente conserva el orden cronológico.
+- Backup anterior al cambio: `_task_backups/SandboxFrameHistory-20261213/`, SHA-256 del CPP original `24257141F92895552EE389A42BE4356645BD6006D33076446E83376CE830D4AC`.
+- Build: comando `cmake --build C:\Users\mark1\AppData\Local\Temp\PVZ2PC_SandboxToolkit_Build_20261213 --config Release --target pvz2native --parallel 2` (usando CMake de Visual Studio 2022) -> exit 0. MSB8029 existente advierte que el build está bajo Temp; no aparecieron errores de compilación. El build regeneró headers SDL y recompiló dependencias antes de enlazar el runtime.
+- Nuevo binario temporal: 7,620,608 bytes, SHA-256 `CB6ACBEFE940DB549FC575CEC2C3E7AD1525104576673985D65729AD49801BC2`. El EXE anterior y su map/z.dll se preservaron en `C:/Users/mark1/AppData/Local/Temp/PVZ2PC_SandboxToolkit_Preserved_20261213_0BACF389/`; hashes comprobados.
+- No se inició PvZ2; el buffer más largo y la exportación no se probaron en una sesión real. Este cambio aumenta observabilidad, no FPS.
+Exact commands for this cycle:
+- `dotnet build C:\Users\mark1\AppData\Local\Temp\PVZ2PC_LauncherOverlayActivation_20261213\source\Pvz2Pc.Launcher.csproj --configuration Release --output C:\Users\mark1\AppData\Local\Temp\PVZ2PC_LauncherOverlayActivation_20261213\out-isolated --verbosity minimal` -> PASS.
+- `dotnet run --project C:\Users\mark1\AppData\Local\Temp\PVZ2PC_LauncherOverlayActivation_20261213\overlay-tests\OverlayTests.csproj --configuration Release` -> 8 PASS.
+- `py -3.14 -m unittest discover tools/tests -v` (from the project root) -> 29/29 PASS.
+- `& 'C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe' --build C:\Users\mark1\AppData\Local\Temp\PVZ2PC_SandboxToolkit_Build_20261213 --config Release --target pvz2native --parallel 2` -> PASS.
+## Corrección de capacidad de motor para overlays
+
+- Revisión final detectó que M0.8.46g no contiene el resolver nativo añadido en el build de desarrollo. Se añadió `EngineRuntime.SupportsResourceOverlay` (false por defecto); la pestaña bloquea la activación cuando el runtime no lo declara y JUGAR aborta en vez de enviar una clave que el motor antiguo podría ignorar. Un overlay activo se puede desactivar incluso al seleccionar ese motor.
+- Ningún motor está actualmente registrado con la capacidad en el `state.json` del usuario; ese estado no se modificó. M0.8.46g continúa utilizable sin overlay. La integración Launcher->runtime queda preparada, pero no se puede ejecutar overlay desde el runtime histórico.
+- Rebuild Launcher C: aislado final tras este cambio -> exit 0, 0 warnings, 0 errors. DLL final 291,840 bytes SHA-256 `8B824995F8D8395BECC07485A561B2A62E199E8AC9DF43BBFDCEDC08BAD19138`; apphost EXE 162,816 bytes SHA-256 `B2C380ED42F7D3D9A50C17BFDE0AAD138B31ADD532BB062D0E72234CE9E63DDD`.
+- El harness de overlay pasó 9 pruebas, incluyendo `SupportsResourceOverlay` apagado por defecto; la suite Python siguió en 29/29.
+- No se ejecutó el Launcher ni PvZ2. Sin runtime registrado con soporte, el overlay sigue NOT TESTED en el juego.
+## 2026-12-13 — Diagnóstico y reparación de F8 en Sandbox Toolkit
+
+- `pvz2native/src/main.c`: conserva un único handler SDL para los pumps de arranque y juego. Añadió logs de foco, F8 recibido (repeat/window/focus), resultado del handler y llamada a Toolkit. La inicialización consulta `cfg->sandbox_toolkit`; el render del panel ocurre antes del swap.
+- `pvz2native/src/mods/sandbox_toolkit.cpp`: añadió logs de init, F8 desactivado, apertura/cierre, foco de primer frame y cierres por X o Escape. La prueba observó `GL_CURRENT_PROGRAM=11` al presentar el panel; el Toolkit ahora dibuja con `glUseProgram(0)` y restaura el programa anterior después, para no usar el shader huésped en su renderer OpenGL fijo.
+- `tools/tests/test_sandbox_f8_wiring.py` (nuevo): cuatro tests de source wiring para la inicialización, los dos loops SDL, toggle F8 y preservación del shader.
+- Backups: `_task_backups/F8RenderBeforeFix-20261213/` guarda los dos fuentes antes del arreglo GLSL, SHA verificados contra manifiesto. La copia previa a las trazas se conserva en la carpeta F8 anterior bajo `_task_backups/`.
+- Build CMake Release aislada: exit 0; warnings MSB8029 de los directorios Temp. EXE `CC792A9E8043E4914303FD814294A804E69C047EA193846F99AA7B1DF0D512AD`.
+- Prueba real aislada de PvZ2 13.5.2: F8 abrió el Toolkit, captura PNG demostró panel/textos sobre `intro1`, X cerró por ratón y F8/Escape cerró por teclado. Suite Python: 33/33 PASS.
+- El launcher instalado sigue apuntando a M0.8.46g histórico y no activa el Toolkit en su configuración; esta build no se integró en el Launcher para proteger `state.json` y los perfiles originales. Próximo paso: integración por un runtime/prueba aislados; no sustituir el ejecutable histórico.
+
+## 2026-12-14 — Registro de cualquier motor local en el Launcher
+
+- Nuevo `Launcher/Pvz2Pc.Launcher/LocalEngineRuntime.cs`: registra un EXE Windows x64 sin `runtime-manifest.json`. Valida cabecera MZ/PE y máquina 0x8664, calcula SHA-256, copia el EXE y las DLL de su carpeta (más `VERSION.txt` si existe) a `%LOCALAPPDATA%\PVZ2PCNative\Runtimes\local-<hash16>` sin sobrescribir, y guarda los hashes en `RequiredFiles`. El estado queda `Experimental` y `SupportedBuildIds` cubre las instalaciones ya registradas. Un archivo no PE x64 se rechaza con `InvalidDataException`; el mismo EXE no se registra dos veces.
+- `MainWindow.xaml`/`MainWindow.xaml.cs`: campo «Nombre del motor (opcional)» y botón «Registrar motor (EXE)». Tras importar, el perfil activo selecciona el motor nuevo. El botón antiguo de paquete de desarrollo sigue disponible y separado.
+- `LauncherStore.cs`: constructor opcional `rootDirectory` para pruebas aisladas; el valor por defecto no cambia.
+- Nuevo `GlobalUsings.cs`: el SDK 10.0.402 no incluye `System.IO` ni `System.Net.Http` en los usings implícitos del proyecto WPF; sin esto la compilación falla (134 errores). No se cambió lógica.
+- Build desde copia aislada en `C:\Users\mark1\AppData\Local\Temp\PVZ2PC_LauncherLocalEngine_20261214\source`: `dotnet build Pvz2Pc.Launcher.csproj -c Release -o ..\out --verbosity minimal` -> exit 0, 0 advertencias, 0 errores. DLL 326.144 bytes SHA-256 `67D293F60C1498B3B79A0D8184EE11566AA62BBF2DEBD7B37A70753E281615BA`; apphost EXE 162.816 bytes.
+- Instalación: nueva carpeta `%LOCALAPPDATA%\PVZ2PCNative\Launcher\LocalEngineRegistration-20261214\publish`; el acceso directo de escritorio se actualizó a esa ruta y el .lnk anterior se conservó como `PVZ 2 PC Native Launcher.lnk.bak`. No se cerró la instancia abierta por el usuario.
+- Motor pedido «Sandbox Toolkit – F8 Test» (EXE `...\Temp\PVZ2PC_F8_Test_20261213\engine\pvz2native.exe`, SHA-256 `2A0A763E55E05980C606ACFA92ABEEAD1DCB58B346700CAA3BCB5DBCF03C0648`) registrado con el importador de producción; copia verificada en `Runtimes\local-2a0a763e55e05980` con `z.dll` (SHA-256 `58802A37AB6864A68EB089DE61DC13C0B6B76C18966DA59BCB6F490846E9E345`). Backup previo de `state.json`: `Launcher\Backups\state-before-localengine-20261214-083822.json`.
+- Captura real de la pestaña Ajustes con `--captura`: exit 0; el combo «Motor registrado» muestra «Sandbox Toolkit – F8 Test · Experimental» con el hash y la ruta del almacén.
+- No se inició PvZ2 ni se pulsó JUGAR: compatibilidad, arranque y estabilidad de este motor no están probados. El estado mostrará «Experimental» hasta una prueba reproducible.
+
+## 2026-12-14 — Sandbox Toolkit completo, F8 corregido, motor registrado y JUGAR verificado
+
+### Causa real del rectángulo rojo de F8
+
+- El Launcher tenía seleccionado `local-2a0a763e55e05980` (`Sandbox Toolkit – F8 Test`, SHA-256 `2A0A763E55E05980C606ACFA92ABEEAD1DCB58B346700CAA3BCB5DBCF03C0648`). Ese EXE se construyó antes del arreglo del shader: su log no imprime `guest_program` y su código no contenía `glUseProgram(0)` en el render del panel.
+- La build de diagnóstico `CC792A9E8043E4914303FD814294A804E69C047EA193846F99AA7B1DF0D512AD` registró `guest_program=11` al abrir F8 y sí dibujó texto. El programa GLSL 11 del juego quedaba enlazado y el panel fijo heredaba ese pipeline; de ahí el bloque opaco.
+- La implementación nueva guarda/restaura `GL_CURRENT_PROGRAM`, `GL_VERTEX_ARRAY_BINDING`, `GL_ARRAY_BUFFER_BINDING`, viewport, FBO de lectura/escritura, matrices y atributos; dibuja con `glUseProgram(0)` y `glBindVertexArray(0)`. El rectángulo desapareció en la prueba real.
+
+### Interfaz nueva (`pvz2native/src/mods/sandbox_toolkit.cpp`)
+
+- Cinco páginas con contenido real: RECURSOS, GAMEPLAY, HERRAMIENTAS, DIAGNOSTICO y CONFIGURACION.
+- RECURSOS/GAMEPLAY: estado honesto; soles/monedas/gemas y herramientas de nivel marcados NO DISPONIBLE/PENDIENTE. No se añadieron botones decorativos ni se modifica la partida.
+- HERRAMIENTAS: captura PNG del frame presentado, exportación CSV de intervalos y borrado del historial, todos conectados a funciones reales.
+- DIAGNOSTICO: FPS, frame, intervalo actual, media, máximo, umbrales 16,7/33,3 ms, últimos frames lentos, registro de eventos con timestamps, GL/GPU, programa huésped, FBO, tamaño de ventana/drawable, capturas y última captura.
+- CONFIGURACION: cinco interruptores persistentes por perfil (`sandbox_settings.ini`): historial de frames, registro de eventos, capturas, Escape cierra y bloquear entrada. Incluye restaurar valores; desactivar no borra datos.
+- Ratón: pestañas, X, botones, hover y clics diferidos al render para usar los rectángulos reales. Teclado: F8, Escape, flechas y Enter. Escape consume también su key-up para que el BACK del juego no reciba una segunda pulsación.
+- Responsive: escala y panel calculados desde el drawable; probado a 1920x1009 y 1349x729 con textos y controles completos.
+- Hooks de QA sin efecto normal: `PVZ2_SANDBOX_TEST_OPEN` y `PVZ2_SANDBOX_TEST_TAB` abren una página concreta para capturas; el panel real sigue oculto por defecto.
+
+### Build y pruebas
+
+- Copia aislada de C: `C:\Users\mark1\AppData\Local\Temp\PVZ2PC_SandboxToolkit_Work_20261213`; build `...\PVZ2PC_SandboxToolkit_Build_20261213`.
+- Comando: `cmake --build C:\Users\mark1\AppData\Local\Temp\PVZ2PC_SandboxToolkit_Build_20261213 --config Release --target pvz2native --parallel 2`.
+- Resultado: exit 0; warnings existentes MSB8029 y C4996 (`fopen`, `localtime`, `sscanf`, `getenv`) del código heredado. Sin errores.
+- Artefacto: `pvz2native.exe` 7.646.208 bytes, SHA-256 `F8453C8FF7673DE3779123F21D3214697C1C2E13B5908C061872B0FFD8FF857A`; `z.dll` SHA-256 `58802A37AB6864A68EB089DE61DC13C0B6B76C18966DA59BCB6F490846E9E345`.
+- Fuente: `sandbox_toolkit.cpp` SHA-256 `5E437BBB6B5423A294BCB24409958F0F554FF10C5FE98724199B529126E1DDCE`; `main.c` sin cambios `F562E9F5469B7DC9D871049202909F32E9D33DDDBE6B45FDDD6EA8296E014186`.
+- `python -m unittest discover -s tools/tests -p 'test_*.py'` -> 40/40 PASS. El test de wiring cubre F8, ambos pumps SDL, shader/VAO/viewport/FBO, cinco páginas, estados pendientes, clic diferido, persistencia, herramientas y registro de eventos.
+- Backup previo del fuente: `_task_backups/SandboxToolkitFullUI-20261214/pvz2native/src/mods/sandbox_toolkit.cpp` (SHA-256 `114B77A24295A438CEAB114DB3D9E0D10D011F14D94A877CF2E65315E67EF201`).
+
+### Prueba in-game real
+
+- Sesión aislada `%TEMP%\PVZ2PC_F8_FullUI_20261214`; `persist_saves=0`; SO/OBB de `D:\PVZ2PC\RECUPERACION_M0846_TEST\GameVersion` en solo lectura.
+- Capturas: `snapshot_frame_3000.png` (RECURSOS), `3400` (HERRAMIENTAS con CAPTURA OK y CSV GUARDADO), `4200` (redimensionado 1349x729), `5000` (F8 reabierto) y `5400` (Escape cerrado). El diagnóstico se verificó en `snapshot_frame_3400.png` de la sesión previa (1920x1009).
+- Log: `Logs/runtime-20261214T183449-tab2.log`; clics reales `tab selected by mouse` para GAMEPLAY/HERRAMIENTAS/CONFIGURACION, `overlay closed by X`, `overlay opened` por F8 y `overlay closed by Escape`. El proceso siguió vivo y a 60 FPS después de Escape.
+- Captura del Toolkit: `Profile/sandbox/sandbox_capture_20261214_193609_78800_3029.png` (778.090 bytes). CSV: `sandbox_frame_intervals_1797273371_0.csv` (55.098 bytes, 3.119 muestras, columnas `sample_index,interval_ms,over_33_3_ms,over_16_7_ms`).
+- Persistencia: `sandbox_settings.ini` con `frame_history=0` tras el clic; `sandbox_events.log` contiene CAPTURA, CSV, cierre por X, apertura por F8 y cierre por Escape.
+- La primera prueba con rutas `/tmp` en `config.ini` falló al crear `sandbox_settings.ini`; era un error de la prueba, no del Toolkit. Se repitió con rutas `C:/...` y guardó correctamente.
+
+### Launcher: registro y JUGAR
+
+- Registro con `LocalEngineRuntime.Import` (código de producción): ID `local-f8453c8ff7673de3`, nombre «Sandbox Toolkit – F8 Test (UI completa)», estado Experimental, EXE y `z.dll` copiados a `%LOCALAPPDATA%\PVZ2PCNative\Runtimes\local-f8453c8ff7673de3`.
+- Backup de estado: `%LOCALAPPDATA%\PVZ2PCNative\Launcher\Backups\state-before-fullui-engine-20261214-193749.json`. «Jugador 1» quedó con `PreferredEngineRuntimeId=local-f8453c8ff7673de3`.
+- Captura real del Launcher (`--captura ... --pestana Ajustes` e `Inicio`) muestra el motor y el hash nuevos.
+- JUGAR se probó con un perfil temporal aislado (build `eb19...`): el Launcher validó y arrancó `Runtimes\local-f8453c8ff7673de3\pvz2native.exe` (PID 21080, «booting: static constructors»). Luego se paró el juego, se restauró `state-before-jugartest-20261214-193909.json` y se borraron el perfil y las sesiones temporales.
+- Hallazgo: el build `cac41...` se rechaza por falta de `libNimble.so`; el build `eb19...` pasa. No se modificó ningún build ni la partida.
+- Integridad: M0.8.46g `2B05ED4388FC3213CC22F526DFD9987B6BD835FEA7F592674E9DB8A3922B4981`; OBB `7EF2889B9A56BC208405304DB2AAF238EE532F858A7BCBE73F98AD8966AA589B`.
+
+### D: — diagnóstico no destructivo
+
+- WD Elements SE SSD, serie 240890400003, 1 TB USB, disco `Healthy/OK`; volumen exFAT `Warning/Full Repair Needed` y dirty bit activo («contiene errores»).
+- Sin eventos de disco/NTFS/volmgr/usbstor Error/Warning en 7 días. SMART no disponible sin elevación.
+- Prueba propia eliminada: 64 MiB escritos en 212 ms; lectura + SHA-256 en 357 ms; 100 archivos pequeños en 571 ms; rename 9 ms; sin errores. Hashes de archivos críticos intactos.
+- `chkdsk D:` solo lectura: «Acceso denegado» (volumen en uso), llegó al 38 % en 120 s y se cortó por timeout. No se ejecutó `/f`, no se formateó y no se escribió ninguna reparación.
+- Recomendación: backup de datos críticos y `chkdsk D: /f` en mantenimiento con autorización; el aviso no prueba por sí solo un fallo del disco.
+
+### Pendiente / límites
+
+- No se probó el Toolkit con el perfil real «Jugador 1» desde el acceso directo; sí con perfil temporal, misma ruta de motor y misma build.
+- RECURSOS/GAMEPLAY no tienen hooks verificados: siguen pendientes y así se muestran. No hay función real de soles, monedas, gemas, niveles, World Keys ni Mummy Memory.
+- World Keys clásicas y Mummy Memory siguen BLOCKED por falta de datos 5.2.1 verificables. No se tocaron partidas.
+- Mods in-game, tienda local, partidas internas múltiples y benchmark de rendimiento no se implementaron en este ciclo.
+- El bundle `cac41...` incompleto debe etiquetarse o bloquearse para JUGAR; el `eb19...` es el que funciona.
+
+## M0.8.47 — rendimiento medido, perfiles y benchmark (2026-12-14)
+
+### Qué se cambió
+- `pvz2native/include/pvz2native/config.h` y `src/config.cpp`:
+  - nuevo `[video] vsync` (bool, por defecto 1);
+  - nuevo `[video] maximize_after_boot` (bool, por defecto 0);
+  - se descartaron `render_scale` y `high_dpi` tras medir que no cambiaban la textura interna; no quedan como opciones expuestas.
+- `pvz2native/src/gfx/frame_limiter.c`: respeta `vsync=0` con un límite finito; `fps_limit=0` sigue desactivando vsync. El mensaje de arranque indica el estado real.
+- `pvz2native/src/main.c`: si `maximize_after_boot=1` y la ventana no se maximizó al crearla, llama a `SDL_MaximizeWindow` **después** del boot y mantiene `g_game_w/h` en el tamaño de lanzamiento. Así el juego dibuja a 1280x720 y el host escala el frame a la ventana.
+- `pvz2native/src/session.cpp`: la línea `[perf]` de cada 10 s añade P50/P95/P99 del intervalo real entre frames y cuentas de frames >16,7/33,3/100 ms. El cálculo es local, una vez por ventana; no altera el juego.
+- `Launcher/Pvz2Pc.Launcher/Models.cs`, `MainWindow.xaml`, `MainWindow.xaml.cs`:
+  - perfiles Ultra/Alto/Medio/Bajo/Muy bajo; escriben `width`, `height`, `maximize_after_boot`, `vsync`, `fps_limit` y `maximized` reales;
+  - controles separados de VSync y FPS; el perfil se guarda y se recalcula como «Personalizado» si el usuario cambia un valor;
+  - corregido un fallo de carga: seleccionar el ComboBox durante `LoadSettingsIntoControls` disparaba `ProfileCombo_Changed` y aplicaba Ultra al cambiar de perfil. Ahora se suprime con `_applyingPreset`.
+- No se tocó la lógica del juego, la precisión `safe`, el OBB ni las partidas originales.
+
+### Por qué
+- El motor pedía una textura interna de 2922x1536 para una ventana de 1920x1009 (escala DPI). Eran 4,49 Mpx por frame; con 1280x720 la textura es 1365x768 (1,05 Mpx), un 76,7% menos. La GPU del Día 14 bajó de 24% a 8% sin cambiar los 60 FPS.
+- El hilo de ventana sigue dominado por el JIT (~62%) y las transiciones siguen teniendo picos de 620–1.132 ms; no se enmascararon.
+
+### Build y artefactos
+- CMake (Visual Studio 17 2022, x64), target `pvz2native`: `build-win64-sandbox-20261213/pvz2native/Release/pvz2native.exe`.
+- EXE vigente: 7.650.816 bytes, SHA-256 `2EC70CAF6340771D946DCAFD87532B2D7A50136227B9272835618D80E2FBFE7C` (corrige el contador de frames >16,7 ms; el build anterior `8035EBCC…` queda preservado).
+- `z.dll` nuevo: SHA-256 `BAC850D8D94CEB3966A5E759C380C7ABD42A4E83FD8FEF9320A0E84999A77C29`.
+- Launcher Release: `Launcher/Pvz2Pc.Launcher/bin/Release/net10.0-windows/PVZ2 PC Native Launcher.dll`, 330.752 bytes, SHA-256 `95DCB32FDFED8314141C6978759182E913D5A5DFC8492B540FF109F70BC3B468`; `dotnet build -c Release` con 0 errores.
+- Runtime instalado: `%LOCALAPPDATA%\PVZ2PCNative\Runtimes\local-2ec70caf6340771d` (EXE + `z.dll`). Registro en `state.json` como Experimental; backups `state.backup-before-m0847.json` y `state.backup-before-perfcount-20261214.json`. El runtime `local-8035ebcce1094e7e` ya no está asignado.
+- Corrección del benchmark: `session.cpp` contaba `onDrawFrame >16,7 ms` como «frames over 16.7». Ahora cuenta el intervalo real entre frames (`over_16`). P50/P95/P99 no se vieron afectados. Verificado a 30 FPS en menú: 30,0 FPS, P50 33,37, P99 34,71 ms, 301/301 >16,7, 0 >100.
+- F8 verificado en el build `2EC70CAF` a 30 FPS: `SDL F8 keydown` y `overlay opened`; el panel se abrió sin cerrar el juego. No se modificó el Toolkit.
+- F845 intacto: `F8453C8FF7673DE3779123F21D3214697C1C2E13B5908C061872B0FFD8FF857A`; M0.8.46g intacto; OBB `7EF2889B9A56BC208405304DB2AAF238EE532F858A7BCBE73F98AD8966AA589B`.
+
+### Logs de referencia
+- Baseline F845: `%TEMP%\PVZ2PC_StoreTest_20261214\Logs\bench_base_final.log`, `bench_level1920_f845_final.log`.
+- M0.8.47 1280: `bench_720auto_final.log` (mapa, selector y Día 14), `bench_720auto.log`.
+- Perfil Bajo: `%TEMP%\PVZ2PC_StoreTest_20261214\perf30.log` (menú, 30 FPS, benchmark corregido).
+- Launcher: sesión `20261214T202336953Z-a1c9b010`, `config.ini` con 1280x720 y `maximize_after_boot=1`; `runtime.log` con `frame texture 3 (1365x768)` y F8.
+
+### Límites
+- Perfil Bajo/Muy bajo y 30 FPS no se probaron en un nivel; no hay hardware modesto disponible.
+- El pico de carga de recursos y la compilación inicial de shaders no se optimizaron. La carga asíncrona de recursos queda pendiente y requiere verificar orden, hilos y estabilidad.
+
+## Perfiles del Launcher coherentes + harness (2026-12-14, 22:00)
+
+### Qué se cambió
+- `Launcher/Pvz2Pc.Launcher/Models.cs`:
+  - nueva constante `GameSettings.CustomProfile = "Personalizado"`;
+  - `Normalize()` ya no reescribe «Personalizado» como «Alto» (el estado personalizado se perdía en cada carga);
+  - `ApplyPerformanceProfile("Ultra")` pasa a `FpsLimit = 120` con VSync y resolución completa. Antes Ultra y Alto tenían valores idénticos: `MatchingProfile()` devolvía siempre Ultra y elegir Alto no cambiaba nada.
+- `Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs`: al cargar los ajustes, `PerformanceProfile = MatchingProfile()` deriva el nombre de los valores guardados, de modo que el ComboBox nunca muestra un perfil que los valores no cumplen. Texto de ayuda de Ultra actualizado.
+- `Launcher/Pvz2Pc.Launcher/MainWindow.xaml`: etiqueta de Ultra «resolución completa, hasta 120 FPS».
+- Nuevo `Launcher/Pvz2Pc.Launcher.Tests` (consola net10.0 que compila `Models.cs` y `ElfDependencyInspector.cs`): comprobación repetible de presets sin abrir ventanas ni leer archivos del juego.
+
+### Por qué
+- Estado real encontrado: `FpsLimit=120` con `PerformanceProfile="Alto"`. La UI mostraba «Alto» y volver a 60 FPS desde ese ComboBox era imposible (no hay `SelectionChanged` si el elemento ya está seleccionado).
+- Dos presets con los mismos valores son una etiqueta decorativa; el usuario pidió no tener controles sin función.
+
+### Build, prueba y despliegue
+- `cd Launcher/Pvz2Pc.Launcher && dotnet build -c Release` -> 0 advertencias, 0 errores. DLL 330.752 bytes, SHA-256 `7F44860B15FC3782DDA43265F8F37AA3F4D9758D2D7BEC618BEDAA5EECB025CB`.
+- `cd Launcher/Pvz2Pc.Launcher.Tests && dotnet run -c Release` -> 12/12 PASS, `ALL PASS`, exit 0 (12 comprobaciones: Personalizado persiste, Alto restaura 60, Ultra ≠ Alto, los cinco presets, fps inválido, tamaño de ventana a medias, estado real del Launcher).
+- Copia desplegada en `%LOCALAPPDATA%\PVZ2PCNative\Launcher\RepairBuild\PVZ2 PC Native Launcher.dll`; hash de destino verificado. La instancia abierta mantiene la DLL anterior en memoria.
+- No se recompiló ni se tocó el motor; el runtime vigente sigue siendo `2EC70CAF…FE7C` y F845 sigue intacto.
+
+### Evidencia de la sesión real (no modificada)
+- `%LOCALAPPDATA%\PVZ2PCNative\Sessions\71764f02…\eb19…\runs\20261214T205525906Z-72628533\session.json` y `runtime.log`: 32 ventanas `[perf]`, 33.211 frames, FPS mediana 118,9, P95 mediana 9,7 ms, 31 frames >100 ms; arranque con pico de 3.618,8 ms.
+- Captura de la ventana en juego: `%TEMP%\live_game_now.png`.
+
+### Límites
+- El fallo de etiqueta se corrigió y se probó a nivel de lógica y compilación; **no se vio** la UI nueva funcionando porque el Launcher estaba abierto con la DLL anterior y la partida en curso.
+- Las pausas >100 ms no se explican todavía; el siguiente paso es un A/B con el registro detallado apagado.
+
+## Medición del perfil Bajo y límites del arnés de prueba (2026-12-14, 22:50)
+
+### Qué se hizo
+- Se ejecutó el runtime `2EC70CAF…FE7C` con una configuración desechable (`%TEMP%\PVZ2PC_Bajo30_20261214\config30.ini`): 1280x720, `maximize_after_boot=1`, `fps_limit=30`, `vsync=1`, `verbose=0`, `persist_saves=0`, perfil copiado.
+- Se navegó con clics posteados (`WM_LBUTTONDOWN/UP`) y se verificó cada pantalla con capturas internas del motor (`PVZ2_SNAPSHOT_ON_REQUEST=1` + `snapshot.request`), porque la pantalla estaba apagada y `PrintWindow`/`BitBlt` devolvían negro.
+- No se modificó código del motor ni del Launcher en este ciclo.
+
+### Resultado
+- 38 ventanas, 10.763 frames, mediana 30,0 FPS; P50 33,26–33,39 ms; P95 34,7–35,7; P99 35–39; 0–1 pausas >100 ms por ventana en estado estable.
+- Arranque: 12,0 FPS en la primera ventana, pico 3.617,8 ms; 30 frames >100 ms en total (0,28 %).
+- El botón «¡A POR ELLOS!» del selector de semillas no responde a toques sintéticos; el nivel no se pudo iniciar. Semillas, pausa, navegación y alquiler sí responden.
+
+### Límites
+- Gameplay a 30 FPS sin medir. La velocidad de simulación en un nivel sigue sin verificarse.
+- El bloqueo observado una vez tras abrir el diálogo de alquiler sin red no se reprodujo en la corrida siguiente; no se trata como bug confirmado.
+
+## Gameplay a 30 FPS verificado (2026-12-14, 23:10)
+
+### Qué se hizo
+- Se descubrió por qué el selector de semillas no arrancaba: **hacen falta los 6 huecos de semillas llenos**. Con 5, el botón «¡A POR ELLOS!» está deshabilitado y no responde a ningún toque. Se llenaron los 6 y el nivel arrancó.
+- Nivel Antiguo Egipto Día 14 con `1280x720`, `fps_limit=30`, `vsync=1`, perfil desechable y `persist_saves=0`. Se jugó hasta la derrota (los zombis llegan a la casa).
+- No se modificó código del motor ni del Launcher.
+
+### Resultado
+- 12 ventanas del nivel (3.603 frames, ~2 min): mediana 30,0 FPS (mín. 29,6); P50 33,25–33,38 ms; P95 34,47–34,87; P99 34,85–40,65; 2 pausas >100 ms; `onDrawFrame` 3,1–4,2 ms.
+- Velocidad: `dependencies/libc_time.cpp` responde `clock_gettime`, `time` y `gettimeofday` con el reloj real del sistema; el limitador de frames solo espera antes del swap. El tope de FPS no altera la simulación.
+
+### Límites
+- No se hizo una comparación cronometrada 30 vs 60 FPS del mismo nivel; la igualdad de velocidad se apoya en el reloj real del invitado y en que el nivel se completó con normalidad.
+- Los toques sintéticos no colocaron plantas (el contador de soles no bajó); el nivel se jugó sin plantas.
+
+## Sandbox Toolkit: PROCESO en DIAGNOSTICO (2026-12-15)
+
+### Archivos modificados
+- `pvz2native/src/mods/sandbox_toolkit.cpp`: bloque `PROCESO (HOST)` en la pestana DIAGNOSTICO. Mide RAM (working set y privada), CPU del proceso, hilo mas activo, hilos y tiempo activo. Muestreo cada 1 s como maximo. Solo Windows (`#define NOMINMAX` antes de `windows.h`, enlace con `psapi.lib`); en otros sistemas muestra «no disponible».
+- `tools/brace_check.py`: helper temporal, eliminado.
+
+### Compilacion y prueba
+- `cmake --build build-win64-sandbox-20261213 --config Release --target pvz2native` → OK. SHA-256 del exe: `222337142A51E2B37DE0A7B4C35F237148A6C0785CD10E00D858DB5E0D411694`.
+- Ejecucion con `PVZ2_SANDBOX_TEST_OPEN=1 PVZ2_SANDBOX_TEST_TAB=3`, `config_toolkit.ini` (perfil descartable, 30 FPS), captura interna a los ~80 s. La pestana muestra los valores y el pie queda libre.
+
+### Fallos corregidos
+- `windows.h` sin `NOMINMAX` rompia `std::min({...})`.
+- La primera distribucion (5 lineas en la columna derecha) desbordaba la pagina; ahora son 2 lineas compactas.
+
+### Pendiente
+- Otros sistemas (no Windows): sin probar.
+- El tiempo de carga y la GPU siguen sin medida formal en el panel.
+
+## Tienda original con catálogo local — 2026-12-15
+
+### Arquitectura
+- Se mantiene la tienda original de PvZ 2 (interfaz, navegación, diseño y estructura); no se creó tienda independiente ni se añadió tienda a Sandbox Toolkit F8.
+- La economía es interna del motor: las compras soft usan `SoftCurrency`/`SoftCost` del `MARKET_SCHEDULE.RTON` original y el saldo local (`c`, `g`) del perfil; no hay Google Play, Android Billing, pagos externos ni pagos reales.
+- `pvz2native/src/runtime/store_catalog.cpp` y `.h`: parser del catálogo INI (`<sku> = coins|gems <precio>`), generación del catálogo por defecto con los 2100 productos soft originales, aplicación de cambios y parcheo RTON en memoria. Cada producto usa una sola moneda; las líneas con dos monedas se ignoran como inválidas. Los productos premium/real-money se rechazan (`premium_refused`).
+- `pvz2native/src/runtime/guest_zlib.cpp`: hook tras el inflado por bloques del grupo RSG 414; escaneo de memoria del invitado para localizar y parchear las 3 copias del RTON.
+- `pvz2native/include/pvz2native/config.h`, `pvz2native/src/config.cpp`: clave `[store] catalog` (vacía = `<userdata>/store_catalog.ini` si existe).
+- `pvz2native/src/dependencies/libz.cpp`: hook de `z_uncompress` para la ruta de descompresión directa; sin probes temporales.
+
+### Correcciones de esta fase
+- El motor lee el RTON con la longitud original de su entrada de directorio; un crecimiento de 1 byte dejaba la tienda vacía. `patch_schedule_bytes` ahora exige `output.size() <= original_len`.
+- Si un cambio de precio/moneda crece, se acorta solo lo necesario el campo desarrollador `Comment` (no visible), conservando su etiqueta y el número de entradas de la tabla de cadenas; si el espacio no alcanza, la línea se omite con `growth_skipped`. En las pruebas `growth_skipped=0`.
+- Resumen de catálogo emitido una sola vez (antes se repetía por cada copia RTON) y eliminado el aviso de grupo no relacionado.
+- Límite conocido: el icono del botón del diálogo de confirmación usa el sufijo original del SKU (`.coins`/`.gems`) mientras que tarjeta, texto y débito usan la moneda configurada. No se modificó el SKU para no afectar el otorgamiento. Los 3 productos con `SoftCurrency` en token de tabla `0x90` omiten cambio de moneda por `table_guard`.
+
+### Verificación
+- Compilación Release: exit 0; EXE `build-win64-sandbox-20261213/pvz2native/Release/pvz2native.exe`, SHA-256 `45B3F062E51DFF0E1EFDC5F742C613432F14054CA41734C25E2E6F93259E9AD0`.
+- Perfil desechable `%TEMP%/PVZ2PC_StoreCatalog_20261215`: catálogo de prueba con `.10.coins = gems 7`, `.25.coins = coins 1111/111`, `.50.gems = coins 7000`; línea premium `POTW_shadowpeashooter_T10 = coins 1` rechazada; línea inválida de dos monedas ignorada. Log: `changed=3 premium_refused=14 growth_skipped=0`, 3 copias RTON parcheadas (`2178186→2178183`, `2178993→2178990`, `2179750→2179747`).
+- Compras: 7 gemas (493→486, +10 semillas), 1111 monedas (9110→7999, +25 semillas), 7000 monedas con precio crecido (7900→900, +50 semillas); persistencia tras reinicio (493 gemas, 900 monedas, 135/250 semillas); `pp.dat` tras compra en gemas: `c=900`, `g=486`, 145/250 semillas y `mme` de los SKU.
+- Errores: 99999 monedas con saldo 7900 abrió «Obtener monedas» sin débito; 500 gemas con saldo 493 abrió «Obtener gemas» sin débito. Reparto en pestañas principales: 124 monedas / 137 gemas (47,5 % / 52,5 %).
+- Integridad: OBB `7EF2889B9A56BC208405304DB2AAF238EE532F858A7BCBE73F98AD8966AA589B`, F845 `F8453C8FF7673DE3779123F21D3214697C1C2E13B5908C061872B0FFD8FF857A`, M0.8.46g `2B05ED4388FC3213CC22F526DFD9987B6BD835FEA7F592674E9DB8A3922B4981`; perfiles originales sin cambios.
+
+## Tienda original: integración Launcher y catálogo automático — 2026-12-15
+
+### Causa
+- La sesión real del usuario `20261215T160158771Z-afb84b1f` arrancó `Runtimes\local-2ec70caf6340771d\pvz2native.exe` (`2EC70CAF…FE7C`), motor previo al módulo de tienda; su log no contiene líneas `[store]`.
+- El Launcher genera el `config.ini` sin `[store] catalog` y el perfil no tenía `store_catalog.ini`. El código anterior devolvía sin generar el catálogo por defecto cuando la clave estaba vacía y el archivo no existía.
+- La pestaña «Promociones» de la captura son ofertas premium/real-money (`SoftCurrency none/0`); no son productos comprables con monedas/gemas y permanecen sin precio local.
+
+### Archivos modificados
+- `pvz2native/src/runtime/store_catalog.cpp`: si `[store] catalog` está vacío se usa `<userdata>/store_catalog.ini`; si falta, se genera el catálogo por defecto (2100 productos soft originales) y se aplica. Sin cambios en la lógica de parcheo RTON, compras ni rechazo premium.
+- `pvz2native/include/pvz2native/runtime/store_catalog.h`, `pvz2native/include/pvz2native/config.h`, `pvz2native/src/config.cpp`: documentación de la clave actualizada.
+- `_task_backups/StoreLauncherIntegration-20261215/register_runtime.py`: script de registro del runtime en el Launcher.
+
+### Compilación y registro
+- `cmake --build build-win64-sandbox-20261213 --config Release --target pvz2native` → exit 0. EXE `6C6691598928178841CEA367819B5B36122B5FFF0087704F44134FC191A3F50A` (7.733.760 bytes).
+- Runtime instalado: `%LOCALAPPDATA%\PVZ2PCNative\Runtimes\local-6c66915989281788` (EXE + `z.dll` `BAC850D8…7C29`, hashes verificados).
+- Backup de `state.json`: `%LOCALAPPDATA%\PVZ2PCNative\Launcher\Backups\state-before-store-catalog-20261215-171851.json`. Se añadió la entrada `local-6c66915989281788` y el perfil activo «Jugador 1» quedó con `PreferredEngineRuntimeId=local-6c66915989281788`.
+
+### Pruebas (perfil desechable `%TEMP%/PVZ2PC_StoreAuto_20261215`)
+- Config sin `[store] catalog` y sin `store_catalog.ini`: al cargar la tienda se generó `Profile/userdata/store_catalog.ini`; log `generated default catalog` (2100 productos: 862 coins / 1238 gems; pestañas principales 124/137), `rules=2100 applied=3512 changed=0 premium_refused=13`, RTON original intacto. Captura `store_autogen.jpg` con pestaña Especial y precios originales.
+- Tras editar la línea generada `seeds.shadowpeashooter.10.coins = gems 7`, segunda corrida: `changed=1`, `balance active coins=123 gems=138`, 3 copias RTON parcheadas `2178186→2178184`, `2178993→2178991`, `2179750→2179748`.
+- El Launcher y el juego del usuario no se cerraron durante el registro; falta que el usuario cierre y reabra el Launcher para que cargue el estado nuevo. El perfil real creará su `store_catalog.ini` en el siguiente arranque.
+
+## Intercambio local monedas → gemas — 2026-12-15
+
+### Archivos
+- `Launcher/Pvz2Pc.Launcher/SaveExchange.cs` (nuevo): intercambio 1000 monedas → 10 gemas sobre `pp.dat`; localiza los valores RTON `c` y `g`, soporta `0x21` (cero) y `0x24` (varint), crea `pp.dat.bak-exchange-<fecha>` y escribe de forma atómica.
+- `Launcher/Pvz2Pc.Launcher/MainWindow.xaml`: botón «CAMBIAR MONEDAS → GEMAS» en Inicio y texto de ayuda.
+- `Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs`: `HomeExchange_Click`; usa el `userdata` del perfil activo, bloquea si `pvz2native.exe` está en ejecución y muestra el saldo resultante.
+- `pvz2native/src/runtime/store_catalog.cpp`: se mantiene el código de intercambio de paquetes de gemas para el catálogo, pero no se instaló un motor nuevo; el camino verificado es el botón del Launcher.
+
+### Compilación e instalación
+- `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores; DLL `cdcf2935c0ce9687c9b108f8ef46552bc23b0d89`.
+- DLL copiada a `%LOCALAPPDATA%\PVZ2PCNative\Launcher\RepairBuild` y `...\LocalEngineRegistration-20261214\publish`; backups `.bak-exchange-20261215`.
+- `cmake --build build-win64-sandbox-20261213 --config Release --target pvz2native` → exit 0 (solo comprobación; el runtime instalado no se cambió).
+
+### Pruebas
+- Copia del `pp.dat` real: 13710 monedas / 0 gemas → 1000→10 → `c=12710`, `g=10`.
+- Perfil `%TEMP%/PVZ2PC_ExchangeBuy_20261215`: 1000 monedas → 10 gemas; Papapum 3 gemas → `c=0`, `g=7`; log `PlantLevelInfo::AddXP: PlantName = potatomine, XP = 3`.
+- Captura `launcher_home.png`: botón visible. Las capturas del juego en esa corrida salieron negras; el `pp.dat` y el log confirman la compra.
+
+### Limitación
+- Los paquetes de gemas de la tienda original siguen siendo real-money (`SoftCurrency none/0`); el intercambio es local desde el Launcher.
+
+## Verificación de la tienda local, intercambio y table_guard — 2026-12-15
+
+### Intercambio (botón del Launcher)
+- Botón «CAMBIAR MONEDAS → GEMAS» presente en el Launcher instalado (texto en la DLL; hash de la DLL copiada a `RepairBuild` y `LocalEngineRegistration-20261214\publish` igual al del build fuente).
+- Selección de perfil: `CurrentGameDataDirectory()` usa `ActiveProfile` + build seleccionado → `Profiles/<id>/GameData/<id>/userdata`; el `pp.dat` del perfil «Jugador 1» (id `71764f025da34a098664bc7ad40086a4`, build `eb19db6ce6799abad34851f3e55507f96b7d8a1170c2ef611dcae5f407d05b6e`) es el editado.
+- Pruebas sobre copia desechable del `pp.dat` real (13710 monedas / 0 gemas), proyecto `/tmp/exchtest2`: 1000→10 → `c=12710`, `g=10`; segunda pulsación = otra vez -1000/+10 (11710/20); copias `pp.dat.bak-exchange-*` creadas; valores persistidos en el archivo (byte check: c=11710, g=20).
+- Saldo insuficiente (`cost=999999`): lanza «No hay monedas suficientes», no crea backup y deja `pp.dat` intacto.
+- Sin saldo negativo: `cost=13711` lanza; `cost=13710` deja `c=0`.
+- Bug corregido: el backup usaba solo `yyyyMMdd-HHmmss`; dos intercambios en el mismo segundo fallaban (`IOException: file already exists`). Ahora se añade sufijo `-1`, `-2`, ... mientras exista.
+- Launcher recompilado (`dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores) e instalado (DLL `75b73118af48379c3d6c3b24aac99c5791f2866babe5de64790bfd9491a89382`).
+- El perfil real no se tocó (sigue `c=13710`, `g=0`).
+
+### table_guard: los 3 productos identificados
+- `pvz2native/src/runtime/store_catalog.cpp` ahora registra al parsear el schedule: `pvz2: [store] product with table-token SoftCurrency: <sku>` y al omitir un cambio de moneda: `pvz2: [store] catalog: currency change skipped for '<sku>'`.
+- SKUs encontrados: `com.popcap.pvz2.das.seeds.bloomerang.5.3g`, `com.popcap.pvz2.das.seeds.bloomerang.5.c1k`, `ecs_bonus_plant_seed_packets_200_ltecurrency_low` (su `SoftCurrency` se guarda como token de la tabla de cadenas RTON `0x90`; un cambio de moneda para ellos se omite para no crecer la tabla; el precio sí se puede cambiar).
+- Motor recompilado: `cmake --build build-win64-sandbox-20261213 --config Release --target pvz2native` → exit 0 (solo warnings preexistentes de `std::filesystem::u8path`).
+- Limitación conocida sin cambio: el icono del botón del diálogo de confirmación sigue la moneda del sufijo original del SKU aunque la tarjeta, el texto de precio y el débito usan la moneda configurada; no se tocó el SKU para no arriesgar el otorgamiento de la compra.
+
+### Verificación del intercambio (ítems)
+- 1. Botón en el Launcher instalado: PASS (texto en la DLL; hash igual al build).
+- 2. Selección del perfil activo: PASS (ruta `Profiles/71764f025da34a098664bc7ad40086a4/GameData/eb19db6ce6799abad34851f3e55507f96b7d8a1170c2ef611dcae5f407d05b6e/userdata`).
+- 3. Comprobación de saldo: PASS (`cost=999999` lanza «No hay monedas suficientes»).
+- 4. Sin saldo negativo: PASS (`cost=13711` lanza; `cost=13710` deja `c=0`).
+- 5. Descuento e incremento guardados: PASS (`c=12710`, `g=10`; el archivo con dos intercambios tiene c=11710, g=20).
+- 6. Sin duplicados por pulsación: PASS (una pulsación = una vez -1000/+10; la segunda es otro intercambio independiente).
+- 7. Copia de seguridad: PASS (backups con el estado previo; restaurables).
+- 8. Persistencia: PASS (los valores persisten en `pp.dat`; el perfil real intacto).
+
+### Registro del motor actualizado
+- Runtime registrado en el Launcher: `local-4f69ab5b94dd0033` (sha del EXE `4F69AB5B94DD00333E2BA832AF72F3CB8724C3CCF7494FE93F41FFB77D41C62F`), asignado al perfil «Jugador 1».
+- EXE y `z.dll` copiados a `%LOCALAPPDATA%\PVZ2PCNative\Runtimes\local-4f69ab5b94dd0033\`; el runtime anterior `local-6c66915989281788` se mantiene.
+
+## 2026-12-15 — World Keys: variante clásica confirmada
+- Decisión registrada en `REGISTROS de PROJECTO/FUNCIONES_DESEADas.md` §6: la variante clásica (1.7–5.2.1) con apertura libre del mundo de la llave.
+- Evidencia fresca de la wiki ([World Key](https://plantsvszombies.wiki.gg/wiki/World_Key), [Update history](https://plantsvszombies.wiki.gg/wiki/Plants_vs._Zombies_2/Update_history)): desde 1.7 a 5.2.1, una World Key por vencer el nivel Gargantuar de cualquier mundo; en 5.3.1 el «Keysplosion» de 10 llaves y en 8.9.1 la progresión lineal reemplazaron el sistema.
+- **Sigue BLOCKED para la reconstrucción**: falta el paquete original 5.2.1 verificado (victorias de los niveles Gargantuar, IDs históricos, marcas de guardado). No se activó ninguna bandera, no se concedieron llaves y no se tocó ningún guardado.
+
+## 2026-12-15 — World Keys: modelo host-side (reconstrucción) y pruebas
+
+### Históricas verificadas (evidencia existente)
+- IDs de mundos en el binario original (libPVZ2.so): egypt, pirate, cowboy, iceage, lostcity, future, dark, beach, eighties, dino, modern (marcadores `played_gargantuar_<mundo>`, `<mundo>_stargate_start`, `world_trophy_<mundo>`).
+- Regla wiki de la variante clásica (1.7-5.2.1): una World Key por vencer el nivel Gargantuar de cualquier mundo; la llave permite abrir el mundo de la elección (sin cadena lineal).
+
+### Reconstrucción propia (model host-side)
+- Nuevo `tools/worldkeys.py`: modelo de datos y lógica sobre un perfil desechable. Estado persistido en `<perfil>/worldkeys.json` (version 1: victorias, keys, opened_worlds).
+- Reglas de reconstrucción: una llave genérica por primera victoria contra el Gargantuar de un mundo; victoria repetida en el mismo mundo no da otra llave; cualquier llave abre el mundo de la elección; el mundo `egypt` está desbloqueado por defecto y los demás requieren una llave.
+- `python3 -m pytest tools/tests/test_worldkeys.py -q` → 10 passed; `python3 -m pytest tools/tests -q` → 51 passed.
+- Limitación: sin paquete 5.2.1 verificado no se puede confirmar que cada mundo tenga un nivel Gargantuar concreto ni integrar el gancho en el runtime; la integración real en el juego sigue BLOCKED. Siguiente prioridad: Mummy Memory.
+
+
+## 2026-12-16 — World Keys: Keysplosion 5.3.1 (corrección del modelo e integración nativa host-side)
+
+### Históricas verificadas (fuentes + recursos del proyecto)
+- Wiki ([World Key](https://plantsvszombies.wiki.gg/wiki/World_Key), [Update history](https://plantsvszombies.wiki.gg/wiki/Plants_vs._Zombies_2/Update_history), [Ancient Egypt - Day 8](https://pvz-rp.fandom.com/wiki/Ancient_Egypt_-_Day_8), [Dialogue](https://plantsvszombies.wiki.gg/wiki/Plants_vs._Zombies_2/Dialogue)): en 5.3.1 la primera victoria de Egipto - Día 8 concede una cadena de 10 World Keys (Keysplosion); cada llave abre uno de los otros diez mundos, en el orden que elija el jugador. El sistema clásico 1.7–5.2.1 era una llave por Gargantuar; 8.9.1 sustituyó las llaves por progresión lineal.
+- Recursos 13.5.2: `WORLDS_EGYPT_WORLDMAP` → `worldId=2`, evento `egypt8` = `m_eventId=35`; `GAMEFEATURES` → 10 `feature_unlock_world_<world>` que mapean a `<world>_stargate_start`; cadenas `feature_worldkeys`, `feature_grant_worldkeys`, `WorldKeysCollected`, `CollectableWorldKey`, `WorldKeyGiftDialog.rton`.
+
+### Corrección del modelo anterior (Python)
+- `tools/worldkeys.py` reescrito al modelo Keysplosion: el estado v2 guarda `keysplosion_claimed`, `keys` y `opened_worlds`. La primera victoria de `egypt8` concede 10 llaves de golpe; las victorias repetidas y los demás niveles no conceden nada; cada mundo elegido gasta 1 llave; `egypt` está abierto por defecto; 11 IDs de mundo.
+- `tools/tests/test_worldkeys.py` sustituido por 15 pruebas equivalentes del nuevo comportamiento (las 10 comprobaciones obligatorias). `python3 -m pytest tools/tests/test_worldkeys.py -q` → 15 passed.
+
+### Integración nativa (host-side, configuración `[mods] keysplosion = 1`, por defecto off)
+- Nuevo `pvz2native/include/pvz2native/runtime/worldkeys.h` y `pvz2native/src/runtime/worldkeys.cpp`: lector RTON propio, detección de victoria de egypt8 en `<userdata>/local_profiles` (`WorldID=2`, `EventID=35`, `PlayCount>=1`), estado persistente por perfil en `<userdata>/worldkeys_state.json` (v2, protección contra recompensa duplicada y por partida), y parcheo byte a byte de `global_save_data` para añadir cadenas `<world>_stargate_start` al array `m_unlockedGameFeatures` (respaldo `global_save_data.bak-worldkeys`). `global_save_data.hash` no se toca (algoritmo desconocido).
+- Ganchos en `pvz2native/src/session.cpp`: `pvz2_worldkeys_session_begin` (antes de arrancar la biblioteca invitada, aplica el estado al guardado), tick cada 60 fotogramas y `pvz2_worldkeys_session_end` al cerrar. `config.h`/`config.cpp`: `worldkeys_keysplosion` / `[mods] keysplosion`.
+- `pvz2native/src/main.c`: `--worldkeys-selftest <dir>` ejecuta la autocomprobación del módulo (máquina de estados y, si `<dir>/userdata` existe, flujo de perfil sobre copia desechable).
+- API de host: `pvz2_worldkeys_level_victory`, `pvz2_worldkeys_open_world`, `pvz2_worldkeys_keys_held`, `pvz2_worldkeys_is_unlocked`.
+
+### Pruebas ejecutadas
+- Motor recompilado: `cmake --build build-win64-sandbox-20261213 --config Release --target pvz2native` → exit 0.
+- `pvz2native.exe --worldkeys-selftest <dir temporal>` → PASS (20 comprobaciones): 0 llaves antes de egypt8; +10 en la primera victoria; repeticiones y otros niveles sin llaves; elección libre (modern primero, pirate segundo; 1 llave por mundo); persistencia tras recargar; estado de otra partida aislado; 10 llaves abren los 10 mundos; sin saldo negativo.
+- Con copia desechable de `local_profiles` + `global_save_data` del perfil activo (el perfil real no se tocó): PASS (28 comprobaciones). egypt8 detectado → 10 llaves; tras abrir `modern` y `pirate`: keys=8, features aplicadas y respaldo creado. `tools/rton_dump.py` decodifica el `global_save_data` parcheado: `m_unlockedGameFeatures = ["pirate_stargate_start", "modern_stargate_start"]`, `m_unlockedMapGates = []` (resto del guardado intacto). Segunda pasada: no duplica recompensa ni features.
+- Nuevo `tools/tests/test_worldkeys_engine.py` (4 pruebas, usa `--worldkeys-selftest` con RTON sintéticos desechables): passed. `python3 -m pytest tools/tests -q` → 60 passed.
+
+### Limitaciones y estado real (no declarado terminado)
+- NO verificado dentro del juego: no se lanzó una partida para jugar/forzar egypt8 ni se vio el mapa con mundos desbloqueados; las pruebas son de host/módulo y decodificación RTON.
+- La elección de mundo no tiene interfaz en el mapa todavía: se hace por API de host/estado (`pvz2_worldkeys_open_world`), no por clic en el mapa.
+- `global_save_data.hash` queda intacto; el efecto de la validación del juego sobre ese hash es desconocido.
+- Reconstrucción basada en recursos 13.5.2 y fuentes comunitarias; no hay paquete 5.3.1 verificado. **World Keys no se declara completo**; Mummy Memory no se inicia hasta la verificación en juego.
+
+## 2026-12-16 — M0.8.47: World Keys (Keysplosion 5.3.1) sobre el sistema del propio juego, probado jugando
+Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD SUCCESSFUL). Copias: `worldkeys.cpp/.h.pre-m0847-ppdat.bak`,
+`test_worldkeys_engine.py.pre-m0847-ppdat.bak`, launcher `*.pre-m0847-wk.bak`, `RecoveryInstaller.cs.pre-m0847-desarrollo.bak`.
+- **Investigación con datos reales** (nuevas herramientas de solo lectura en `tools/diagnostics/`):
+  - `rsb_extract.py`: extrae archivos con nombre de un RSB/OBB (descomprime el paquete zlib); sacados `GAMEFEATURES`,
+    `WORLDMAPLIST`, `WORLDMAPDATA`, `COLLECTABLETYPES`, `WORLDKEYGIFTDIALOG`, `egypt8`, `egypt25` (a `DESARROLLO\pruebas\WK_20261216\data`).
+  - `feature_table.py`: encuentra tablas de punteros a cadenas en libPVZ2.so → la **tabla de 135 nombres de funciones del juego**
+    (`.data.rel.ro` VA 0x0296443C). `pp.dat → gf` guarda las funciones desbloqueadas como ÍNDICES de esa tabla:
+    105..114 = `pirate…modern_stargate_start`, 38 = `played_gargantuar_egypt`, 26 = `feature_worldkeys`, 79 = `feature_grant_worldkeys`.
+  - `find_pcrel_refs.py`: busca código ARM que carga una dirección con el idioma PIC (7 referencias a la tabla, todas en
+    registro de tipos por reflexión).
+  - `WORLDMAPLIST`: cada mundo tras Egipto es `UnlockedFrom: "<mundo>_stargate_start"`. `egypt25` (Zomboss) da
+    `FirstRewardType worldtrophy / FirstRewardParam worldkey_pirate / GameFeaturesToUnlock [pirate_stargate_start, …]`.
+    Existen los 10 `CollectableWorldKey` (`worldkey_<mundo>`, con icono, sonidos y diálogo). `egypt8` hoy no da nada.
+  - `pp.dat → wmed`: eventos COMPLETADOS por mundo; Egipto = mundo 2, `egypt8` = evento 35 (`WORLDMAPDATA`).
+    `local_profiles → PlayCount` cuenta intentos (no victorias).
+- **`pvz2native/src/runtime/worldkeys.cpp` reescrito** (el diseño anterior escribía cadenas en `global_save_data`, archivo con
+  `.hash` y que el juego no usa para los mundos): antes de que el juego lea su partida, si `wmed[w=2]` contiene 35 y no se había
+  concedido → +10 llaves (estado en `<userdata>/worldkeys_state.json`, formato v2); cada mundo abierto con llave se añade a
+  `pp.dat → gf` con el id de su `<mundo>_stargate_start` (lo mismo que hace el juego al dar una llave), copia previa
+  `pp.dat.bak-worldkeys[-N]`, relectura de verificación antes de escribir, escritura atómica, sin duplicados; mundos que el
+  propio juego ya abrió cuentan como abiertos sin gastar llave. Solo 13.5.2 (`sym().version`); en otra versión lo dice y no
+  hace nada. Detección también en mitad de la sesión (cada ~10 s, solo estado; el guardado del juego no se toca mientras
+  corre). Arreglado además el lector RTON heredado: no guardaba el valor de los enteros 0x08/0x10/0x12/0x26/0x40 (leía
+  `"w": 2` como 0). Lector del estado tolerante a cualquier espaciado JSON (el launcher también lo escribe).
+- **Launcher**: pestaña **World Keys** (llaves, estado de la Keysplosion, 10 mundos con «Abrir (1 llave)», confirmación),
+  interruptor por perfil `WorldKeysEnabled` (de serie activado) → `[mods] keysplosion`. `WorldKeysState.cs` (mismo formato que
+  el motor). `JugarRuntimeRegistrar.cs`: al arrancar registra el motor de `D:\PVZ2PC\JUGAR` por la vía normal
+  `LocalEngineRuntime.Import` (copia + SHA-256, no ejecuta nada) y lo elige en los perfiles sin motor o con un motor «JUGAR ·»
+  anterior. `RecoveryInstaller` busca también en `DESARROLLO` (la reorganización de hoy había movido `RECUPERACION_M0846_TEST`).
+  `--captura` espera a que termine el arranque (`MainWindow.StartupCompleted`).
+- **Acceso directo del escritorio**: apuntaba a `…\Launcher\LocalEngineRegistration-20261214\publish\`, carpeta que NO existe en
+  este PC (launcher inutilizable). Copia del acceso anterior en `DESARROLLO\Backups\accesos_directos\`; ahora apunta a la
+  publicación nueva `%LOCALAPPDATA%\PVZ2PCNative\Launcher\App\` (`dotnet publish -c Release -r win-x64 --self-contained true`).
+- **JUGAR** = m0847c (SHA-256 `09a8cff5…b3b666`), anteriores en `JUGAR\anteriores\` (M0.8.46g, M0.8.45k); mapa de símbolos en
+  `DESARROLLO\logs_compilacion\pvz2native_m0847c.map`. Este motor incluye el trabajo del otro agente (Sandbox Toolkit F8, catálogo
+  local de la tienda que solo cambia artículos de monedas/gemas: «premium / dinero real / anuncios nunca se cambian»).
+
+## 2026-12-16 — M0.8.48: modelo Python de World Keys con hito por versión
+- `tools/worldkeys.py`: mapeo por versión del hito de Egipto (`< 7.1.1` → `egypt8`; `>= 7.1.1` → `egypt6`; por defecto 13.5.2), `parse_game_version`, `keysplosion_level_for_version`, `WorldKeys(..., version=...)`.
+- `tools/tests/test_worldkeys.py`: adaptado a 13.5.2 (`egypt6`) + pruebas de 5.3.1 (`egypt8`) y 8.8.1 (`egypt6`), y de que `egypt8` no dispara en 13.5.2.
+- `pvz2native/include/pvz2native/config.h`: comentario de `worldkeys_keysplosion` actualizado al diseño real (`pp.dat` `wmed` evento 6 / `gf`); sin cambio de código.
+- Comando/prueba: `python3 -m pytest tools/tests/test_worldkeys.py tools/tests/test_worldkeys_engine.py -q` → 23 passed. No se recompiló el motor (solo cambió un comentario).
+
+## 2026-12-16 — M0.8.48b: intercambio gemas → monedas + tasas configurables (Launcher)
+- `Launcher/Pvz2Pc.Launcher/SaveExchange.cs`: `ExchangeCore`, `Exchange` (monedas → gemas) y `ExchangeGemsForCoins` (gemas → monedas); comprobación de saldo, aritmética `checked`, copia `.bak-exchange-*` única, escritura atómica.
+- `Models.cs`: `ExchangeCoinCost`, `ExchangeGemGain`, `ExchangeGemCost`, `ExchangeCoinGain` (1000→10 / 10→800 por defecto) y validación en `Normalize()` (positivas, sin ida y vuelta rentable).
+- `MainWindow.xaml/.cs`: botón «CAMBIAR GEMAS → MONEDAS», textos con tasas guardadas y tasas editables en Ajustes.
+- Pruebas: `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → ALL PASS (24 checks). Copia desechable del pp.dat real: 13710/0 → 12710/10 → 13510/0, rechazo con 0 gemas, único campo cambiado `c` (rton_dump.py). pp.dat real intacto.
+- No se lanzó la GUI ni se publicó el Launcher (no existe `%LOCALAPPDATA%\PVZ2PCNative\Launcher\App`).
+
+## 2026-12-16 — M0.8.48c: pagina WORLD KEYS del overlay F8 conectada al modulo nativo
+- `pvz2native/src/mods/sandbox_toolkit.cpp`: categoria «WORLD KEYS» (kCategoryCount=6, kWorldKeys=5), `draw_worldkeys_page` (llaves, Keysplosion recibida/pendiente, 10 mundos, boton ABRIR que llama a `pvz2_worldkeys_open_world`, estados ABIERTO/SIN LLAVES, aviso de reinicio) y estado `g_worldkeys_status`.
+- `pvz2native/src/runtime/worldkeys.cpp` + `include/pvz2native/runtime/worldkeys.h`: `pvz2_worldkeys_available()`, `pvz2_worldkeys_claimed()`; guardas de sesion en `pvz2_worldkeys_level_victory` (0), `pvz2_worldkeys_open_world` (-1) y `pvz2_worldkeys_keys_held` (0).
+- `tools/tests/test_sandbox_f8_wiring.py`: 6 paginas y comprobacion de que el panel usa la API real de World Keys (`pvz2_worldkeys_available/claimed/open_world/is_unlocked`).
+- Compilacion: `cmake --build build-win64 --config Release --target pvz2native` -> OK, 7760896 bytes. Pruebas: `python3 -m pytest tools/tests/test_sandbox_f8_wiring.py tools/tests/test_worldkeys.py tools/tests/test_worldkeys_engine.py -q` -> 35 passed.
+- Prueba in-game en copia desechable `DESARROLLO\pruebas\MODMENU_20261216`: captura `snapshot_frame_900.png` con la pestana WORLD KEYS (8 llaves, 2 mundos abiertos, 8 botones ABRIR). El fallo previo `__cxa_guard_acquire` era de la configuracion de la copia (faltaban `libNimble.so` y `libc++_shared.so` junto al `.so`), no del motor.
+
+## 2026-12-16 — M0.8.48d: catalogo del Launcher con las cuatro versiones historicas prioritarias
+- `Launcher/Pvz2Pc.Launcher/VersionCatalog.cs`: entradas 8.8.1, 7.1.1, 5.3.1 y 5.2.1 con `PriorityVersion = true`, `WorldKeysStage` (etapa A/B/C; Dia 8 antes de 7.1.1, Dia 6 desde 7.1.1), `VersionCode = 0`, sin hash ni descarga directa y compatibilidad «Sin motor adaptado · importacion local».
+- `Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs`: linea «World Keys: ...» en la ficha y «VersionCode: no verificado» si es 0.
+- `Launcher/Pvz2Pc.Launcher.Tests/Program.cs` + `.csproj`: compila `VersionCatalog.cs` y anade comprobaciones de honestidad y etapas.
+- Verificado: `dotnet build ... -c Release` (0 errores) y `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` -> ALL PASS.
+
+## 2026-12-17 — M0.8.49: el motor reconoce y arranca PvZ2 8.8.1 (APK/OBB del usuario)
+- Paquete del usuario (fuera de Git): `D:\PVZ2PC\apk 8.8.1\` — APK APKPure 8.8.1 (sha256 a9ec620c…9ea1), manifiesto `com.ea.game.pvz2_row` versionCode **563**; OBB `main.563.com.ea.game.pvz2_row.obb` (663695360 bytes, cabecera `1bsr`). Librerías ARM32 extraídas del APK a `libs_extraidas_armeabi-v7a\` (libPVZ2.so sha256 390997e3…16d1, 29215476 bytes).
+- `pvz2native/src/game/symbols.cpp` (copia `.pre-m0849-v881.bak`): entrada `8.8.1-row-arm32`. Direcciones leídas de las tablas JNINativeMethod del propio binario (0x1b69fe8, 0x1b6a010, 0x1b6a108, 0x1b6babc), global del AndroidAppDriver 0x1bfc76c (mismo en onDrawFrame y los tres Notify*), compuertas +0x13c/+0x144/+0x145/+0x146 (desensamblado), firma de GameAppInitialize = la de 9.6.1, pad 1. Herramientas: `DESARROLLO\analisis\v881\jni_tables.py`, `armdis.py`.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` → exit 0 (exe sha256 b78da14d…9d3a). Log `DESARROLLO\logs_compilacion\pvz2_build_m0849_v881.log`.
+- Carpeta para jugar: `D:\PVZ2PC\JUGAR_8.8.1\Jugar 8.8.1.bat`, partida propia `D:\PVZ2PC\PARTIDA_8.8.1`.

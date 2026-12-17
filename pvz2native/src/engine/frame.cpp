@@ -12,8 +12,11 @@
 
 #include <cstdio>
 
+#include <pvz2native/config.h>
+#include <pvz2native/dex/hooks/android_platform.h>
 #include <pvz2native/game/symbols.h>
 #include <pvz2native/runtime/dynarmic_config.h>
+#include <pvz2native/runtime/guest_runtime.h>
 
 namespace pvz2native {
 namespace engine {
@@ -32,6 +35,29 @@ void draw_frame(pvz2_elf_image_t *img, GuestRuntime *rt, int index) {
         std::snprintf(label, sizeof(label), "PumpMessageQueue[%d]", index);
         runtime::run_at_offset(img, rt, label, sym().native.pump_message_queue, {}, true);
     }
+
+    /* M0.8.44: what AndroidHttpProxy's receiver does on a device -- push the
+     * connectivity state on registration and then once a second. Frame 0 and
+     * every 60th frame (the loop is paced at 60 fps). The value is the same
+     * [game] network setting GetNetworkStatus reports (0 = none by default).
+     * The native ignores thiz, so the proxy's class handle stands in for it. */
+    if (sym().native.set_network_status != 0 && index % 60 == 0) {
+        static bool announced = false;
+        const std::uint32_t status = static_cast<std::uint32_t>(pvz2_config()->network_status);
+        if (!announced) {
+            announced = true;
+            std::printf("pvz2: [net] pushing Native_SetCurrentNetworkStatus(%u) every 60 frames\n",
+                        static_cast<unsigned>(status));
+        }
+        const std::uint32_t thiz =
+            rt->find_or_alloc_class("com/popcap/SexyAppFramework/AndroidHttpProxy");
+        std::snprintf(label, sizeof(label), "SetCurrentNetworkStatus[%d]", index);
+        runtime::run_at_offset(img, rt, label, sym().native.set_network_status, {thiz, status},
+                               true);
+    }
+
+    /* M0.8.44: GluCentralServices timers (AndroidPlatform.scheduleEvent). */
+    if (!img->is_64bit) dex::pump_glu_timers(img, rt);
 
     std::snprintf(label, sizeof(label), "Native_onDrawFrame[%d]", index);
     runtime::run_at_offset(img, rt, label, sym().native.on_draw_frame, {}, true);

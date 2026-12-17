@@ -10,6 +10,7 @@
 
 #include <pvz2native/dependencies/dependency.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <string>
@@ -24,10 +25,35 @@ namespace pvz2native {
  * canonical versions (strcmp, strncmp) live. See that header for why one loop
  * replaced six copies. */
 
+/* M0.8.46: both loops first run over the prefix where every element of both
+ * strings is inside guest memory, reading the flat buffer directly; only past
+ * that do they fall back to read8/read32 (which return 0 out of bounds), so the
+ * result is identical. Before, every character cost two out-of-line bounds-
+ * checked calls -- visible in the sampling profile of a level load. */
 void libc::compare_bytes(GuestCall &c, std::uint32_t limit, bool stop_at_nul, bool fold_case) {
     const std::uint32_t a = c.arg(0), b = c.arg(1);
+    const std::uint8_t *mem = c.img->mem;
+    const std::uint64_t size = c.img->mem_size;
+    const std::uint64_t room_a = a < size ? size - a : 0, room_b = b < size ? size - b : 0;
+    const std::uint64_t direct = std::min<std::uint64_t>(limit, std::min(room_a, room_b));
     int result = 0;
-    for (std::uint32_t i = 0; i < limit; ++i) {
+    std::uint32_t i = 0;
+    for (; i < direct; ++i) {
+        int ca = mem[a + i], cb = mem[b + i];
+        if (fold_case) {
+            ca = std::tolower(ca);
+            cb = std::tolower(cb);
+        }
+        if (ca != cb) {
+            c.set_result((std::uint32_t)(ca - cb));
+            return;
+        }
+        if (stop_at_nul && ca == 0) {
+            c.set_result(0);
+            return;
+        }
+    }
+    for (; i < limit; ++i) {
         int ca = c.read8(a + i), cb = c.read8(b + i);
         if (fold_case) {
             ca = std::tolower(ca);
@@ -44,8 +70,27 @@ void libc::compare_bytes(GuestCall &c, std::uint32_t limit, bool stop_at_nul, bo
 
 void libc::compare_wide(GuestCall &c, std::uint32_t limit, bool stop_at_nul) {
     const std::uint32_t a = c.arg(0), b = c.arg(1);
+    const std::uint8_t *mem = c.img->mem;
+    const std::uint64_t size = c.img->mem_size;
+    /* Whole 4-byte elements in bounds from each start. */
+    const std::uint64_t room_a = a < size ? (size - a) / 4 : 0, room_b = b < size ? (size - b) / 4 : 0;
+    const std::uint64_t direct = std::min<std::uint64_t>(limit, std::min(room_a, room_b));
     int result = 0;
-    for (std::uint32_t i = 0; i < limit; ++i) {
+    std::uint32_t i = 0;
+    for (; i < direct; ++i) {
+        std::uint32_t ca, cb;
+        std::memcpy(&ca, mem + a + (std::uint64_t)i * 4, 4);
+        std::memcpy(&cb, mem + b + (std::uint64_t)i * 4, 4);
+        if (ca != cb) {
+            c.set_result(ca < cb ? (std::uint32_t)-1 : 1u);
+            return;
+        }
+        if (stop_at_nul && ca == 0) {
+            c.set_result(0);
+            return;
+        }
+    }
+    for (; i < limit; ++i) {
         /* Unsigned, so the sign of the difference cannot be taken directly the
          * way it can for bytes -- a wchar_t here is a full uint32. */
         const std::uint32_t ca = c.read32(a + i * 4), cb = c.read32(b + i * 4);
@@ -114,6 +159,47 @@ std::uint32_t guest_strlen(GuestCall &c, std::uint32_t s) {
 void c_strlen(GuestCall &c) { c.set_result(guest_strlen(c, c.arg(0))); }
 
 void c_strcpy(GuestCall &c) { libc::guest_strcpy_impl<1>(c, c.arg(0), c.arg(1)); }
+
+/* Bionic FORTIFY: char *__strcpy_chk(dst, src, dst_size).
+ * Copy exactly as strcpy when the source fits; a missing terminator within
+ * dst_size is a hard guest-side fortify failure, never a silent truncation. */
+void c_strcpy_chk(GuestCall &c) {
+    const std::uint32_t dst = c.arg(0), src = c.arg(1), dst_size = c.arg(2);
+    if (dst == 0 || src == 0 || dst_size == 0) {
+        c.log("[fortify] __strcpy_chk invalid argument dst=0x%08x src=0x%08x size=%u lr=0x%08x",
+              dst, src, dst_size, c.lr());
+        c.halt("__strcpy_chk invalid argument");
+        return;
+    }
+
+    std::uint32_t len = 0;
+    for (; len < dst_size; ++len) {
+        const std::uint64_t address = static_cast<std::uint64_t>(src) + len;
+        if (!c.in_bounds(address, 1)) {
+            c.log("[fortify] __strcpy_chk source leaves guest memory dst=0x%08x src=0x%08x size=%u lr=0x%08x",
+                  dst, src, dst_size, c.lr());
+            c.halt("__strcpy_chk source out of bounds");
+            return;
+        }
+        if (c.read8(address) == 0) break;
+    }
+    if (len == dst_size) {
+        c.log("[fortify] __strcpy_chk overflow dst=0x%08x src=0x%08x size=%u lr=0x%08x",
+              dst, src, dst_size, c.lr());
+        c.halt("__strcpy_chk buffer overflow");
+        return;
+    }
+
+    const std::uint32_t copy_size = len + 1;
+    if (!c.in_bounds(dst, copy_size)) {
+        c.log("[fortify] __strcpy_chk destination leaves guest memory dst=0x%08x bytes=%u lr=0x%08x",
+              dst, copy_size, c.lr());
+        c.halt("__strcpy_chk destination out of bounds");
+        return;
+    }
+    std::memmove(&c.img->mem[dst], &c.img->mem[src], copy_size);
+    c.set_result(dst);
+}
 
 void c_strncpy(GuestCall &c) { libc::guest_strncpy_impl<1>(c, c.arg(0), c.arg(1), c.arg(2)); }
 
@@ -291,6 +377,16 @@ void c_memrchr(GuestCall &c) {
 
 void register_libc_string(ImportTable &t) {
     t.add("memcpy", c_memcpy);
+    /* M0.8.43: _FORTIFY_SOURCE entry points. The leading arguments are those of the
+     * plain function; the trailing buffer size only feeds a bounds check that would
+     * abort, so these run the plain implementation without that check. */
+    t.add("__memcpy_chk", c_memcpy);
+    t.add("__memset_chk", c_memset);
+    t.add("__strlen_chk", c_strlen);
+    t.add("__strcat_chk", c_strcat);
+    t.add("__strchr_chk", c_strchr);
+    t.add("__strlcpy_chk", c_strlcpy);
+    t.add("__strncpy_chk2", c_strncpy);
     t.add("memmove", c_memcpy);
     t.add("memset", c_memset);
     t.add("memcmp", c_memcmp);
@@ -314,6 +410,7 @@ void register_libc_string(ImportTable &t) {
 
     t.add("strlen", c_strlen);
     t.add("strcpy", c_strcpy);
+    t.add("__strcpy_chk", c_strcpy_chk);
     t.add("strncpy", c_strncpy);
     t.add("strcat", c_strcat);
     t.add("strncat", c_strncat);

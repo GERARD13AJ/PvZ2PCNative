@@ -102,6 +102,15 @@ struct GameSymbols {
         std::uint64_t notify_surface_change;
         std::uint64_t notify_app_running;
         std::uint64_t notify_focus_change;
+
+        /* AndroidHttpProxy.Native_SetCurrentNetworkStatus(int), `(I)V`.
+         * M0.8.44, 0 where not mapped. In 13.5.2 the engine does not ask
+         * for connectivity: the Java BroadcastReceiver PUSHES it, once on
+         * registration and then every second (0 none, 1 WWAN, 2 wifi,
+         * 3 unknown). Without that push the engine never learns it is
+         * offline. Address from the 13.5.2 JNINativeMethod table
+         * (entry at ELF 0x0299cc78). */
+        std::uint64_t set_network_status;
     } native;
 
     /* How many dummy words precede (width, height) in the onSurfaceChanged
@@ -149,39 +158,6 @@ struct GameSymbols {
     struct {
         std::uint64_t http_transaction_error;
     } jni_native;
-
-    /* Instructions the port rewrites in the loaded image -- see game/patches.h,
-     * which explains why one exists at all. Addresses only; the rewriting and
-     * its verification live there. */
-    struct {
-        /* Every call to the engine's "is the device online?" helper made from
-         * INSIDE the purchase broker, as offsets into the .so. Each is a 4-byte
-         * ARM `BL` that is rewritten to `MOV R0, #1`, which is what makes an
-         * emulated store usable on a port with no network. 0 ends the list, and
-         * an all-zero list simply patches nothing. */
-        std::uint64_t purchase_online_gate[8];
-
-        /* The receipt verdict, which takes two instructions because the engine
-         * only ever reaches a "purchase finished" state through its validation
-         * server. Both are `MOV Rd, #imm` and 0 means not mapped.
-         *
-         * A completed payment is put on the broker's pending list, and the broker
-         * hands the item over only once that record reads (finished, validated).
-         * Only the server sets validated: the HTTP reply's "$.validation" must
-         * say "passed". This port has no network, so left alone the purchase
-         * hangs on "Purchasing Stuff..." forever waiting for that reply.
-         *
-         *   local_receipt  -- the `MOV R1, #1` in the thunk whose only caller is
-         *                     OnPaymentComplete, meaning "POST the receipt and
-         *                     wait". Rewritten to `MOV R1, #0`: finish now.
-         *   receipt_verdict-- the `MOV R0, #0` in that finish-now branch, which
-         *                     writes "not validated". Rewritten to `MOV R0, #1`.
-         * Together they are exactly the outcome of a server answering "passed",
-         * without the round trip. Patching only the first ends at the engine's
-         * "Unable to contact store" dialog, which is that branch being honest. */
-        std::uint64_t purchase_local_receipt;
-        std::uint64_t purchase_receipt_verdict;
-    } patch;
 
     /* What diagnostics/guest_probe reads to explain a frame that draws nothing.
      * All optional: zeroed out, dump_frame_gate reports what it can and skips
@@ -266,8 +242,9 @@ struct GameSymbols {
     std::uint64_t fingerprint_game_app_init;
 
     /* The object arguments Native_GameAppInitialize declares, in order, NOT
-     * counting the leading (JNIEnv*, jobject thiz): thiz is always
-     * AndroidGameApp and the caller supplies it.
+     * counting the leading (JNIEnv*, jobject thiz). The thiz class defaults to
+     * AndroidGameApp but may be overridden by game_app_class for a build that
+     * registers this native on another Activity class.
      *
      * Per-version because the list genuinely changed. 1.6 and 4.5.2 declare
      * eight and pass an AndroidFacebookDriver third; 9.6.1 declares seven and
@@ -284,6 +261,20 @@ struct GameSymbols {
      * rule at the top of symbols.cpp, and duplicated seven of the eight names. */
     const char *const *game_app_init_args;
     std::uint32_t game_app_init_arg_count;
+
+    /* Class of the instance-native thiz passed to Native_GameAppInitialize.
+     * Most known builds use AndroidGameApp; ROW 13.5.2 registers this native
+     * on SexyAppFrameworkActivity, so the owner class is version-specific. */
+    const char *game_app_class;
+
+    /* M0.8.43: what PackageManager reports for the installed APK of this
+     * exact build -- SexyAppFrameworkActivity.Info_SysGetProductVersion
+     * (versionCode, an int) and ...VersionString (versionName). The engine
+     * compares them with forceupdateconfig.json; the old placeholders ("1"
+     * and "") made 13.5.2 show "a new version is available" at the title.
+     * 0 / nullptr keep the legacy placeholders for builds not yet checked. */
+    std::int32_t app_version_code;
+    const char *app_version_name;
 };
 
 /* thiz, the leading jobject every build's Native_GameAppInitialize takes and

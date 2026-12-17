@@ -44,13 +44,17 @@ namespace runtime {
  *
  * calloc() commits the range but the OS only backs pages that are actually
  * touched, so a generous reservation costs nothing until the game uses it. */
-constexpr std::uint32_t kThreadStackBase = 0x15000000;
-constexpr std::uint32_t kThreadStackSize = 0x00100000; /* 1MB each, 8 slots -> 0x15800000 */
+/* M0.8.43: the address space grew from 384MB to 1.5GB. ROW 13.5.2 reached
+ * 219/275MB of guest heap while still on its loading screen (Wwise alone maps
+ * ~20MB), so the stacks moved to the top and the heap keeps everything below.
+ * A real ARM32 Android process has ~3GB of user address space. */
+constexpr std::uint32_t kThreadStackBase = 0x5D800000; /* was 0x15000000 */
+constexpr std::uint32_t kThreadStackSize = 0x00100000; /* 1MB each, 24 slots -> 0x5F000000 */
 
 /* The main stack grows down from here into the 8MB gap above the thread
  * stacks; kAddressSpaceSize must exceed it. */
-constexpr std::uint32_t kStackTop = 0x16000000;
-constexpr std::uint32_t kAddressSpaceSize = 0x18000000; /* 384MB */
+constexpr std::uint32_t kStackTop = 0x5F800000; /* was 0x16000000 */
+constexpr std::uint32_t kAddressSpaceSize = 0x60000000; /* 1.5GB (was 384MB) */
 
 /* The surface size lives in <pvz2native/surface.h>, not here. This layer used to
  * keep its own copy (window_width/window_height/set_window_size) alongside two
@@ -139,6 +143,9 @@ public:
     std::uint64_t ticks_used = 0;
     std::uint32_t import_calls = 0;
     std::uint32_t jni_calls = 0;
+    /* Index of the currently executing .init_array entry, used only by the
+     * pc_sample diagnostic to pair host-call entry/return logs. */
+    std::uint32_t diagnostic_ctor_index = 0xFFFFFFFFu;
     bool halted_by_guest_return = false;
     bool exited_early = false; /* set by pthread_exit */
     std::uint32_t exit_retval = 0;
@@ -278,7 +285,7 @@ public:
     static std::uint32_t join_guest_thread_impl(GuestRuntime *rt, std::uint32_t id);
 
 private:
-    void note_watch(std::uint32_t vaddr, std::uint32_t size, std::uint32_t value);
+    void note_watch(std::uint32_t vaddr, std::uint32_t size, std::uint64_t value);
     void handle_import_call(std::uint32_t idx);
 
     /* Resumes the caller after a shim has run, with BX semantics rather than a
@@ -411,8 +418,11 @@ void join_leftover_guest_threads(GuestRuntime *rt);
  *   run_guest_call  -- an ordinary C++ method: r0 is `this`
  * Calling a C++ method through run_at_offset puts the JNI environment in `this`
  * and branches into the JNI dispatch table within a few instructions. */
-void run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt);
-void run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt);
+bool run_init_array(pvz2_elf_image_t *img, GuestRuntime *rt);
+bool run_jni_onload(pvz2_elf_image_t *img, GuestRuntime *rt);
+/* Runs each dependency's constructors and then its JNI_OnLoad before loading
+ * the next dependent shared object. */
+bool run_native_load_sequence(pvz2_elf_image_t *img, GuestRuntime *rt);
 void run_export(pvz2_elf_image_t *img, GuestRuntime *rt, const char *entry_name,
                 std::uint32_t arg2 = 0, std::uint32_t arg3 = 0);
 /* `per_frame` suppresses the banner and result line unless [log] verbose is on.

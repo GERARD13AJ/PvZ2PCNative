@@ -11,6 +11,25 @@ file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS src/*.c src/*.cpp)
 add_executable(pvz2native ${SOURCE_FILES})
 target_include_directories(pvz2native PUBLIC include/)
 target_link_libraries(pvz2native ${CMAKE_DL_LIBS} ZLIB::ZLIB SDL2::SDL2 SDL2::SDL2main glad dynarmic)
+
+# M0.8.45: a linker map (pvz2native.map beside the .exe) so addresses from the
+# crash black box and the sampling profiler can be named. No effect on code.
+if(MSVC)
+    target_link_options(pvz2native PRIVATE /MAP)
+endif()
+
+# The zlib target is built as z.dll on Windows. Windows searches the executable
+# directory for runtime DLLs, so stage it beside pvz2native.exe after every build.
+if(WIN32)
+    add_custom_command(
+        TARGET pvz2native POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:zlib>" "$<TARGET_FILE_DIR:pvz2native>"
+        COMMENT "Copying zlib runtime next to pvz2native.exe"
+        VERBATIM
+    )
+endif()
+
 include_directories(pvz2native PUBLIC include/)
 set_target_properties(pvz2native PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
 if(NOT MSVC)

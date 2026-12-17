@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <mutex>
@@ -31,7 +32,7 @@ double now_ms() {
 }
 
 struct Event {
-    enum class Kind { Touch, Key, Text } kind;
+    enum class Kind { Touch, Key, Text, Back } kind;
     int a = 0, b = 0, c = 0;    /* touch: phase,x,y  |  key: keycode,down */
     std::uint32_t id = 0;       /* touch id; see g_next_touch_id */
     double time_ms = 0.0;       /* when it happened, not when it was drained */
@@ -56,12 +57,16 @@ struct Event {
 std::atomic<std::uint32_t> g_next_touch_id{1};
 std::atomic<std::uint32_t> g_active_touch_id{1};
 
+/* M0.8.44: the 13.5.2 Java (AndroidUIEventManager.UITouchEvent) writes
+     ident = MotionEvent pointer id + 1
+ * so the one pointer a mouse has is ALWAYS 1 -- never 0 (which the comment
+ * above is about) and never a growing counter. Reflourished-Darwin documents a
+ * minigame that ignored taps while ids counted up (GAME-NOTES, "Touch IDs").
+ * g_next_touch_id/g_active_touch_id are kept for the code that reads them. */
 std::uint32_t touch_id_for(int phase) {
-    if (phase != PVZ2_TOUCH_DOWN) return g_active_touch_id.load(std::memory_order_relaxed);
-    std::uint32_t id = g_next_touch_id.fetch_add(1, std::memory_order_relaxed);
-    if (id == 0) id = g_next_touch_id.fetch_add(1, std::memory_order_relaxed); /* skip on wrap */
-    g_active_touch_id.store(id, std::memory_order_relaxed);
-    return id;
+    (void)phase;
+    g_active_touch_id.store(1, std::memory_order_relaxed);
+    return 1;
 }
 
 std::mutex g_lock;
@@ -73,9 +78,40 @@ std::atomic<int> g_keyboard_wanted{0};
 constexpr std::size_t kMaxQueued = 256;
 
 void push(Event ev) {
-    ev.time_ms = now_ms(); /* stamped on arrival, not on drain */
+    /* M0.8.44: the 13.5.2 Java stamps touches with GetTimeStamp() =
+     * System.nanoTime() / 1e9 -- SECONDS on a monotonic clock. This port's
+     * clock_gettime answers every clock id from the system clock, so the value
+     * is seconds on that same base: the engine compares like with like. (The
+     * field keeps its old name; it now holds seconds.) */
+    ev.time_ms = now_ms() / 1000.0; /* stamped on arrival, not on drain */
     std::lock_guard<std::mutex> lk(g_lock);
-    if (g_queue.size() >= kMaxQueued) g_queue.pop_front();
+    /* M0.8.45: consecutive MOVEs of the same pointer that the engine has not
+     * read yet collapse into the newest one -- Android batches move samples
+     * into one ACTION_MOVE the same way. A mouse fires a motion event on every
+     * pump while a frame can take a second at boot, and the engine reads at
+     * most 21 touch records per UI_ProcessEvents; without this a drag could
+     * pile up past kMaxQueued and push the DOWN that started it out of the
+     * queue, so the seed packet was never picked up. DOWN and UP are never
+     * merged. */
+    if (ev.kind == Event::Kind::Touch && ev.a == PVZ2_TOUCH_MOVE && !g_queue.empty()) {
+        Event &back = g_queue.back();
+        if (back.kind == Event::Kind::Touch && back.a == PVZ2_TOUCH_MOVE && back.id == ev.id) {
+            back.b = ev.b;
+            back.c = ev.c;
+            back.time_ms = ev.time_ms;
+            return;
+        }
+    }
+    if (g_queue.size() >= kMaxQueued) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            std::printf("pvz2: [input] queue full (%zu events) -- oldest event dropped\n",
+                        g_queue.size());
+            std::fflush(stdout);
+        }
+        g_queue.pop_front();
+    }
     g_queue.push_back(std::move(ev));
 }
 
@@ -91,6 +127,7 @@ std::size_t record_size(const Event &ev) {
     switch (ev.kind) {
         case Event::Kind::Touch: return 48;
         case Event::Kind::Key: return 32;
+        case Event::Kind::Back: return 16;
         case Event::Kind::Text: {
             const std::size_t n = ev.text.size();
             return 12 + n + ((4 - n % 4) % 4); /* padded so the next record stays aligned */
@@ -112,9 +149,17 @@ void encode(std::vector<std::uint8_t> &out, const Event &ev) {
             put32(out, ev.id);       /* +4  touch id -- never 0, see g_next_touch_id */
             put32(out, (std::uint32_t)ev.b); /* +8  x */
             put32(out, (std::uint32_t)ev.c); /* +12 y */
-            put32(out, (std::uint32_t)ev.b); /* +16 x again */
-            put32(out, (std::uint32_t)ev.c); /* +20 y again */
-            put32(out, 0);           /* +24 */
+            /* M0.8.44: +16/+20 are the pointer's PREVIOUS position and +24
+             * the tap count, which the 13.5.2 Java always writes as 1. */
+            {
+                static int last_x = 0, last_y = 0;
+                if (ev.a == PVZ2_TOUCH_DOWN) { last_x = ev.b; last_y = ev.c; }
+                put32(out, (std::uint32_t)last_x); /* +16 previous x */
+                put32(out, (std::uint32_t)last_y); /* +20 previous y */
+                last_x = ev.b;
+                last_y = ev.c;
+            }
+            put32(out, 1);           /* +24 tap count */
             /* +28 is a DOUBLE (sub_9F0298 reads it as one), in milliseconds on
              * the engine's own gettimeofday clock. It used to be hardcoded to
              * zero, which makes every gesture look as if it began at the epoch
@@ -132,17 +177,35 @@ void encode(std::vector<std::uint8_t> &out, const Event &ev) {
             break;
 
         case Event::Kind::Key:
-            /* sub_9F0374: keycode at +4, down/up at +8, and +12 must be ZERO --
-             * a non-zero value there makes the handler return without
-             * dispatching the key at all. Steps 32. */
-            put32(out, 1);                       /* +0  type */
-            put32(out, (std::uint32_t)ev.a);     /* +4  Android keycode */
-            put32(out, (std::uint32_t)ev.b);     /* +8  down/up */
-            put32(out, 0);                       /* +12 must stay 0 */
-            put32(out, 0);
-            put32(out, 0);
-            put32(out, 0);
-            put32(out, 0);
+            /* M0.8.44: the 13.5.2 Java (AndroidUIEventManager.UIKeyEvent) writes
+             *   +0 type 1, +4 keycode, +8 getUnicodeChar(), +12 getAction()
+             *   (0 down, 1 up), +16 timestamp (double, seconds), +24 repeat
+             *   count, +28 0xDEADBEEF -- 32 bytes.
+             * The engine only dispatches action 0 (the old note "+12 must stay
+             * 0"); the old encoder put the down flag at +8 and 0 at +12, which
+             * turned every key RELEASE into a second press. */
+            {
+                const std::uint32_t unicode = ev.a == PVZ2_KEY_ENTER ? 10u : 0u;
+                std::uint64_t bits;
+                std::memcpy(&bits, &ev.time_ms, 8);
+                put32(out, 1);                       /* +0  type */
+                put32(out, (std::uint32_t)ev.a);     /* +4  Android keycode */
+                put32(out, unicode);                 /* +8  unicode char */
+                put32(out, ev.b ? 0u : 1u);          /* +12 action: 0 down, 1 up */
+                put32(out, (std::uint32_t)(bits & 0xFFFFFFFFu)); /* +16 timestamp */
+                put32(out, (std::uint32_t)(bits >> 32));
+                put32(out, 0);                       /* +24 repeat count */
+                put32(out, 0xDEADBEEFu);             /* +28 */
+            }
+            break;
+
+        case Event::Kind::Back:
+            /* M0.8.45: AndroidUIEventManager.UIBackButtonEvent.Serialize (13.5.2):
+             * putInt(5) then three putInt(0xDEADBEEF) -- 16 bytes. */
+            put32(out, 5);
+            put32(out, 0xDEADBEEFu);
+            put32(out, 0xDEADBEEFu);
+            put32(out, 0xDEADBEEFu);
             break;
 
         case Event::Kind::Text: {
@@ -185,6 +248,12 @@ void pvz2_input_push_key(int android_keycode, int down) {
     ev.kind = Event::Kind::Key;
     ev.a = android_keycode;
     ev.b = down;
+    push(std::move(ev));
+}
+
+void pvz2_input_push_back_button(void) {
+    Event ev;
+    ev.kind = Event::Kind::Back;
     push(std::move(ev));
 }
 

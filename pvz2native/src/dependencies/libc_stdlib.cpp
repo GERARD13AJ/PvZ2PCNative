@@ -40,7 +40,7 @@ void c_realloc(GuestCall &c) {
         return;
     }
     if (new_size == 0) {
-        c.rt->heap.free_ptr(old_addr, c.lr());
+        c.rt->heap.free_ptr(old_addr, c.lr(), "libc.realloc");
         c.set_result(0);
         return;
     }
@@ -49,12 +49,12 @@ void c_realloc(GuestCall &c) {
     if (new_addr != 0 && c.in_bounds(new_addr, new_size) && c.in_bounds(old_addr, old_size)) {
         std::memcpy(&c.img->mem[new_addr], &c.img->mem[old_addr], std::min(old_size, new_size));
     }
-    c.rt->heap.free_ptr(old_addr, c.lr());
+    c.rt->heap.free_ptr(old_addr, c.lr(), "libc.realloc");
     c.set_result(new_addr);
 }
 
 void c_free(GuestCall &c) {
-    c.rt->heap.free_ptr(c.arg(0), c.lr());
+    c.rt->heap.free_ptr(c.arg(0), c.lr(), "libc.free");
 }
 
 void c_memalign(GuestCall &c) {
@@ -193,8 +193,8 @@ void c_qsort(GuestCall &c) {
     for (std::uint32_t i = 0; i < nmemb; ++i) {
         std::memcpy(&c.img->mem[base + i * size], items[i].data(), size);
     }
-    c.rt->heap.free_ptr(lhs);
-    c.rt->heap.free_ptr(rhs);
+    c.rt->heap.free_ptr(lhs, c.lr(), "libc.qsort.lhs");
+    c.rt->heap.free_ptr(rhs, c.lr(), "libc.qsort.rhs");
 }
 
 void c_bsearch(GuestCall &c) {
@@ -238,9 +238,16 @@ void c_abort(GuestCall &c) {
  * destructors never run, because the process ends with the host's. */
 void c_cxa_atexit(GuestCall &c) { c.set_result(0); }
 
+/* M0.8.45: long double is the same 64-bit double on ARM32 (AAPCS), so
+ * strtold is strtod; strtold_l's locale argument is unused (one locale). */
+void c_strtold(GuestCall &c) { c_strtod(c); }
+
 }  // namespace
 
 void register_libc_stdlib(ImportTable &t) {
+    /* M0.8.45 */
+    t.add("strtold", c_strtold);
+    t.add("strtold_l", c_strtold);
     t.add("malloc", c_malloc);
     t.add("calloc", c_calloc);
     t.add("realloc", c_realloc);
@@ -271,6 +278,12 @@ void register_libc_stdlib(ImportTable &t) {
 
     t.add("strtoll", c_strtoll);
     t.add("strtoull", c_strtoull);
+    /* Bionic's *_l variants use the same numeric conversion when the active
+     * guest locale is the only locale supported by this runtime: C. The first
+     * three arguments have identical AAPCS32 layout; the trailing locale_t is
+     * intentionally ignored, just as the locale shim documents. */
+    t.add("strtoll_l", c_strtoll);
+    t.add("strtoull_l", c_strtoull);
     /* intmax_t is 64 bits on armeabi-v7a, so these ARE strtoll/strtoull -- the
      * same function under the <inttypes.h> spelling. Routing them to the 32-bit
      * strtol instead would silently halve any large value. */

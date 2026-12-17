@@ -28,6 +28,8 @@
 
 #include <cstdio>
 #include <cstring>
+#include <mutex>
+#include <string>
 
 namespace pvz2native {
 namespace {
@@ -237,9 +239,121 @@ void s_inet_ntop(GuestCall &c) {
     c.set_result(dst);
 }
 
+/* ---- M0.8.45: the rest of the socket-adjacent imports libPVZ2 links ----
+ * Found by a static census of every undefined symbol against this table
+ * (D:\PVZ2PC\analisis\missing_imports.py), so they are implemented before the
+ * game ever reaches them instead of one stopped session at a time. */
+
+/* recvmmsg/sendmmsg take a descriptor socket() never handed out. */
+
+/* bionic FORTIFY: FD_SET/FD_ISSET with a size check. fd_set is FD_SETSIZE=1024
+ * bits in 32-bit words (unsigned long on ARM32), 128 bytes. An out-of-range fd
+ * is __fortify_fatal on a device, so it stops the session loudly here too. */
+constexpr std::uint32_t kFdSetSize = 1024;
+constexpr std::uint32_t kFdSetBytes = kFdSetSize / 8;
+
+bool fd_set_check(GuestCall &c, const char *fn, std::int32_t fd, std::uint32_t set_size) {
+    if (fd < 0 || (std::uint32_t)fd >= kFdSetSize || set_size < kFdSetBytes) {
+        c.log("FORTIFY: %s: file descriptor %d / set size %u out of range (FD_SETSIZE %u)", fn,
+              fd, set_size, kFdSetSize);
+        c.halt("FORTIFY fd_set check failed");
+        return false;
+    }
+    return true;
+}
+
+void s_fd_set_chk(GuestCall &c) {
+    const std::int32_t fd = (std::int32_t)c.arg(0);
+    const std::uint32_t set = c.arg(1);
+    if (!fd_set_check(c, "FD_SET", fd, c.arg(2))) return;
+    const std::uint32_t word = set + ((std::uint32_t)fd / 32u) * 4u;
+    c.write32(word, c.read32(word) | (1u << ((std::uint32_t)fd % 32u)));
+}
+
+void s_fd_isset_chk(GuestCall &c) {
+    const std::int32_t fd = (std::int32_t)c.arg(0);
+    const std::uint32_t set = c.arg(1);
+    if (!fd_set_check(c, "FD_ISSET", fd, c.arg(2))) return;
+    const std::uint32_t word = set + ((std::uint32_t)fd / 32u) * 4u;
+    c.set_result((c.read32(word) >> ((std::uint32_t)fd % 32u)) & 1u);
+}
+
+/* struct cmsghdr *__cmsg_nxthdr(struct msghdr *, struct cmsghdr *) -- bionic's
+ * CMSG_NXTHDR, pure pointer arithmetic over the ARM32 layouts: msghdr has
+ * msg_control at +16 and msg_controllen at +20; cmsghdr is 12 bytes with
+ * cmsg_len first; CMSG_ALIGN rounds to 4. */
+void s_cmsg_nxthdr(GuestCall &c) {
+    if (c.regs64) {
+        c.halt("__cmsg_nxthdr: only the ARM32 layout is implemented");
+        return;
+    }
+    const std::uint32_t msg = c.arg(0), cmsg = c.arg(1);
+    const std::uint32_t ptr = cmsg + ((c.read32(cmsg) + 3u) & ~3u);
+    const std::uint32_t control = c.read32(msg + 16), controllen = c.read32(msg + 20);
+    const std::uint32_t len = ptr + 12u - control;
+    c.set_result(len > controllen ? 0u : ptr);
+}
+
+/* int *__get_h_errno(void) -- the per-thread resolver error, which no resolver
+ * call here ever sets (there is no network), so it stays 0. */
+void s_get_h_errno(GuestCall &c) {
+    static thread_local std::uint32_t slot = 0;
+    if (slot == 0) {
+        slot = c.rt->heap.alloc(4);
+        if (slot != 0) c.write32(slot, 0);
+    }
+    c.set_result(slot);
+}
+
+/* struct servent *getservbyname(const char *name, const char *proto) -- bionic
+ * answers from a table compiled into libc, no network involved. The well-known
+ * entries an engine or HTTP stack can ask for are here; anything else is NULL,
+ * as for an unknown name on a device. One shared result buffer (bionic keeps
+ * one per thread), guarded by a lock. ARM32 servent: s_name, s_aliases,
+ * s_port (network byte order), s_proto. */
+void s_getservbyname(GuestCall &c) {
+    struct Service { const char *name; std::uint16_t port; const char *proto; };
+    static const Service kServices[] = {
+        {"ftp", 21, "tcp"},     {"ssh", 22, "tcp"},     {"telnet", 23, "tcp"},
+        {"smtp", 25, "tcp"},    {"domain", 53, "tcp"},  {"domain", 53, "udp"},
+        {"http", 80, "tcp"},    {"pop3", 110, "tcp"},   {"ntp", 123, "udp"},
+        {"imap", 143, "tcp"},   {"https", 443, "tcp"},  {"imaps", 993, "tcp"},
+    };
+    const std::string name = c.cstr(c.arg(0), 64);
+    const std::string proto = c.arg(1) != 0 ? c.cstr(c.arg(1), 16) : std::string();
+    for (const Service &s : kServices) {
+        if (name != s.name || (!proto.empty() && proto != s.proto)) continue;
+        static std::mutex lock;
+        static std::uint32_t ent = 0, aliases = 0;
+        std::lock_guard<std::mutex> lk(lock);
+        if (ent == 0) {
+            ent = c.rt->heap.alloc(16);
+            aliases = c.rt->heap.alloc(4);
+            if (ent == 0 || aliases == 0) { c.set_result(0); return; }
+            c.write32(aliases, 0);
+        }
+        const std::uint32_t port_be = (std::uint32_t)(((s.port & 0xFFu) << 8) | (s.port >> 8));
+        c.write32(ent + 0, c.dup_cstr(s.name));
+        c.write32(ent + 4, aliases);
+        c.write32(ent + 8, port_be);
+        c.write32(ent + 12, c.dup_cstr(s.proto));
+        c.set_result(ent);
+        return;
+    }
+    c.set_result(0);
+}
+
 }  // namespace
 
 void register_libc_socket(ImportTable &t) {
+    /* M0.8.45 */
+    t.add("__FD_SET_chk", s_fd_set_chk);
+    t.add("__FD_ISSET_chk", s_fd_isset_chk);
+    t.add("__cmsg_nxthdr", s_cmsg_nxthdr);
+    t.add("__get_h_errno", s_get_h_errno);
+    t.add("getservbyname", s_getservbyname);
+    t.add("recvmmsg", s_ebadf);
+    t.add("sendmmsg", s_ebadf);
     t.add("socket", s_socket);
 
     t.add("accept", s_ebadf);

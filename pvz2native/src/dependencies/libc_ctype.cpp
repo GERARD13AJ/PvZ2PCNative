@@ -76,9 +76,16 @@ void t_toupper(GuestCall &c) {
     c.set_result(c_is_lower(ch) ? ch - ('a' - 'A') : ch);
 }
 
+/* size_t __ctype_get_mb_cur_max(void) -- MB_CUR_MAX. 1, because every
+ * multibyte conversion in this port is byte-per-character (libc_wchar.cpp);
+ * answering bionic's 4 would make libc++ size buffers for sequences that
+ * mbrtowc here never produces. M0.8.45. */
+void c_ctype_get_mb_cur_max(GuestCall &c) { c.set_result(1); }
+
 }  // namespace
 
 void register_libc_ctype(ImportTable &t) {
+    t.add("__ctype_get_mb_cur_max", c_ctype_get_mb_cur_max); /* M0.8.45 */
     t.add("isalnum", t_isalnum);
     t.add("isalpha", t_isalpha);
     t.add("isblank", t_isblank);

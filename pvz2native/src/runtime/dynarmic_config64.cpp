@@ -235,10 +235,10 @@ void Pvz2Env64::handle_import_call(std::uint32_t idx) {
     ImportHandler h = resolve_import(idx);
     if (!h) {
         std::lock_guard<std::mutex> lg(rt->log_lock);
-        std::printf("pvz2: [MISSING IMPORT 64] %s -- unimplemented, returning 0 (lr=0x%08llx)\n",
+        std::printf("pvz2: [MISSING IMPORT 64] %s -- no A64 handler; stopping guest session (lr=0x%08llx)\n",
                     name, (unsigned long long)jit->GetRegister(30));
-        jit->SetRegister(0, 0);
-        return_to_caller();
+        should_halt = true;
+        jit->HaltExecution();
         return;
     }
     GuestCall c = make_guest_call();
@@ -341,10 +341,19 @@ std::uint32_t Pvz2Env64::hook_call_guest(void *env, std::uint32_t fn, const std:
 }
 
 std::uint32_t Pvz2Env64::spawn_guest_thread_impl(GuestRuntime *rt, std::uint32_t start_routine, std::uint32_t arg) {
-    return 0; // Worker threads stub for A64
+    if (rt != nullptr) {
+        std::lock_guard<std::mutex> lg(rt->log_lock);
+        std::printf("pvz2: [A64] guest pthread_create is not implemented; refusing thread start=0x%08x arg=0x%08x\n",
+                    start_routine, arg);
+    }
+    return 0; /* libc_pthread maps this to EAGAIN; never reports a thread as created. */
 }
 
 std::uint32_t Pvz2Env64::join_guest_thread_impl(GuestRuntime *rt, std::uint32_t id) {
+    if (rt != nullptr) {
+        std::lock_guard<std::mutex> lg(rt->log_lock);
+        std::printf("pvz2: [A64] guest pthread_join is unavailable; requested tid=%u\n", id);
+    }
     return 0;
 }
 

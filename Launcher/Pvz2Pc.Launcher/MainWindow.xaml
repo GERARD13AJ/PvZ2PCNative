@@ -1,0 +1,506 @@
+<Window x:Class="Pvz2Pc.Launcher.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="PvZ 2 · PC Native" Height="800" Width="1220"
+        MinHeight="700" MinWidth="1000" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI">
+    <Grid Margin="22,18,22,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header: vector sun + leaf logo, title, build status, active profile. -->
+        <Grid Grid.Row="0" Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Canvas Width="58" Height="58" Margin="0,0,14,0" VerticalAlignment="Center">
+                <Ellipse Width="44" Height="44" Canvas.Left="2" Canvas.Top="2" Fill="{StaticResource AccentBrush}">
+                    <Ellipse.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="0" Color="#F7C844" Opacity="0.7"/>
+                    </Ellipse.Effect>
+                </Ellipse>
+                <Path Fill="{StaticResource LeafBrush}" Data="M 26,56 C 30,36 44,26 58,24 C 56,40 44,54 26,56 Z"/>
+                <Path Stroke="#2E6A1C" StrokeThickness="2" Data="M 28,54 C 36,44 46,34 56,26"/>
+            </Canvas>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="PvZ 2 · PC NATIVE" FontSize="27" FontWeight="Black" Foreground="{StaticResource AccentBrush}"/>
+                <TextBlock x:Name="BuildStatusText"
+                           Text="Motor no verificado · selecciona una instalación registrada"
+                           FontSize="12" Foreground="{StaticResource LeafBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Text="PERFIL" FontSize="10" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Right"/>
+                <ComboBox x:Name="PlayerSelector" Width="230" SelectionChanged="PlayerSelector_SelectionChanged"/>
+            </StackPanel>
+        </Grid>
+
+        <TabControl x:Name="MainTabs" Grid.Row="1">
+            <!-- HOME -->
+            <TabItem Header="Inicio">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="2*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{StaticResource HeroBrush}" CornerRadius="20" Margin="0,0,14,0"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                        <Grid>
+                            <!-- sun glow (radial gradient: stays inside the rounded corners) -->
+                            <Border CornerRadius="20" Background="{StaticResource HeroGlowBrush}" IsHitTestVisible="False"/>
+                            <!-- three soft lawn stripes along the bottom, vector only -->
+                            <Border CornerRadius="0,0,20,20" Height="70" VerticalAlignment="Bottom" IsHitTestVisible="False" Opacity="0.22">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="120,0" SpreadMethod="Repeat" MappingMode="Absolute">
+                                        <GradientStop Color="#3C7A2A" Offset="0"/>
+                                        <GradientStop Color="#3C7A2A" Offset="0.5"/>
+                                        <GradientStop Color="#2B5E1F" Offset="0.5"/>
+                                        <GradientStop Color="#2B5E1F" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center" Margin="34,28">
+                                <TextBlock x:Name="HomeHeadline" Text="¡Hola, vecino!" FontSize="38" FontWeight="Black"/>
+                                <TextBlock x:Name="HomeSubline" Text="Comprobando tu instalación…" FontSize="16"
+                                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <Button x:Name="HomePlayButton" Content="JUGAR" Style="{StaticResource PlayButton}"
+                                        HorizontalAlignment="Left" Click="HomePlay_Click"/>
+                                <Button x:Name="HomeExchangeButton" Content="CAMBIAR MONEDAS → GEMAS"
+                                        Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
+                                        Margin="0,10,0,0" Click="HomeExchange_Click"/>
+                                <TextBlock x:Name="HomeExchangeHint" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="2,6,0,0"
+                                           Text="1000 monedas = 10 gemas · cierra el juego antes de cambiar"
+                                           TextWrapping="Wrap"/>
+                                <Button x:Name="HomeSellButton" Content="CAMBIAR GEMAS → MONEDAS"
+                                        Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
+                                        Margin="0,6,0,0" Click="HomeSellGems_Click"/>
+                                <TextBlock x:Name="HomeSellHint" FontSize="11" Foreground="{StaticResource MutedBrush}" Margin="2,6,0,0"
+                                           Text="10 gemas = 800 monedas · cierra el juego antes de cambiar"
+                                           TextWrapping="Wrap"/>
+                                <TextBlock x:Name="HomeHint" FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="2,12,0,0"
+                                           Text="Esc = menú de pausa del juego · cerrar la ventana = guardar y salir · F11 = pantalla completa"
+                                           TextWrapping="Wrap"/>
+                                <StackPanel x:Name="HomeDownloadPanel" Margin="0,14,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="HomeDownloadText" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,6"/>
+                                    <ProgressBar x:Name="HomeDownloadBar" Height="12" Minimum="0" Maximum="100"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Grid Grid.Column="1">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <UniformGrid Columns="2" Margin="-6,-6,-6,6">
+                            <Button Style="{StaticResource TileButton}" Click="OpenMods_Click">
+                                <StackPanel>
+                                    <TextBlock Text="🌱  Mods" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Abre o crea la carpeta" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="OpenSaves_Click">
+                                <StackPanel>
+                                    <TextBlock Text="💾  Mis partidas" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Carpeta del perfil" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="ImportSave_Click">
+                                <StackPanel>
+                                    <TextBlock Text="📥  Importar partida" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Traer un progreso guardado" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="OpenLastLog_Click">
+                                <StackPanel>
+                                    <TextBlock Text="📄  Último registro" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Para informar de fallos" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="16" Padding="18,14"
+                                BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Top" Text="Novedades" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
+                                    <TextBlock x:Name="NewsText" TextWrapping="Wrap" FontSize="13" LineHeight="20"/>
+                                </ScrollViewer>
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- LIBRARY -->
+            <TabItem Header="Biblioteca">
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="3*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
+                        <TextBlock Text="Tus versiones instaladas" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock Text="Cada versión se guarda una sola vez y la comparten todos los perfiles." Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,0,12,0">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Bottom" Content="Añadir archivos locales" Click="AddBuild_Click" Style="{StaticResource SecondaryButton}" Margin="0,12,0,0"/>
+                            <ListBox x:Name="BuildList" SelectionChanged="BuildList_SelectionChanged"/>
+                        </DockPanel>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Detalles de la versión" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBox x:Name="BuildDetails" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}" BorderThickness="0" Margin="0,12,0,12"/>
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Content="Abrir ubicación" Click="OpenBuildFolder_Click" Style="{StaticResource SecondaryButton}"/>
+                                <Button Content="JUGAR" Click="RunSelected_Click" FontSize="15" Padding="26,10" Background="{StaticResource LeafBrush}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="LibraryNotice" Grid.Row="2" Grid.ColumnSpan="2" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,12,0,0"/>
+                </Grid>
+            </TabItem>
+
+            <!-- CATALOG -->
+            <TabItem x:Name="CatalogTab" Header="Descargar versiones">
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="3*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,12">
+                        <TextBlock Text="Catálogo de versiones" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock Text="Elige una versión y pulsa DESCARGAR E INSTALAR. Solo se descargan versiones con dirección y SHA-256 verificados." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,0,12,0">
+                        <ListBox x:Name="CatalogList" SelectionChanged="CatalogList_SelectionChanged"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <!-- M0.8.46: two lines per version (no more cut-off text). -->
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding CardTitle}" FontWeight="SemiBold" FontSize="14"/>
+                                        <TextBlock Text="{Binding CardSubtitle}" FontSize="11.5" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource MutedBrush}" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                    <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Detalles y compatibilidad" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBox x:Name="CatalogDetails" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}" BorderThickness="0" Margin="0,12,0,12"/>
+                            <StackPanel Grid.Row="2" Margin="0,0,0,12">
+                                <TextBlock x:Name="DownloadProgressText" Text="No hay ninguna descarga en curso." Foreground="{StaticResource MutedBrush}" Margin="0,0,0,5"/>
+                                <ProgressBar x:Name="DownloadProgressBar" Height="12" Minimum="0" Maximum="100" Value="0"/>
+                            </StackPanel>
+                            <WrapPanel Grid.Row="3" HorizontalAlignment="Right">
+                                <Button x:Name="DownloadCatalogButton" Content="DESCARGAR E INSTALAR" Click="DownloadSelectedVersion_Click" FontSize="14" Padding="16,10" Background="{StaticResource LeafBrush}"/>
+                                <Button x:Name="CancelDownloadButton" Content="Cancelar" Click="CancelDownload_Click" IsEnabled="False" Style="{StaticResource SecondaryButton}"/>
+                                <Button Content="Importar archivo descargado" Click="ImportDownloadedFile_Click" Style="{StaticResource SecondaryButton}"/>
+                            </WrapPanel>
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="CatalogNotice" Grid.Row="2" Grid.ColumnSpan="2" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="2,12,0,0"/>
+                </Grid>
+            </TabItem>
+
+            <!-- PROFILES -->
+            <TabItem Header="Perfiles">
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition Width="3*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="12" Margin="0,0,12,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Jugadores" FontSize="21" FontWeight="SemiBold" Margin="6,2,0,8"/>
+                            <ListBox x:Name="ProfilesList" SelectionChanged="ProfilesList_SelectionChanged"/>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                        <TextBlock Text="Cada perfil tiene sus propias partidas y preferencias por versión." TextWrapping="Wrap" FontSize="16" Margin="8"/>
+                        <WrapPanel Margin="4">
+                            <Button Content="Crear perfil" Click="CreateProfile_Click"/>
+                            <Button Content="Renombrar" Click="RenameProfile_Click" Style="{StaticResource SecondaryButton}"/>
+                            <Button Content="Archivar / reactivar" Click="ToggleArchiveProfile_Click" Style="{StaticResource SecondaryButton}"/>
+                        </WrapPanel>
+                        <TextBlock Text="No hay límite de perfiles. Archivar un perfil no borra sus partidas." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="8,12"/>
+                    </StackPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- MODS -->
+            <TabItem Header="Mods">
+                <Grid Margin="0,6,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Carpeta de mods" FontSize="22" FontWeight="SemiBold"/>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12">
+                        <Button Content="Abrir carpeta Mods" Click="OpenMods_Click"/>
+                        <Button Content="Actualizar lista" Click="RefreshMods_Click" Style="{StaticResource SecondaryButton}"/>
+                    </StackPanel>
+                    <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="14">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="Manifiestos de mods detectados" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <Grid>
+                                <ListBox x:Name="ModsList"/>
+                                <!-- M0.8.46: what to do when there are none yet. -->
+                                <StackPanel x:Name="ModsEmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
+                                    <TextBlock Text="Todavía no tienes mods" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"
+                                               Text="Los manifiestos se detectan en subcarpetas de «Mods». Para montar recursos, importa un overlay validado abajo. El Sandbox Toolkit integrado se activa por perfil en Ajustes."/>
+                                </StackPanel>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                    <StackPanel Grid.Row="3" Margin="4,12,4,0">
+                        <TextBlock Text="Overlay de recursos para el perfil y versión seleccionados" FontWeight="SemiBold"/>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="Importar overlay local" Click="ImportResourceOverlay_Click"/>
+                            <CheckBox x:Name="ResourceOverlaySwitch" Content="Activar overlay al iniciar el juego"
+                                      IsEnabled="False" VerticalAlignment="Center" Margin="12,0,0,0"
+                                      Checked="ResourceOverlay_Changed" Unchecked="ResourceOverlay_Changed"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="ResourceOverlayStatusText" Text="Sin overlay importado." TextWrapping="Wrap"
+                                   Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
+                    </StackPanel>
+                    <TextBlock Grid.Row="4" Text="Cada importación queda bajo el perfil y la versión seleccionados. Se comprueban rutas y SHA-256 al importar y antes de cada arranque. No se modifican el OBB ni las partidas." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"/>
+                </Grid>
+            </TabItem>
+
+            <!-- WORLD KEYS (M0.8.47) -->
+            <TabItem x:Name="WorldKeysTab" Header="World Keys">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="0,6,0,0">
+                    <TextBlock Text="World Keys clásicas (Keysplosion 5.3.1)" FontSize="22" FontWeight="SemiBold"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
+                               Text="Como en la versión 5.3.1: al vencer al Gargantuar de Antiguo Egipto (Día 6 en esta versión; en la 5.3.1 era el Día 8) recibes 10 llaves de golpe. Cada llave abre el mundo que tú elijas, en el orden que quieras. Usa el sistema de mundos del propio juego."/>
+                    <CheckBox x:Name="WorldKeysSwitch" Style="{StaticResource SwitchCheckBox}" Click="WorldKeysSwitch_Click">
+                        <StackPanel>
+                            <TextBlock Text="Activar World Keys en este perfil" FontWeight="SemiBold"/>
+                            <TextBlock Text="Apagado = juego original (los mundos se abren venciendo a Zomboss). Apagarlo no cierra mundos ya abiertos." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                        </StackPanel>
+                    </CheckBox>
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18,14" Margin="0,10,0,0"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="🔑" FontSize="30" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="WorldKeysCountText" Text="0 llaves" FontSize="28" FontWeight="Black"
+                                           Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="WorldKeysStatusText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <ItemsControl x:Name="WorldKeysWorldsList" Margin="-6,8,-6,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource PanelAltBrush}" CornerRadius="12" Padding="12,10" Margin="6"
+                                        BorderBrush="{Binding BorderBrush}" BorderThickness="1">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" MinHeight="38"/>
+                                        <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,6"/>
+                                        <Button Content="{Binding ButtonText}" IsEnabled="{Binding CanOpen}" Tag="{Binding Id}"
+                                                Click="OpenWorldWithKey_Click" Margin="0" Padding="10,6"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"
+                               Text="Los mundos elegidos se abren en tu partida la próxima vez que pulses JUGAR (el juego tiene que estar cerrado). Cada perfil y cada partida tienen sus propias llaves."/>
+                </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- SETTINGS -->
+            <TabItem Header="Ajustes">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- M0.8.46: real settings, written to config.ini every time JUGAR is pressed. -->
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,0,12,0"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" VerticalAlignment="Top">
+                        <StackPanel>
+                            <TextBlock Text="Juego" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                            <TextBlock Text="Se aplican la próxima vez que pulses JUGAR." Foreground="{StaticResource MutedBrush}" Margin="0,2,0,10"/>
+
+                            <TextBlock Text="Perfil de rendimiento" FontWeight="SemiBold" Margin="0,0,0,0"/>
+                            <ComboBox x:Name="ProfileCombo" Width="300" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="ProfileCombo_Changed">
+                                <ComboBoxItem Tag="Ultra" Content="Ultra — resolución completa, hasta 120 FPS"/>
+                                <ComboBoxItem Tag="Alto" Content="Alto — resolución completa, 60 FPS"/>
+                                <ComboBoxItem Tag="Medio" Content="Medio — render 720p, 60 FPS"/>
+                                <ComboBoxItem Tag="Bajo" Content="Bajo — render 720p, 30 FPS"/>
+                                <ComboBoxItem Tag="Muy bajo" Content="Muy bajo — render 576p, 30 FPS"/>
+                                <ComboBoxItem Tag="Personalizado" Content="Personalizado"/>
+                            </ComboBox>
+                            <TextBlock x:Name="ProfileHint" Text="Alto renderiza a resolución completa. Medio y Bajo arrancan la superficie a 1280x720 y luego llenan la ventana: la textura interna baja de 2922x1536 a 1365x768." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+
+                            <CheckBox x:Name="MaximizedSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                <StackPanel>
+                                    <TextBlock Text="Abrir la ventana maximizada" FontWeight="SemiBold"/>
+                                    <TextBlock Text="El tamaño de la imagen del juego se fija al arrancar, como en un móvil." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox x:Name="FullscreenSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                <StackPanel>
+                                    <TextBlock Text="Pantalla completa" FontWeight="SemiBold"/>
+                                    <TextBlock Text="También se cambia dentro del juego con F11." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </CheckBox>
+                            <CheckBox x:Name="OwnCursorSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                <StackPanel>
+                                    <TextBlock Text="Cursor propio grande (función de PC)" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Una flecha blanca grande que se ve sobre el césped. Apagado = el cursor normal de Windows." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <TextBlock Text="Límite de FPS" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                            <ComboBox x:Name="FpsCombo" Width="260" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
+                                <ComboBoxItem Tag="60" Content="60 FPS (recomendado)"/>
+                                <ComboBoxItem Tag="30" Content="30 FPS (ahorra batería y CPU)"/>
+                                <ComboBoxItem Tag="120" Content="120 FPS (monitores de 120 Hz)"/>
+                                <ComboBoxItem Tag="144" Content="144 FPS (monitores de 144 Hz)"/>
+                            </ComboBox>
+                            <TextBlock Text="El juego mide el tiempo con el reloj: un límite más bajo no lo ralentiza." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+
+                            <CheckBox x:Name="VSyncSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed" Margin="0,10,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Sincronización vertical (VSync)" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Evita el desgarro de imagen. Desactívalo solo si el compositor añade latencia; el límite de FPS se respeta igual." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </CheckBox>
+
+                            <TextBlock Text="Idioma del juego" FontWeight="SemiBold" Margin="0,12,0,0"/>
+                            <ComboBox x:Name="LanguageCombo" Width="260" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
+                                <ComboBoxItem Tag="es_ES" Content="Español"/>
+                                <ComboBoxItem Tag="en_US" Content="English"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,12,0,0"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="Intercambio local de monedas y gemas" FontSize="18" FontWeight="SemiBold"/>
+                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"
+                                       Text="Tasas de los botones de la pantalla de inicio. Vender las gemas devuelve menos monedas de las que costó comprarlas, así que repetir el cambio nunca multiplica recursos."/>
+                            <WrapPanel Margin="0,10,0,0">
+                                <TextBlock Text="Comprar gemas:" VerticalAlignment="Center"/>
+                                <TextBox x:Name="ExchangeCoinCostBox" Width="74" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBlock Text="monedas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <TextBox x:Name="ExchangeGemGainBox" Width="60" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBlock Text="gemas" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBlock Text="Vender gemas:" VerticalAlignment="Center"/>
+                                <TextBox x:Name="ExchangeGemCostBox" Width="60" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBlock Text="gemas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                <TextBox x:Name="ExchangeCoinGainBox" Width="74" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBlock Text="monedas" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Column="1">
+                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                            <StackPanel>
+                                <TextBlock Text="Rendimiento y fallos" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                <CheckBox x:Name="FastModeSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed" Margin="0,12,0,7">
+                                    <StackPanel>
+                                        <TextBlock Text="Modo rápido (fastmem)" FontWeight="SemiBold"/>
+                                        <TextBlock Text="El traductor lee la memoria del juego directamente. Exacto y más rápido; apágalo solo si te lo pedimos para buscar un fallo." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="DetailedLogSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                    <StackPanel>
+                                        <TextBlock Text="Registro detallado" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Apunta cada toque y el pulso de cada frame en «Último registro». Útil para informar de un fallo; el registro crece mucho." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="SandboxToolkitSwitch" Style="{StaticResource SwitchCheckBox}" Click="SandboxToolkit_Changed" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="PvZ2 Sandbox Toolkit (perfil actual)" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Activa el panel local de diagnóstico y capturas dentro del juego con F8. Los controles de recursos y gameplay siguen desactivados hasta que existan hooks verificados para esta versión." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                    </StackPanel>
+                                </CheckBox>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,12,0,0"
+                                BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Motor registrado" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                    <TextBlock Text="JUGAR solo usa motores registrados con hash verificado." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+                    <ComboBox x:Name="EngineRuntimeCombo" Margin="0,6,0,0" SelectionChanged="EngineRuntimeCombo_SelectionChanged"/>
+                    <TextBlock x:Name="RuntimeVersionText" Foreground="{StaticResource LeafBrush}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+                    <TextBlock Text="Puedes registrar cualquier motor: elige su EXE y el Launcher copia el ejecutable y las DLL de su carpeta a su almacén con el SHA-256 verificado en cada arranque. Un motor registrado a mano queda como Experimental: el Launcher no comprueba su compatibilidad con el juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
+                    <TextBlock Text="Nombre del motor (opcional)" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                    <TextBox x:Name="LocalRuntimeNameBox" Margin="0,4,0,8" ToolTip="Ejemplo: Sandbox Toolkit – F8 Test. Si se deja vacío se usa el nombre del EXE."/>
+                    <WrapPanel>
+                        <Button Content="Registrar motor (EXE)" Click="RegisterLocalRuntime_Click"/>
+                        <Button Content="Registrar paquete de desarrollo" Click="RegisterDevelopmentRuntime_Click" Style="{StaticResource SecondaryButton}"/>
+                    </WrapPanel>
+                    <TextBlock Text="El paquete de desarrollo es aparte: exige runtime-manifest.json junto al EXE. El estado Desarrollo no se selecciona automáticamente y sus capacidades requieren una prueba dentro del juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+                    <TextBlock Text="Datos del launcher" FontSize="18" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="DataPathText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,12"/>
+                    <WrapPanel>
+                        <Button Content="Abrir datos" Click="OpenData_Click"/>
+                        <Button Content="Abrir Mods" Click="OpenMods_Click" Style="{StaticResource SecondaryButton}"/>
+                    </WrapPanel>
+                    <TextBlock Text="Los archivos del juego se guardan en tu PC (carpeta de datos) y nunca dentro del proyecto." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,16,0,0"/>
+                </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="10" Padding="12,8" Margin="0,12,0,0">
+            <TextBlock x:Name="StatusText" Text="Preparado." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+        </Border>
+    </Grid>
+</Window>

@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 namespace pvz2native {
@@ -31,6 +32,7 @@ using namespace std::chrono_literals;
 constexpr auto kStuckWarnAfter = 3000ms;
 constexpr std::uint32_t kEBUSY = 16;
 constexpr std::uint32_t kEAGAIN = 11;
+constexpr std::uint32_t kEINVAL = 22;
 constexpr std::uint32_t kETIMEDOUT = 110;
 
 /* Absolute deadlines in the guest's timespec are CLOCK_REALTIME seconds+nanos,
@@ -38,8 +40,9 @@ constexpr std::uint32_t kETIMEDOUT = 110;
 std::chrono::system_clock::time_point deadline_from(GuestCall &c, std::uint64_t ts) {
     std::int64_t sec = c.regs64 ? (std::int64_t)c.read64(ts) : (std::int64_t)(std::int32_t)c.read32(ts);
     std::int64_t nsec = c.regs64 ? (std::int64_t)c.read64(ts + 8) : (std::int64_t)(std::int32_t)c.read32(ts + 4);
-    return std::chrono::system_clock::time_point(std::chrono::seconds(sec) +
-                                                 std::chrono::nanoseconds(nsec));
+    const auto since_epoch = std::chrono::seconds(sec) + std::chrono::nanoseconds(nsec);
+    return std::chrono::system_clock::time_point(
+        std::chrono::duration_cast<std::chrono::system_clock::duration>(since_epoch));
 }
 
 /* ---------------------------------------------------------------- mutex
@@ -339,32 +342,144 @@ void c_sem_getvalue(GuestCall &c) {
 
 /* --------------------------------------------------------------- once */
 
-void c_once(GuestCall &c) {
-    std::uint32_t once_addr = c.arg(0), init_routine = c.arg(1);
-    bool need_call = false;
-    {
-        std::lock_guard<std::mutex> lk(c.rt->once_lock);
-        bool &done = c.rt->once_done[once_addr];
-        if (!done) { done = true; need_call = true; }
+/* POSIX pthread_once and OpenSSL's CRYPTO_THREAD_run_once both identify a
+ * once-control by its guest address and execute a void(void) callback once.
+ * Keep a stable host once_flag for each guest address. std::call_once also
+ * makes concurrent callers wait for the initialiser to finish; a plain bool
+ * set before calling the routine incorrectly lets other callers race ahead. */
+std::shared_ptr<std::once_flag> get_once_flag(GuestCall &c, std::uint32_t once_addr) {
+    std::lock_guard<std::mutex> lk(c.rt->once_lock);
+    auto &flag = c.rt->once_flags[once_addr];
+    if (!flag) flag = std::make_shared<std::once_flag>();
+    return flag;
+}
+
+bool invoke_once_guest(GuestCall &c) {
+    const std::uint32_t once_addr = c.arg(0);
+    const std::uint32_t init_routine = c.arg(1);
+    if (once_addr == 0 || init_routine == 0 || c.call_guest_fn == nullptr) return false;
+
+    const std::shared_ptr<std::once_flag> flag = get_once_flag(c, once_addr);
+    try {
+        /* The callback must execute on the calling guest thread. OpenSSL and
+         * libc use this for process-wide state that the caller immediately
+         * consumes, so spawning a different guest thread is not equivalent. */
+        std::call_once(*flag, [&c, init_routine] {
+            (void)c.call_guest(init_routine, nullptr, 0);
+        });
+    } catch (...) {
+        return false;
     }
-    if (need_call) {
-        /* The init routine must run on THIS thread -- it usually initialises
-         * thread-local or singleton state the caller is about to use. */
-        if (c.call_guest_fn != nullptr) {
-            c.call_guest(init_routine, nullptr, 0);
-        } else if (std::uint32_t id = c.spawn_thread(init_routine, 0)) {
-            c.join_thread(id);
-        }
+    return true;
+}
+
+void c_once(GuestCall &c) {
+    if (!invoke_once_guest(c)) {
+        c.set_errno(kEINVAL);
+        c.set_result(kEINVAL);
+        return;
     }
     c.set_result(0);
 }
 
+/* int CRYPTO_THREAD_run_once(CRYPTO_ONCE *once, void (*init)(void)).
+ * OpenSSL uses the same once-control/callback shape but returns 1 on success
+ * and 0 on failure, unlike pthread_once which returns an error number. */
+void c_crypto_thread_run_once(GuestCall &c) {
+    c.set_result(invoke_once_guest(c) ? 1u : 0u);
+}
+
 /* --------------------------------------------------------- threads / TLS */
 
+constexpr std::uint32_t kPthreadCreateJoinable = 0;
+constexpr std::uint32_t kPthreadCreateDetached = 1;
+constexpr std::uint32_t kESRCH = 3;
+
+/* Keep detached guest threads out of the joinable map, just as pthreads does.
+ * The worker's completion path checks detached_threads under the same lock, so
+ * it cannot leave a stale join result behind if it exits during this handoff. */
+bool detach_guest_thread(GuestRuntime *rt, std::uint32_t id) {
+    std::lock_guard<std::mutex> lk(rt->threads_lock);
+    auto found = rt->threads.find(id);
+    if (found == rt->threads.end() || !found->second.joinable()) return false;
+    try {
+        found->second.detach();
+    } catch (const std::system_error &) {
+        return false;
+    }
+    rt->threads.erase(found);
+    const bool already_finished = rt->thread_retvals.erase(id) != 0;
+    if (!already_finished) rt->detached_threads.insert(id);
+    return true;
+}
+
+void c_attr_init(GuestCall &c) {
+    const std::uint32_t attr = c.arg(0);
+    if (attr == 0) { c.set_result(kEINVAL); return; }
+    std::lock_guard<std::mutex> lk(c.rt->thread_attrs_lock);
+    c.rt->thread_attr_detachstate[attr] = kPthreadCreateJoinable;
+    c.set_result(0);
+}
+
+void c_attr_destroy(GuestCall &c) {
+    const std::uint32_t attr = c.arg(0);
+    if (attr != 0) {
+        std::lock_guard<std::mutex> lk(c.rt->thread_attrs_lock);
+        c.rt->thread_attr_detachstate.erase(attr);
+    }
+    c.set_result(0);
+}
+
+void c_attr_setdetachstate(GuestCall &c) {
+    const std::uint32_t attr = c.arg(0);
+    const std::uint32_t state = c.arg(1);
+    if (attr == 0 || (state != kPthreadCreateJoinable && state != kPthreadCreateDetached)) {
+        c.set_result(kEINVAL);
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lk(c.rt->thread_attrs_lock);
+        auto found = c.rt->thread_attr_detachstate.find(attr);
+        if (found == c.rt->thread_attr_detachstate.end()) {
+            c.set_result(kEINVAL);
+            return;
+        }
+        found->second = state;
+    }
+    c.set_result(0);
+}
+
 void c_create(GuestCall &c) {
-    std::uint32_t thread_out = c.arg(0), start_routine = c.arg(2), arg = c.arg(3);
+    std::uint32_t thread_out = c.arg(0), attr = c.arg(1);
+    std::uint32_t start_routine = c.arg(2), arg = c.arg(3);
+    std::uint32_t detach_state = kPthreadCreateJoinable;
+    if (attr != 0) {
+        std::lock_guard<std::mutex> lk(c.rt->thread_attrs_lock);
+        auto found = c.rt->thread_attr_detachstate.find(attr);
+        if (found != c.rt->thread_attr_detachstate.end()) detach_state = found->second;
+    }
+    std::uint32_t words[8]{};
+    const bool have_arg_words = arg != 0 && c.in_bounds(arg, sizeof(words));
+    if (have_arg_words) {
+        for (std::size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
+            words[i] = c.read32(static_cast<std::uint64_t>(arg) + i * sizeof(std::uint32_t));
+        }
+    }
+    c.log("[pthread] create request lr=0x%08x out=0x%08x attr=0x%08x start=0x%08x arg=0x%08x detach=%u arg_words=%s "
+          "%08x %08x %08x %08x %08x %08x %08x %08x",
+          c.lr(), thread_out, attr, start_routine, arg, detach_state,
+          have_arg_words ? "valid" : "out-of-bounds",
+          words[0], words[1], words[2], words[3], words[4], words[5], words[6], words[7]);
     std::uint32_t id = c.spawn_thread(start_routine, arg);
+    if (id != 0 && detach_state == kPthreadCreateDetached) {
+        if (!detach_guest_thread(c.rt, id)) {
+            c.log("[pthread] could not detach newly-created guest thread tid=%u", id);
+        } else {
+            c.log("[pthread] detached guest thread tid=%u", id);
+        }
+    }
     if (id != 0 && thread_out != 0) c.write32(thread_out, id);
+    c.log("[pthread] create result tid=%u status=%u", id, id != 0 ? 0u : kEAGAIN);
     c.set_result(id != 0 ? 0u : kEAGAIN /* out of stack slots */);
 }
 
@@ -375,17 +490,8 @@ void c_join(GuestCall &c) {
 }
 
 void c_detach(GuestCall &c) {
-    std::thread th;
-    {
-        std::lock_guard<std::mutex> lk(c.rt->threads_lock);
-        auto found = c.rt->threads.find(c.arg(0));
-        if (found != c.rt->threads.end()) {
-            th = std::move(found->second);
-            c.rt->threads.erase(found);
-        }
-    }
-    if (th.joinable()) th.detach();
-    c.set_result(0);
+    const std::uint32_t id = c.arg(0);
+    c.set_result(detach_guest_thread(c.rt, id) ? 0u : kESRCH);
 }
 
 void c_self(GuestCall &c) { c.set_result(guest_tls::self_id); }
@@ -512,6 +618,7 @@ void register_libc_pthread(ImportTable &t) {
     t.add("sem_getvalue", c_sem_getvalue);
 
     t.add("pthread_once", c_once);
+    t.add("CRYPTO_THREAD_run_once", c_crypto_thread_run_once);
     t.add("pthread_create", c_create);
     t.add("pthread_join", c_join);
     t.add("pthread_detach", c_detach);
@@ -532,10 +639,12 @@ void register_libc_pthread(ImportTable &t) {
     t.add("pthread_rwlock_unlock", c_rwlock_unlock);
     t.add("pthread_atfork", c_atfork);
 
-    /* Attributes: accepted and ignored -- see c_ok. */
-    t.add("pthread_attr_init", c_ok);
-    t.add("pthread_attr_destroy", c_ok);
-    t.add("pthread_attr_setdetachstate", c_ok);
+    /* Preserve pthread's detach state so host std::thread ownership matches
+     * the guest ABI. Other stack/scheduling attributes remain accepted but do
+     * not alter the fixed guest-stack and host-scheduler policy. */
+    t.add("pthread_attr_init", c_attr_init);
+    t.add("pthread_attr_destroy", c_attr_destroy);
+    t.add("pthread_attr_setdetachstate", c_attr_setdetachstate);
     t.add("pthread_attr_setschedparam", c_ok);
     t.add("pthread_attr_setschedpolicy", c_ok);
     t.add("pthread_attr_setstack", c_ok);

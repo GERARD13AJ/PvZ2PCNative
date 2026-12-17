@@ -1,0 +1,23 @@
+using Pvz2Pc.Launcher;
+
+string root = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+string package = Path.Combine(root, "PVZ2PCNative", "Downloads", "PlantsVsZombies2-13.5.2-ROW.xapk");
+string versions = Path.Combine(root, "PVZ2PCNative", "GameVersions");
+var expected = VersionCatalog.Versions.Single(v => v.Version == "13.5.2");
+Console.WriteLine("IMPORT_START");
+Console.WriteLine("Package: " + package);
+Console.WriteLine("Expected SHA256: " + expected.ExpectedPackageSha256);
+var result = await PackageArchiveImporter.ImportAsync(package, versions, expected);
+Console.WriteLine("IMPORT_PASS");
+Console.WriteLine("Package name: " + result.PackageName);
+Console.WriteLine("Version: " + result.VersionName);
+Console.WriteLine("Version code: " + result.VersionCode);
+Console.WriteLine("Architecture selected: " + result.Architecture);
+Console.WriteLine("Library path: " + result.SoPath);
+Console.WriteLine("Library size: " + result.SoLength);
+Console.WriteLine("Library SHA256: " + result.SoSha256);
+Console.WriteLine("OBB path: " + result.ObbPath);
+Console.WriteLine("OBB size: " + result.ObbLength);
+Console.WriteLine("OBB SHA256: " + result.ObbSha256);
+Console.WriteLine("Package SHA256: " + result.ArchiveSha256);
+Console.WriteLine("Build content key: " + result.BuildKey);

@@ -188,7 +188,9 @@ namespace {
  * two, and reads the config live (not at static-init time, which runs before
  * config.ini is loaded). g_dynamic starts on so that when the master is set,
  * tracing covers the boot from the first call, exactly as PVZ2_TRACE=1 did. */
-std::atomic<bool> g_dynamic{true};
+/* M0.8.44: PVZ2_TRACE_STEADY_ONLY=1 skips the boot, so [log] trace=1 records
+ * only the steady-state sample frames (session.cpp) instead of the whole boot. */
+std::atomic<bool> g_dynamic{std::getenv("PVZ2_TRACE_STEADY_ONLY") == nullptr};
 }  // namespace
 void set(bool on) { g_dynamic.store(on, std::memory_order_relaxed); }
 bool enabled() {

@@ -40,8 +40,50 @@ std::uint8_t rd8(pvz2_elf_image_t *img, std::uint32_t addr) {
 }  // namespace
 
 void dump_frame_gate(pvz2_elf_image_t *img, const char *when) {
+    if (img == nullptr) return;
+
+    /* ROW 13.5.2 candidate: the first-frame NULL call at ELF VA 0x0233426e
+     * loads this object from [r10 + 0x1c]. At the call, r10=0x02b9a778 and
+     * so_base=0x00100000, so the guest-relative pointer slot is 0x2a9a794.
+     * Print only; do not alter guest state. Kept diagnostic-only until its
+     * identity/lifecycle is confirmed against the 13.5.2 constructor. */
+    if (sym().version == "13.5.2-row-arm32") {
+        constexpr std::uint32_t kFirstFrameObjectCandidate = 0x2a9a794;
+        const auto slot_address =
+            static_cast<std::uint32_t>(img->so_base + kFirstFrameObjectCandidate);
+        const std::uint32_t candidate = rd32(img, slot_address);
+        std::printf("pvz2: [gate-candidate] %-22s slot=[0x%08x]=0x%08x\n",
+                    when, slot_address, candidate);
+
+        /* Did the initializer at ELF VA 0x023328bc ever RUN? The +0x1c slot above
+         * cannot answer that: that function is the only writer of the field, and
+         * one of its two paths stores 0 there (0x02332cb2), so 0 means either
+         * "never ran" or "took the zero path".
+         *
+         * +0x20 is written 0x10 exactly once, at 0x023329fc, and no store in the
+         * function -- on either path -- writes 0 to it. So +0x20==0 means the
+         * function never reached 0x023329fc, and +0x10 proves it ran. +0x44 is
+         * the same kind of fingerprint with a code pointer (0x0233410b).
+         * Read-only: printed, never written. */
+        constexpr std::uint32_t kFirstFrameObject = 0x2a9a778;
+        const std::uint32_t base = img->so_base + kFirstFrameObject;
+        std::uint32_t obj[18];
+        for (unsigned i = 0; i < 18; ++i) obj[i] = rd32(img, base + i * 4);
+        for (unsigned i = 0; i < 18; i += 6) {
+            std::printf("pvz2: [gate-candidate] %-22s 0x%08x +0x%02x:", when, base, i * 4);
+            for (unsigned j = i; j < i + 6 && j < 18; ++j) std::printf(" %08x", obj[j]);
+            std::printf("\n");
+        }
+        std::printf("pvz2: [gate-candidate] %-22s +0x20=%08x (%s)  +0x44=%08x (expect 0233410b)\n",
+                    when, obj[8],
+                    obj[8] == 0x10 ? "0x023328bc RAN: it reached 0x023329fc"
+                     : obj[8] == 0 ? "0x023328bc NEVER reached 0x023329fc"
+                                   : "unexpected value",
+                    obj[17]);
+    }
+
     const std::uint32_t driver_global = sym().global.app_driver;
-    if (img == nullptr || driver_global == 0) return; /* not mapped for this build */
+    if (driver_global == 0) return; /* AndroidAppDriver global not mapped for this build */
 
     const std::uint32_t driver = rd32(img, img->so_base + driver_global);
 
@@ -92,9 +134,20 @@ void dump_frame_gate(pvz2_elf_image_t *img, const char *when) {
         const std::uint32_t fdrv = rd32(img, img->so_base + p.file_driver);
         std::printf("pvz2: [gate] %-22s file_driver=[0x%08x]=0x%08x  (%s)\n", when,
                     img->so_base + p.file_driver, fdrv,
-                    fdrv != 0 ? "SexyAppBase's ctor reached its file-driver line"
+                    fdrv != 0 ? "non-NULL (may be HOST-INJECTED, see [lifecycle]; not proof the ctor reached it)"
                               : "NOT created -- the ctor died at or above it, and the "
                                 "resources.xml probe that runs next will deref this NULL");
+        if (fdrv != 0 && static_cast<std::uint64_t>(fdrv) + 32u <= img->mem_size) {
+            std::uint32_t words[8]{};
+            std::memcpy(words, &img->mem[fdrv], sizeof(words));
+            std::printf("pvz2: [file-driver] %-22s object=0x%08x words:", when, fdrv);
+            for (unsigned i = 0; i < 8; ++i) std::printf(" %08x", words[i]);
+            std::printf("\n");
+            const std::uint32_t vptr = words[0];
+            const std::uint32_t slot5 = vptr != 0 ? rd32(img, vptr + 0x14u) : 0;
+            std::printf("pvz2: [file-driver] %-22s vptr=0x%08x vtable[+0x14]=0x%08x\n",
+                        when, vptr, slot5);
+        }
     }
 
     const std::uint32_t app_global = sym().global.app;

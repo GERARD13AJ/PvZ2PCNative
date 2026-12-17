@@ -1,0 +1,45 @@
+QUE ES CADA CARPETA DE "pvz 2 = pc"   (el taller del proyecto)     2026-12-16
+=================================================================================
+No hace falta abrir nada de aqui para jugar: el juego esta en D:\PVZ2PC\JUGAR
+y se abre con el launcher del escritorio.
+
+Estas carpetas NO se mueven ni se renombran: el compilador y los agentes que trabajan
+en el proyecto las buscan por su nombre exacto.
+
+CODIGO PROPIO (lo que hacemos nosotros)
+  pvz2native\                 el MOTOR: el programa que ejecuta el juego de Android en PC.
+  Launcher\                   el LAUNCHER (la ventana con JUGAR, Ajustes, Mods...).
+  tools\                      pequenos programas de ayuda y sus pruebas.
+  REGISTROS DE PROJECTO\      notas: errores, investigaciones, funciones deseadas.
+  *.md (ESTADO_ACTUAL, IMPLEMENTATION_LOG, TEST_REPORT...)  el diario del proyecto.
+
+PIEZAS DE OTROS PROYECTOS (se usan para fabricar el motor; no son aplicaciones)
+  dynarmic\   traductor de instrucciones ARM (el "corazon" del emulador)
+  SDL\        ventana, teclado y raton          glad\   acceso a OpenGL (graficos)
+  stb\        guardar imagenes (capturas)       zlib\   descompresion
+  third_party\  otras librerias (boost...)      cmake\  reglas de compilacion
+
+COMPILACIONES (salen solas al compilar; NO son versiones del juego)
+  build-win64\                    la compilacion de trabajo (contiene carpetas "Release":
+                                  es el nombre de Visual Studio para "optimizada").
+  build-win64-m0847\, build-win64-sandbox-20261213\, build-launcher-sandbox-20261213\
+                                  compilaciones de otro agente (12-13 dic). En uso: no mover.
+  build-win64-hooks\, build-win64-m0811\   compilaciones antiguas (8 nov).
+
+PRUEBAS Y COPIAS
+  PRUEBAS_USUARIO_PVZ2PC\   ventanas de prueba, registros y capturas (1,4 GB)
+  _task_backups\            copias de seguridad que hizo el otro agente antes de cada cambio
+  REGISTRO_GLOBAL\          registro global antiguo (nov)
+  diagnostics\              diagnosticos antiguos (nov)
+  capture\, inbox\, investigation.cany\, reference\   restos pequenos de noviembre
+
+CARPETAS DE HERRAMIENTAS (las crean programas; no tocar)
+  .git\  historial de versiones      .claude\  ajustes de Claude Code
+  .freebuff\, dsh-plugins\, .pytest_cache\, .cloud-attachments\   de otras herramientas
+
+CARPETAS CON NOMBRE PARECIDO A "MODS"
+  mods\            solo un README (actualizado 13-12) que explica el formato de los mods
+                   (mod.json + files\). Los mods que usa el launcher van en
+                   D:\PVZ2PC\PVZ2PCNative\Mods.
+  mod-overlays\, profiles\   solo un README del proyecto original (7 nov). Los perfiles
+                   de verdad estan en D:\PVZ2PC\PVZ2PCNative\Profiles.

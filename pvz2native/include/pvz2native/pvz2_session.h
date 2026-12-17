@@ -52,6 +52,12 @@ void pvz2_session_request_resize(void);
 /* Joins any leftover guest threads and frees the image. */
 void pvz2_session_end(pvz2_session_t *session);
 
+/* M0.8.45: what Android does when the player leaves the game (onPause):
+ * Native_applicationWillResignActive + Native_applicationDidEnterBackground,
+ * then a couple of frames so the engine handles the events they queue (it
+ * saves there). Called before the process exits on a window close. */
+void pvz2_session_suspend_for_exit(pvz2_session_t *session);
+
 #ifdef __cplusplus
 }
 #endif

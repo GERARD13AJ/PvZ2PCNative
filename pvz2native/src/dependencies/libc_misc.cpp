@@ -4,7 +4,10 @@
 
 #include <pvz2native/dependencies/dependency.h>
 
+#include <cstdint>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <string>
 
 namespace pvz2native {
@@ -363,31 +366,112 @@ void c_getgrgid(GuestCall &c) {
 
 /* --- <sys/mman.h> ------------------------------------------------------------
  *
- * mmap is refused rather than emulated. A real one would have to carve an
- * unused range out of the flat guest address space and keep it out of the
- * heap's reach; nothing here needs that, and the callers (libc++'s allocator
- * fallback, Crashlytics) all treat MAP_FAILED as "use malloc instead", which is
- * a path they take on any memory-constrained device.
+ * M0.8.43: anonymous mmap is served from the guest heap instead of refused.
+ * The old comment said every caller "falls back to malloc" on MAP_FAILED; that
+ * is false for Wwise. ROW 13.5.2's AK::MemoryMgr allocates through mmap and has
+ * no fallback, so AK::StreamMgr::Create returned NULL, AK::SoundEngine::Init
+ * (ELF 0x023328bc) never ran and its globals (0x02a9a778..) stayed zero -- the
+ * root of the onSurfaceCreated hang and the later NULL CALLs.
+ *
+ * Semantics kept honest:
+ * - only MAP_ANONYMOUS without MAP_FIXED is served; the memory is page aligned
+ *   and zero-filled, as the kernel guarantees;
+ * - file mappings and MAP_FIXED are still refused with MAP_FAILED/ENOMEM;
+ * - munmap releases a mapping only when it covers the whole mapping; a partial
+ *   unmap is logged and leaves the memory mapped (never a half-freed block);
+ * - madvise(MADV_DONTNEED) zero-fills, as Linux does for private anonymous
+ *   memory; other advice is a no-op hint;
+ * - mremap is refused with ENOMEM and logged.
  *
  * MAP_FAILED is (void*)-1, NOT NULL -- a caller comparing against 0 would
  * happily use the failed mapping. */
-void c_mmap(GuestCall &c) {
-    static bool warned = false;
-    if (!warned) {
-        warned = true;
-        c.log("[libc] mmap() -- refused (MAP_FAILED/ENOMEM); callers fall back to malloc");
-    }
-    if (c.arg(4) == 0x4000) {
-        c.log("pvz2: [trace] mmap llamado sobre el OBB (fd=0x4000)");
-    }
+namespace {
+constexpr std::uint32_t kPageSize = 4096;
+constexpr std::uint32_t kMapFixed = 0x10;
+constexpr std::uint32_t kMapAnonymous = 0x20;
+constexpr std::uint32_t kMadvDontneed = 4;
+
+std::mutex g_map_lock;
+std::map<std::uint32_t, std::uint32_t> g_mappings; /* guest addr -> mapped length */
+
+void fail_map(GuestCall &c) {
     c.set_errno(12 /* ENOMEM */);
     if (c.regs64) c.set_result64((std::uint64_t)-1);
     else c.set_result((std::uint32_t)-1);
 }
+}  // namespace
 
-/* munmap of something mmap never handed out. Succeeding is right: the caller is
- * unwinding, and an error there is noise it cannot act on. */
-void c_munmap(GuestCall &c) { c.set_result(0); }
+void c_mmap(GuestCall &c) {
+    const std::uint32_t want = c.arg(0), length = c.arg(1), flags = c.arg(3);
+    const std::uint32_t fd = c.arg(4);
+    if ((flags & kMapAnonymous) == 0 || (flags & kMapFixed) != 0 || length == 0) {
+        c.log("[libc] mmap(addr=0x%08x, len=0x%x, flags=0x%x, fd=0x%x) -- refused "
+              "(only anonymous, non-fixed mappings are supported)", want, length, flags, fd);
+        fail_map(c);
+        return;
+    }
+    const std::uint64_t rounded = (static_cast<std::uint64_t>(length) + kPageSize - 1) & ~std::uint64_t{kPageSize - 1};
+    const std::uint32_t addr = rounded > 0xffffffffull ? 0u
+        : c.rt->heap.alloc_aligned(static_cast<std::uint32_t>(rounded), kPageSize, c.lr());
+    if (addr == 0 || !c.in_bounds(addr, static_cast<std::uint32_t>(rounded))) {
+        c.log("[libc] mmap(len=0x%x) -- guest heap exhausted, returning MAP_FAILED", length);
+        fail_map(c);
+        return;
+    }
+    std::memset(&c.img->mem[addr], 0, static_cast<std::size_t>(rounded));
+    {
+        std::lock_guard<std::mutex> lk(g_map_lock);
+        g_mappings[addr] = static_cast<std::uint32_t>(rounded);
+    }
+    static int logged = 0;
+    if (logged < 16) {
+        ++logged;
+        c.log("[libc] mmap(len=0x%x, flags=0x%x) -> 0x%08x (anonymous, guest heap)",
+              length, flags, addr);
+    }
+    c.set_result(addr);
+}
+
+void c_munmap(GuestCall &c) {
+    const std::uint32_t addr = c.arg(0), length = c.arg(1);
+    const std::uint32_t rounded = (length + kPageSize - 1) & ~(kPageSize - 1);
+    bool release = false, partial = false;
+    {
+        std::lock_guard<std::mutex> lk(g_map_lock);
+        auto it = g_mappings.find(addr);
+        if (it != g_mappings.end() && rounded >= it->second) {
+            g_mappings.erase(it);
+            release = true;
+        } else {
+            for (const auto &m : g_mappings) {
+                if (addr >= m.first && addr < m.first + m.second) { partial = true; break; }
+            }
+        }
+    }
+    if (release) {
+        c.rt->heap.free_ptr(addr, c.lr(), "libc.munmap");
+    } else if (partial) {
+        c.log("[libc] munmap(0x%08x, 0x%x) -- partial unmap of an anonymous mapping; "
+              "memory left mapped", addr, length);
+    }
+    /* Not one of ours (never handed out by mmap): succeeding is right, the
+     * caller is unwinding and an error there is noise it cannot act on. */
+    c.set_result(0);
+}
+
+void c_madvise(GuestCall &c) {
+    const std::uint32_t addr = c.arg(0), length = c.arg(1), advice = c.arg(2);
+    if (advice == kMadvDontneed && length != 0 && c.in_bounds(addr, length)) {
+        std::memset(&c.img->mem[addr], 0, length);
+    }
+    c.set_result(0);
+}
+
+void c_mremap(GuestCall &c) {
+    c.log("[libc] mremap(0x%08x, 0x%x -> 0x%x, flags=0x%x) -- not supported, "
+          "returning MAP_FAILED/ENOMEM", c.arg(0), c.arg(1), c.arg(2), c.arg(3));
+    fail_map(c);
+}
 
 /* The whole guest address space is one flat read/write allocation, so there are
  * no protections to change and nothing to pin. Both succeed. */
@@ -472,6 +556,27 @@ void c_execl(GuestCall &c) {
 
 }  // namespace
 
+/* M0.8.43: fork never happens here, so there is nothing to call back. */
+void c_m0843_register_atfork(GuestCall &c) { c.set_result(0); }
+/* bionic calls this right before abort(): print the reason, which is the
+ * whole point of the call, then let abort() proceed. */
+void c_m0843_set_abort_message(GuestCall &c) {
+    c.log("[libc] ABORT MESSAGE: %s", c.cstr(c.arg(0), 512).c_str());
+}
+/* No terminals: every fd is a file, a socket or nothing. */
+void c_m0843_isatty(GuestCall &c) {
+    c.set_errno(25 /* ENOTTY */);
+    c.set_result(0);
+}
+/* M0.8.44: <syslog.h>. libc++'s abort_message() writes the termination reason
+ * with syslog before aborting; without these the reason was lost behind a
+ * MISSING IMPORT stop. The format string is logged as is (no varargs). */
+void c_m0844_openlog(GuestCall &c) { (void)c; }
+void c_m0844_closelog(GuestCall &c) { (void)c; }
+void c_m0844_syslog(GuestCall &c) {
+    c.log("[libc] syslog(%u): %s", c.arg(0), c.cstr(c.arg(1), 512).c_str());
+}
+
 void register_libc_misc(ImportTable &t) {
     t.add("__errno", c_errno);
     t.add("__errno_location", c_errno);
@@ -530,8 +635,17 @@ void register_libc_misc(ImportTable &t) {
     t.add("getgrnam", c_getgrgid); /* likewise: one group                      */
 
     t.add("mmap", c_mmap);
+    t.add("__mmap2", c_mmap);  /* M0.8.43: offset is in pages; only anonymous maps are served */
+    t.add("__register_atfork", c_m0843_register_atfork);
+    t.add("android_set_abort_message", c_m0843_set_abort_message);
+    t.add("isatty", c_m0843_isatty);
+    t.add("openlog", c_m0844_openlog);
+    t.add("closelog", c_m0844_closelog);
+    t.add("syslog", c_m0844_syslog);
     t.add("munmap", c_munmap);
     t.add("mprotect", c_mprotect);
+    t.add("madvise", c_madvise);
+    t.add("mremap", c_mremap);
     t.add("mlock", c_mlock);
 
     t.add("basename", c_basename);

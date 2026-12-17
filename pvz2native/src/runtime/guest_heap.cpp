@@ -48,6 +48,7 @@ void GuestHeap::init(uint32_t base, uint32_t size) {
      * (the freed bytes stay intact until reuse, so the map key keeps
      * reading as the correct string). Off (0) by default. */
     quarantine_depth_ = pvz2_config()->heap_quarantine;
+    trace_addr_ = 0;
 }
 
 uint32_t GuestHeap::alloc(uint32_t n, uint32_t lr) {
@@ -55,11 +56,29 @@ uint32_t GuestHeap::alloc(uint32_t n, uint32_t lr) {
     if (n == 0) n = 1;
     n = (n + 15u) & ~15u;
 
+    /* M0.8.45: small-block bin, see guest_heap.h. */
+    if (n <= kSmallMax && quarantine_depth_ == 0) {
+        std::vector<uint32_t> &bin = small_bins_[n / 16u - 1u];
+        if (!bin.empty()) {
+            const uint32_t addr = bin.back();
+            bin.pop_back();
+            allocated_[addr] = n;
+            in_use_ += n;
+            if (in_use_ > peak_in_use_) peak_in_use_ = in_use_;
+            log_op(alloc_log_, addr, n, lr);
+            return addr;
+        }
+    }
+
     /* Smallest block that fits, rather than the first one that does: the
      * size index makes best-fit the cheap option, and it leaves the large
      * holes intact for the large requests instead of shaving every one of
      * them down. */
     auto sit = free_by_size_.lower_bound(n);
+    if (sit == free_by_size_.end()) {
+        flush_small_bins();
+        sit = free_by_size_.lower_bound(n);
+    }
     if (sit == free_by_size_.end()) {
         report_exhausted(n, 8);
         return 0;
@@ -99,6 +118,9 @@ uint32_t GuestHeap::alloc_aligned(uint32_t n, uint32_t align, uint32_t lr) {
      * buffers -- so a scan is affordable here in a way it is not in alloc().
      * Starting at lower_bound(n) skips every hole too small to be a
      * candidate whatever its alignment. */
+    /* M0.8.45: a second pass after the small bins are given back. */
+    for (int attempt = 0; attempt < 2; ++attempt) {
+    if (attempt == 1) flush_small_bins();
     for (auto sit = free_by_size_.lower_bound(n); sit != free_by_size_.end(); ++sit) {
         const uint32_t base = sit->second;
         const uint32_t end = base + sit->first;
@@ -117,19 +139,45 @@ uint32_t GuestHeap::alloc_aligned(uint32_t n, uint32_t align, uint32_t lr) {
         log_op(alloc_log_, addr, n, lr);
         return addr;
     }
+    }
     report_exhausted(n, align);
     return 0;
 }
 
-void GuestHeap::free_ptr(uint32_t addr, uint32_t lr) {
+void GuestHeap::set_trace_addr(uint32_t addr) {
+    std::lock_guard<std::mutex> lock(lock_);
+    trace_addr_ = addr;
+}
+
+void GuestHeap::free_ptr(uint32_t addr, uint32_t lr, const char *source) {
     if (addr == 0) return;
     std::lock_guard<std::mutex> lock(lock_);
     auto it = allocated_.find(addr);
-    if (it == allocated_.end()) return; /* not ours, or double free: ignore rather than crash */
+    if (it == allocated_.end()) {
+        if (addr == trace_addr_) {
+            std::printf("pvz2: [heap-trace] FREE_IGNORED source=%s ptr=0x%08x lr=0x%08x (not live)\n",
+                        source != nullptr ? source : "unknown", addr, lr);
+            std::fflush(stdout);
+        }
+        return; /* not ours, or double free: ignore rather than crash */
+    }
     uint32_t n = it->second;
+    if (addr == trace_addr_) {
+        std::printf("pvz2: [heap-trace] FREE source=%s ptr=0x%08x size=%u lr=0x%08x\n",
+                    source != nullptr ? source : "unknown", addr, n, lr);
+        std::fflush(stdout);
+    }
     allocated_.erase(it);
     in_use_ -= (in_use_ >= n) ? n : in_use_;
     log_op(free_log_, addr, n, lr);
+
+    if (quarantine_depth_ == 0 && n <= kSmallMax) {
+        std::vector<uint32_t> &bin = small_bins_[n / 16u - 1u];
+        if (bin.size() < kSmallBinCap) {
+            bin.push_back(addr);
+            return;
+        }
+    }
 
     if (quarantine_depth_ > 0) {
         quarantine_.push_back({addr, n});
@@ -164,8 +212,14 @@ std::string GuestHeap::history(uint32_t x) {
     std::lock_guard<std::mutex> lock(lock_);
     struct Rec { char tag; OpRec r; };
     std::vector<Rec> recs;
-    for (const auto &r : alloc_log_) if (x >= r.addr && x < r.addr + r.size) recs.push_back({'A', r});
-    for (const auto &r : free_log_)  if (x >= r.addr && x < r.addr + r.size) recs.push_back({'F', r});
+    for (size_t i = 0; i < alloc_log_.size(); ++i) {
+        const OpRec &r = alloc_log_.newest(i);
+        if (x >= r.addr && x < r.addr + r.size) recs.push_back({'A', r});
+    }
+    for (size_t i = 0; i < free_log_.size(); ++i) {
+        const OpRec &r = free_log_.newest(i);
+        if (x >= r.addr && x < r.addr + r.size) recs.push_back({'F', r});
+    }
     std::sort(recs.begin(), recs.end(), [](const Rec &a, const Rec &b) { return a.r.seq < b.r.seq; });
     std::string s;
     char buf[160];
@@ -207,14 +261,22 @@ void GuestHeap::insert_free(Block blk) {
     free_by_addr_.emplace(blk.addr, FreeNode{blk.size, size_it});
 }
 
-void GuestHeap::log_op(std::deque<OpRec> &log, uint32_t addr, uint32_t size, uint32_t lr) {
-    log.push_back({addr, size, lr, ++op_seq_});
-    if (log.size() > kOpLogMax) log.pop_front();
+void GuestHeap::flush_small_bins() {
+    for (uint32_t c = 0; c < kSmallClasses; ++c) {
+        const uint32_t size = (c + 1u) * 16u;
+        for (uint32_t addr : small_bins_[c]) insert_free({addr, size});
+        small_bins_[c].clear();
+    }
 }
 
-GuestHeap::OpRec GuestHeap::find_covering(const std::deque<OpRec> &log, uint32_t x) {
-    for (auto it = log.rbegin(); it != log.rend(); ++it) {
-        if (x >= it->addr && x < it->addr + it->size) return *it;
+void GuestHeap::log_op(OpLog &log, uint32_t addr, uint32_t size, uint32_t lr) {
+    log.push({addr, size, lr, ++op_seq_});
+}
+
+GuestHeap::OpRec GuestHeap::find_covering(const OpLog &log, uint32_t x) {
+    for (size_t i = 0; i < log.size(); ++i) { /* newest first */
+        const OpRec &r = log.newest(i);
+        if (x >= r.addr && x < r.addr + r.size) return r;
     }
     return {0, 0, 0, 0};
 }

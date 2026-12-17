@@ -88,6 +88,11 @@ constexpr std::uint32_t kFakeObjStride = 0x40;
 constexpr std::uint32_t kFakeObjMax = 16;
 constexpr std::uint32_t kFakeObjEnd = kFakeObjBase + kFakeObjMax * kFakeObjStride;
 
+/* ELF32 imported data objects occupy fixed writable slots below the image. */
+constexpr std::uint32_t kDataImportBase = PVZ2_DATA_IMPORT_BASE;
+constexpr std::uint32_t kDataImportEnd =
+    PVZ2_DATA_IMPORT_BASE + PVZ2_DATA_IMPORT_MAX * PVZ2_DATA_IMPORT_SLOT;
+
 /* --- the layout is consistent, checked at build time ---------------------- */
 
 static_assert(kTrampolineEnd <= kFakeHandleBase,
@@ -107,9 +112,14 @@ static_assert(kJavaVmStubsAddr + kJavaVmSlots * 4 <= kJavaVmPtrAddr,
 static_assert(kJavaVmPtrAddr + 4 <= kScratchAddr, "the JavaVM* word overlaps the scratch area");
 static_assert(kScratchAddr + kScratchSize <= kFakeObjBase,
               "the scratch area overlaps the GameAppInitialize placeholder objects");
+static_assert(kFakeObjEnd <= kDataImportBase,
+              "the ELF32 data-import region overlaps the placeholder objects");
+static_assert(kDataImportBase < kDataImportEnd,
+              "the ELF32 data-import region is empty");
+static_assert(kDataImportEnd <= kImageBase,
+              "the ELF32 data-import region runs into the loaded .so image");
 static_assert(kFakeObjEnd <= kImageBase,
               "the placeholder objects run into the loaded .so image");
-
 }  // namespace memmap
 }  // namespace runtime
 }  // namespace pvz2native

@@ -31,7 +31,8 @@ typedef struct pvz2_config {
     /* [gl] -- rendering diagnostics. */
     int gl_debug_clear;     /* force a loud clear colour instead of the engine's black */
     int gl_no_viewport_fix; /* disable the zero-size viewport substitution */
-    int gl_flat_fragment;   /* replace every fragment shader body with a constant colour */
+    int gl_flat_fragment;   /* replace every fragment shader body with constant magenta */
+    unsigned gl_fragment_probe; /* 0=off, 1=texture, 2=vertex colour, 3=texture*colour, 4=UV, 5=local no-alpha, 6=local alpha, 7=alpha grey, 8=explicit vec3 alpha multiply */
     int gl_strict;          /* query GL state on every suspicious call */
 
     /* [game] -- what the engine is told about the "device".
@@ -42,12 +43,6 @@ typedef struct pvz2_config {
      * value the .obb has no translation for just falls back to English, so any
      * <lang>_<REGION> string is safe. Empty -> "en_US". */
     char user_locale[32];
-
-    /* Emulated in-app purchases. When on, the store reports itself available and
-     * every purchase the engine requests completes immediately (the item is
-     * granted). When off, the store reports "not supported" and nothing is
-     * purchasable. Defaults ON -- see pvz2_config_load. */
-    int emulate_iap;
 
     /* [video] -- how the window and the guest surface are sized.
      *
@@ -60,10 +55,39 @@ typedef struct pvz2_config {
      * The window is always resizable and the engine re-fits on resize, so this is
      * only the STARTING size. fullscreen starts the window borderless-fullscreen
      * (F11 toggles it at runtime either way). */
+    /* M0.8.45: JIT accuracy. "safe" (default) = dynarmic's safe optimizations
+     * only. "auto" adds the three floating-point shortcuts yuzu's "Auto" CPU
+     * accuracy enables for every game (unfused FMA, standard FPCR ignored for
+     * ASIMD, inaccurate NaN payloads). cpu_ignore_global_monitor additionally
+     * skips the global exclusive monitor (Eden's Auto has it; it can break
+     * multithreaded atomics, so it is separate and off by default). */
+    char cpu_accuracy[16];
+    int cpu_ignore_global_monitor;
+    /* M0.8.46: dynarmic fastmem -- translated loads/stores address guest memory
+     * as one host instruction (base + vaddr) instead of a page-table lookup.
+     * Needs the guest buffer at the start of a 4 GiB reservation (see
+     * pvz2_elf_load); off automatically while a memory watch is requested. */
+    int cpu_fastmem;
     char video_mode[16];
     int video_width;
     int video_height;
     int video_fullscreen;
+    /* M0.8.45: when not fullscreen, open the window already maximized, so the
+     * game boots at the size it will be played at. The game's surface never
+     * changes after the boot (a phone never resizes under a running game). */
+    int video_maximized;
+
+    /* Present with vsync when the frame cap is finite. On by default. Off lets
+     * the frame limiter pace to [video] fps_limit without waiting for vblank;
+     * useful on a 30 FPS profile or when the compositor adds latency. A cap of
+     * 0 still disables vsync by definition. */
+    int video_vsync;
+
+    /* Maximize the window only AFTER the guest surface has booted. The surface
+     * is fixed at the launch size, so a small [video] width/height becomes an
+     * internal render resolution and the finished frame is scaled to the
+     * maximized window. 0 = maximize at creation, as before. */
+    int video_maximize_after_boot;
 
     /* Frame-rate cap, in presented frames per second.
      *
@@ -88,11 +112,9 @@ typedef struct pvz2_config {
      * connected answer makes the boot hang on the loading screen waiting for
      * downloads that can never arrive (measured on 4.5.2, not theorised).
      *
-     * It is configurable only because the value is also what the purchase broker
-     * consults before allowing a purchase -- which is why buying used to report
-     * "Service Unavailable". That is now solved without lying to the whole
-     * engine: the broker's own connectivity check is rewritten in the loaded
-     * image (game/patches.h), so the store works with this at 0. */
+     * It is configurable only for diagnosing builds that require a particular
+     * device-network response. No purchase logic is patched and no billing
+     * provider is emulated; purchase hooks always report unavailable. */
     int network_status;
 
     /* Persist the engine's key/value store (its SharedPreferences equivalent) to
@@ -100,14 +122,38 @@ typedef struct pvz2_config {
      * all -- actually do. Off makes every launch a clean first run. Default ON. */
     int persist_saves;
 
-    /* [paths] -- keys `so`, `obb` and `save`. Always concrete after load: a value
-     * left unset in the .ini is filled with <exe_dir>/lib/<default filename>
-     * (so/obb) or <exe_dir>/save (save_dir), and a relative one is resolved
-     * against the executable's folder. */
+    /* [paths] -- keys `so`, `obb`, `save` and `userdata`. Always concrete after
+     * load: unset values resolve under the executable's folder. `save` stores
+     * launcher/runtime preferences; `userdata` receives the game's No_Backup
+     * files and must be isolated per player/build by the launcher. */
     char so_path[512];
     char obb_path[512];
     char save_dir[512];
+    char userdata_dir[512];
     char cursor_path[512];
+    char sandbox_data_dir[512];
+    /* [mods] optional, profile-scoped read-only resource override directory. */
+    char resource_overlay_dir[512];
+
+    /* [mods] -- profile-scoped, local host-side toolkit. This currently exposes
+     * diagnostics and safe frame capture only; it does not modify game state. */
+    int sandbox_toolkit;
+
+    /* [mods] -- Keysplosion 5.3.1 World Keys reconstruction (host-side). Off
+     * by default (original mode). When enabled (13.5.2 only), the engine
+     * reads the profile's pp.dat: the first completed Egypt Gargantuar level
+     * (event 6 = Day 6 in 13.5.2; Day 8 = egypt8 before the Egypt
+     * reorganisation) grants 10 World Keys once, kept in
+     * <userdata>/worldkeys_state.json. Each world opened with a key adds its
+     * "<world>_stargate_start" feature id to pp.dat "gf", the same feature
+     * the game grants with a world key. */
+    int worldkeys_keysplosion;
+
+    /* [store] optional profile-local catalog for the original store. Empty uses
+     * <userdata>/store_catalog.ini. When the catalog file is missing (explicit
+     * path or default path), the runtime writes a default catalog with the
+     * original coin/gem products before applying it. */
+    char store_catalog_path[512];
 } pvz2_config_t;
 
 /* Base height the "auto" video mode scales the display aspect to. 540 keeps the

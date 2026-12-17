@@ -97,12 +97,20 @@ const Setting kSettings[] = {
      sizeof(g_config.obb_path), nullptr, nullptr, nullptr},
     {"paths", "save", nullptr, Kind::kPath, offsetof(pvz2_config_t, save_dir),
      sizeof(g_config.save_dir),
-     "Where persisted settings go (see persist_saves). Default <exe folder>/save.", nullptr,
+     "Where persisted preferences go (see persist_saves). Default <exe folder>/save.", nullptr,
      "save"},
+    {"paths", "userdata", nullptr, Kind::kPath, offsetof(pvz2_config_t, userdata_dir),
+     sizeof(g_config.userdata_dir),
+     "Where the game's No_Backup files are stored. The launcher sets this separately\n"
+     "for every player and game build. Default <exe folder>/userdata.", nullptr, "userdata"},
     {"paths", "cursor", nullptr, Kind::kPath, offsetof(pvz2_config_t, cursor_path),
      sizeof(g_config.cursor_path),
      "Custom mouse cursor image (.svg). Default cursor.svg.", nullptr,
      "cursor.svg"},
+    {"paths", "sandbox_data", nullptr, Kind::kPath,
+     offsetof(pvz2_config_t, sandbox_data_dir), sizeof(g_config.sandbox_data_dir),
+     "Profile-local output for the optional Sandbox Toolkit diagnostics and captures.",
+     nullptr, "sandbox-toolkit"},
 
     {"log", "verbose", nullptr, Kind::kBool, offsetof(pvz2_config_t, verbose), 0,
      "Blow-by-blow boot log: one banner per .init_array entry and lifecycle call.", "0", nullptr},
@@ -129,10 +137,33 @@ const Setting kSettings[] = {
     {"gl", "no_viewport_fix", nullptr, Kind::kBool, offsetof(pvz2_config_t, gl_no_viewport_fix), 0,
      "Disable the zero-size viewport substitution.", "0", nullptr},
     {"gl", "flat_fragment", nullptr, Kind::kBool, offsetof(pvz2_config_t, gl_flat_fragment), 0,
-     "Replace every fragment shader body with a constant colour (bisection tool).", "0", nullptr},
+     "Replace every fragment shader body with a constant magenta colour (bisection tool).", "0", nullptr},
+    {"gl", "fragment_probe", nullptr, Kind::kUInt, offsetof(pvz2_config_t, gl_fragment_probe), 0,
+     "Diagnostic fragment output: 0=original, 1=raw texture, 2=vertex colour, 3=texture times colour, 4=UV gradient,\n"
+     "5=local colour without alpha multiplication, 6=local colour with the original alpha multiplication,\n"
+     "7=local alpha as grey, 8=explicit RGB times vec3(alpha). Ignored when flat_fragment=1.\n"
+     "Use only for rendering diagnosis.", "0", nullptr},
     {"gl", "strict", nullptr, Kind::kBool, offsetof(pvz2_config_t, gl_strict), 0,
      "Query GL state on every suspicious call and report mismatches.", "0", nullptr},
 
+    {"cpu", "accuracy", nullptr, Kind::kLower, offsetof(pvz2_config_t, cpu_accuracy),
+     sizeof(g_config.cpu_accuracy),
+     "JIT accuracy. safe = exact (default). auto = the floating-point shortcuts\n"
+     "yuzu uses for every game (faster; NaN payloads/FMA rounding may differ).",
+     "safe", nullptr},
+    {"cpu", "ignore_global_monitor", nullptr, Kind::kBool,
+     offsetof(pvz2_config_t, cpu_ignore_global_monitor), 0,
+     "Skip the global exclusive monitor (faster atomics, but can break code that\n"
+     "shares data between threads). Experimental; only with accuracy = auto.", "0", nullptr},
+    {"cpu", "fastmem", nullptr, Kind::kBool, offsetof(pvz2_config_t, cpu_fastmem), 0,
+     "Let translated ARM loads/stores reach guest memory with one host instruction\n"
+     "instead of a page-table lookup (exact, only faster). An access outside guest\n"
+     "memory faults once and that block is retranslated the slow way.\n"
+     "Turned off automatically while a memory watch is active.", "1", nullptr},
+    {"video", "vsync", nullptr, Kind::kBool, offsetof(pvz2_config_t, video_vsync), 0,
+     "Wait for vblank while a finite [video] fps_limit is active. On by default.\n"
+     "Off keeps the frame cap but presents immediately (lower latency, possible\n"
+     "tearing). fps_limit = 0 always disables vsync.", "1", nullptr},
     {"video", "mode", nullptr, Kind::kLower, offsetof(pvz2_config_t, video_mode),
      sizeof(g_config.video_mode),
      "Launch resolution. The window is always resizable and the engine re-fits\n"
@@ -148,6 +179,15 @@ const Setting kSettings[] = {
      nullptr, "0"},
     {"video", "fullscreen", nullptr, Kind::kBool, offsetof(pvz2_config_t, video_fullscreen), 0,
      "Start borderless-fullscreen (F11 toggles it at runtime either way).", "1", nullptr},
+    {"video", "maximize_after_boot", nullptr, Kind::kBool,
+     offsetof(pvz2_config_t, video_maximize_after_boot), 0,
+     "Maximize only after the game surface has booted. The surface stays at the\n"
+     "launch width/height (internal render resolution) and is scaled to the\n"
+     "window, so a 1280x720 launch on a 1080p display renders 3.3x fewer pixels\n"
+     "than a maximized boot. 0 = maximize at creation.", "0", nullptr},
+    {"video", "maximized", nullptr, Kind::kBool, offsetof(pvz2_config_t, video_maximized), 0,
+     "When not fullscreen, open the window maximized so the game starts at the\n"
+     "size it will be played at (its picture size is fixed once it has booted).", "1", nullptr},
     {"video", "fps_limit", "fpslimit", Kind::kFps, offsetof(pvz2_config_t, fps_limit), 0,
      "Frame-rate cap, in FPS. The simulation runs off the wall clock, so a lower\n"
      "cap does not slow the game down -- it only stops the loop from redrawing as\n"
@@ -163,10 +203,6 @@ const Setting kSettings[] = {
      "language falls back to English. The country code is taken from the part\n"
      "after '_'. Leave commented for en_US.",
      nullptr, "en_US"},
-    {"game", "emulate_iap", nullptr, Kind::kBool, offsetof(pvz2_config_t, emulate_iap), 0,
-     "Emulated in-app purchases: on = the store is available and every purchase\n"
-     "the game requests completes for free; off = store reports not supported.",
-     "1", nullptr},
     {"game", "persist_saves", nullptr, Kind::kBool, offsetof(pvz2_config_t, persist_saves), 0,
      "Persist the game's saved settings (age gate, options) to the save folder\n"
      "so they survive a restart. Off makes every launch a clean first run.",
@@ -175,8 +211,37 @@ const Setting kSettings[] = {
      "What the game is told about network connectivity: none, mobile or wifi.\n"
      "Leave it at none. The port has no network stack, and telling the engine it\n"
      "is online makes the loading screen wait forever for downloads that can\n"
-     "never arrive. The store does NOT need this -- it is emulated locally.",
+     "never arrive. The billing/store integration is disabled in this port.",
      "none", nullptr},
+
+    {"mods", "sandbox_toolkit", nullptr, Kind::kBool,
+     offsetof(pvz2_config_t, sandbox_toolkit), 0,
+     "Enable the profile-local Sandbox Toolkit host overlay (F8). In this build\n"
+     "it provides diagnostics and frame capture; gameplay/resource controls are\n"
+     "unavailable until version-verified game hooks exist.", "0", nullptr},
+    {"mods", "keysplosion", nullptr, Kind::kBool,
+     offsetof(pvz2_config_t, worldkeys_keysplosion), 0,
+     "Keysplosion 5.3.1 World Keys reconstruction (host-side, per profile).\n"
+     "Off by default (original mode). When on, the first valid victory of\n"
+     "Ancient Egypt - Day 8 grants 10 World Keys once; each key opens any one\n"
+     "of the ten remaining worlds. The opened worlds' <world>_stargate_start\n"
+     "features are added to global_save_data so the map shows them. This is\n"
+     "a reconstruction, not original 5.3.1 code.", "0", nullptr},
+    {"mods", "resource_overlay", nullptr, Kind::kPath,
+     offsetof(pvz2_config_t, resource_overlay_dir), sizeof(g_config.resource_overlay_dir),
+     "Optional read-only resource override directory. Files mirror the game's\n"
+     "asset paths. Leave commented to use the original OBB only. The directory\n"
+     "is resolved relative to the executable when a relative path is supplied.",
+     nullptr, "mod-overlays/profile"},
+
+    {"store", "catalog", nullptr, Kind::kPath,
+     offsetof(pvz2_config_t, store_catalog_path), sizeof(g_config.store_catalog_path),
+     "Optional profile-local catalog for the original store. Each line assigns\n"
+     "one currency and one price: <market_id> = <coins|gems> <price>. Original\n"
+     "coin/gem prices are preserved by default; premium/real-money products are\n"
+     "never unlocked. When the catalog file is missing, a default catalog is\n"
+     "generated from the OBB. Leave empty to use <userdata>/store_catalog.ini.",
+     nullptr, "store_catalog.ini"},
 };
 
 /* --- small helpers --------------------------------------------------------- */
@@ -368,6 +433,13 @@ void finish_path(char *dst, std::size_t cap, const char *base_dir, const std::st
     }
 }
 
+/* Optional paths must stay empty when omitted. If supplied, use the same
+ * executable-relative rule as the required paths above. */
+void finish_optional_path(char *dst, std::size_t cap, const char *base_dir) {
+    if (dst[0] != '\0' && !is_absolute(dst))
+        set_path(dst, cap, base_with_sep(base_dir) + dst);
+}
+
 /* The defaults that cannot be literals in kSettings because they depend on where
  * the executable lives. Runs after parsing, so a value from the file wins. */
 void finish_defaults(const char *base_dir) {
@@ -376,6 +448,14 @@ void finish_defaults(const char *base_dir) {
     finish_path(g_config.obb_path, sizeof(g_config.obb_path), base_dir, lib + kDefaultObbName);
     finish_path(g_config.save_dir, sizeof(g_config.save_dir), base_dir,
                 base_with_sep(base_dir) + "save");
+    finish_path(g_config.userdata_dir, sizeof(g_config.userdata_dir), base_dir,
+                base_with_sep(base_dir) + "userdata");
+    finish_path(g_config.sandbox_data_dir, sizeof(g_config.sandbox_data_dir), base_dir,
+                base_with_sep(base_dir) + "sandbox-toolkit");
+    finish_optional_path(g_config.resource_overlay_dir, sizeof(g_config.resource_overlay_dir),
+                         base_dir);
+    finish_optional_path(g_config.store_catalog_path, sizeof(g_config.store_catalog_path),
+                         base_dir);
 
     if (g_config.user_locale[0] == '\0')
         std::snprintf(g_config.user_locale, sizeof(g_config.user_locale), "en_US");
