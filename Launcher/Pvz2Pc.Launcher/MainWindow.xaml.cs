@@ -1020,9 +1020,12 @@ public partial class MainWindow : Window
             (string.IsNullOrWhiteSpace(version.WorldKeysStage) ? "" : "World Keys: " + version.WorldKeysStage + "\n") +
             "Compatibilidad con este motor: " + version.Compatibility + "\n\n" +
             version.CompatibilityDetails + "\n\n" +
-            (string.IsNullOrWhiteSpace(version.ExpectedPackageSha256)
-                ? "SHA-256 publicado: no disponible.\n"
-                : "SHA-256 publicado del paquete completo: " + version.ExpectedPackageSha256 + "\n") +
+            (!string.IsNullOrWhiteSpace(version.ExpectedPackageSha256)
+                ? "SHA-256 publicado del paquete completo: " + version.ExpectedPackageSha256 + "\n"
+                : version.PinsContent
+                    ? "SHA-256 fijado del contenido (copia probada): libPVZ2.so " + version.ExpectedSoSha256 +
+                      " · OBB " + version.ExpectedObbSha256 + "\n"
+                    : "SHA-256 publicado: no disponible.\n") +
             (version.SupportsDirectDownload
                 ? "Descarga directa HTTPS: disponible. Se verifica tamaño y SHA-256 antes de importar.\n"
                 : "Descarga directa: todavía no verificada para esta versión; por eso el botón automático está desactivado.\n") +
@@ -1927,7 +1930,9 @@ public partial class MainWindow : Window
                 version, Path.Combine(_store.RootDirectory, "Downloads"), progress, cancellation.Token);
 
             DownloadProgressBar.Value = 100;
-            DownloadProgressText.Text = "Descarga completa · SHA-256 correcto · Preparando instalación…";
+            DownloadProgressText.Text = version.PinsContent && string.IsNullOrWhiteSpace(version.ExpectedPackageSha256)
+                ? "Descarga completa · tamaño correcto · comprobando SHA-256 de libPVZ2.so y OBB…"
+                : "Descarga completa · SHA-256 correcto · Preparando instalación…";
             CatalogNotice.Text = "El paquete se ha descargado y verificado. Ahora se inspeccionan su manifest, biblioteca y OBB.";
             _pendingCatalogVersion = version;
 

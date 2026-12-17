@@ -21,10 +21,19 @@ public sealed record CatalogVersion(
      * so the player can import his own APK/OBB, but no engine fingerprint or
      * hook exists for them yet and they are never marked compatible. */
     public bool PriorityVersion { get; init; }
+    /* M0.8.52: SHA-256 of the game files inside the package (libPVZ2.so of the
+     * imported architecture and the main OBB). When the container hash is not
+     * known, these pin the content instead: the importer rejects any package
+     * whose files differ. */
+    public string ExpectedSoSha256 { get; init; } = "";
+    public string ExpectedObbSha256 { get; init; } = "";
+
+    public bool PinsContent =>
+        !string.IsNullOrWhiteSpace(ExpectedSoSha256) && !string.IsNullOrWhiteSpace(ExpectedObbSha256);
 
     public bool SupportsDirectDownload =>
         !string.IsNullOrWhiteSpace(DirectDownloadUrl) &&
-        !string.IsNullOrWhiteSpace(ExpectedPackageSha256) &&
+        (!string.IsNullOrWhiteSpace(ExpectedPackageSha256) || PinsContent) &&
         ExpectedArchiveBytes > 0;
 
     /* M0.8.46: the catalogue list shows two lines per entry. */
@@ -40,6 +49,10 @@ public static class VersionCatalog
         "https://apkpure.com/plants-vs-zombies-2/com.ea.game.pvz2_row";
     public const string ApkPureRow1352Direct =
         "https://d.apkpure.net/b/XAPK/com.ea.game.pvz2_row?versionCode=1064";
+    /* Checked 2026-12-17 with a HEAD request: serves
+     * "Plants vs Zombies™ 2_8.8.1_APKPure.xapk", 698643944 bytes. */
+    public const string ApkPureRow881Direct =
+        "https://d.apkpure.net/b/XAPK/com.ea.game.pvz2_row?versionCode=563";
     public const string ApkMirrorInternationalReleases =
         "https://www.apkmirror.com/apk/electronic-arts/plants-vs-zombies-2-2/";
     public const string ApkMirrorNorthAmericaReleases =
@@ -63,13 +76,17 @@ public static class VersionCatalog
          * Solo importación local: no hay paquete verificado ni motor adaptado,
          * así que no se activa descarga directa ni se marcan compatibles. --- */
         new(
-            "8.8.1", 0, "com.ea.game.pvz2_row", "Histórica", "APK/OBB propios del usuario",
-            ApkMirrorInternationalReleases,
-            "Sin motor adaptado · importación local · World Keys genéricas (etapa C)",
-            "Última versión internacional documentada con World Keys genéricas (etapa C, Egipto reorganizado desde 7.1.1). La captura propia del usuario en 8.8.1 muestra la estatua de Gargantuar sobre el nivel 6; la entrega de la recompensa en ese nivel está pendiente de confirmación por el usuario. No se trata el Día 8 como identificador universal. El motor actual solo tiene huella y hooks verificados para 13.5.2, así que esta versión no se marca compatible: si tienes el APK/OBB, usa «Importar paquete»; no hay enlace directo verificado.")
+            "8.8.1", 563, "com.ea.game.pvz2_row", "Histórica", "XAPK · 666,3 MiB",
+            ApkPureLatestRowPage,
+            "Jugable con motor M0.8.51+ · World Keys originales (etapa C)",
+            "Edición internacional ROW, ARM32, versionCode 563. Requiere el motor M0.8.51 o posterior (huella 8.8.1 y avisos de Nimble tras la pantalla de edad). Probado el 17-12-2026: pantalla de edad, guía, menú, Casa de Dave días 1-5, Antiguo Egipto días 2-6 y, en el Día 6, el llavero y el premio original «Llaves de mundo». La descarga directa fija el tamaño del XAPK de APKPure y el SHA-256 de libPVZ2.so y del OBB (los de la copia probada); si el contenido no coincide, la importación se rechaza. Servicios en línea no disponibles.")
         {
             WorldKeysStage = "Etapa C · Keysplosion con Egipto reorganizado · hito Día 6",
-            PriorityVersion = true
+            PriorityVersion = true,
+            DirectDownloadUrl = ApkPureRow881Direct,
+            ExpectedArchiveBytes = 698643944,
+            ExpectedSoSha256 = "390997e3f5a1dd834b280401a666427ffc9e06fdd6a42d49819aed6cdafc16d1",
+            ExpectedObbSha256 = "52cb39e50eb9d08da58ddef37da864abe1de0a1169a0ac897642e559ff82c69f"
         },
         new(
             "7.1.1", 0, "com.ea.game.pvz2_row", "Histórica", "APK/OBB propios del usuario",

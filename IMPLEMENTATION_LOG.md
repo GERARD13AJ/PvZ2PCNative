@@ -1516,3 +1516,13 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - `dex/hooks/google_play.cpp` (copia `.pre-m0851-cloud.bak`): la clase `com/popcap/SexyAppFramework/cloud/Cloud` con su ruta real; `Cloud_Connect`/`Cloud_attemptSilentSync` responden la verdad (sin Google Play Games) con el nativo del juego `Native_AuthStatusChanged(false)` si existe. `PVZ2_TEST_CLOUD_LOADED=1` (solo prueba) llama además `Native_CloudStateLoaded`.
 - Diagnóstico nuevo: `PVZ2_TRACE_UNHOOKED=1` (primera llamada a cada método Java sin gancho), `PVZ2_PC_SAMPLE_FRAME/COUNT` (ventana del muestreo de PC), cadena de llamadas en `fopen` de escritura con `PVZ2_TRACE_FS_PROBES`.
 - Compilación `cmake --build build-win64 --config Release --target pvz2native` → OK. `JUGAR_8.8.1\pvz2native.exe` actualizado (copia `.pre-m0851.bak`), sha256 854ebda3…
+
+## 2026-12-17 — M0.8.52: 8.8.1 en el launcher con descarga directa verificada
+- Partida del usuario: copia de seguridad `D:\PVZ2PC\COPIAS_PARTIDA\PARTIDA_8.8.1_20261217_190306` (pp.dat ya se guardaba, escrito 19:00).
+- `VersionCatalog.cs`: 8.8.1 con versionCode 563, «Jugable con motor M0.8.51+ · World Keys originales (etapa C)», enlace `https://d.apkpure.net/b/XAPK/com.ea.game.pvz2_row?versionCode=563` (comprobado con HEAD: XAPK de 698643944 bytes; no se descargó). Nuevos `ExpectedSoSha256` / `ExpectedObbSha256` / `PinsContent`: libPVZ2.so 390997e3…16d1 y OBB 52cb39e5…c69f (copia probada del usuario; APK 34728790 + OBB 663695360 encaja con el tamaño del XAPK).
+- `DirectPackageDownloader.cs`: si no hay SHA-256 del contenedor pero sí del contenido, verifica host, tamaño exacto y deja el hash al importador. `PackageArchiveImporter.cs`: rechaza el paquete si libPVZ2.so u OBB no coinciden. `MainWindow.xaml.cs`: textos del panel y de progreso. Copias `.pre-m0852-v881.bak`.
+- `Pvz2Pc.Launcher.Tests`: comprobaciones nuevas de 8.8.1 (versionCode, URL, tamaño, hashes); 5.2.1/5.3.1/7.1.1 siguen solo importación.
+- `D:\PVZ2PC\JUGAR\pvz2native.exe` → M0.8.51 (copia `.pre-m0851.bak`, VERSION.txt actualizado) para que el launcher registre un motor que soporta 13.5.2 y 8.8.1.
+- Launcher publicado en `PRUEBAS_USUARIO_PVZ2PC\Launcher_0.2.2` e instalado en `D:\PVZ2PC\PVZ2PCNative\Launcher\App` (la anterior renombrada a `App.pre-m0852`, mismos archivos).
+- Comandos: `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` → ALL PASS; `dotnet publish ... -r win-x64 --self-contained true -o PRUEBAS_USUARIO_PVZ2PC/Launcher_0.2.2` → OK.
+- No probado: abrir la GUI, la descarga real de 698 MB ni arrancar 8.8.1 desde el launcher (el usuario estaba jugando).

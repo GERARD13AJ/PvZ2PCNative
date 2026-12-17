@@ -139,7 +139,22 @@ Check("valid custom exchange rates are kept",
 /* 11. M0.8.48c: honest multi-version catalogue for the four historical targets. */
 var catalog = VersionCatalog.Versions;
 Check("catalog keeps 13.5.2 first", catalog.Count > 0 && catalog[0].Version == "13.5.2", "first=" + (catalog.Count > 0 ? catalog[0].Version : "none"));
-foreach (string target in new[] { "5.2.1", "5.3.1", "7.1.1", "8.8.1" })
+/* M0.8.52: 8.8.1 is engine-supported and content-pinned; the other three stay import-only. */
+{
+    var v881 = catalog.Where(v => v.Version == "8.8.1").ToList();
+    Check("catalog lists 8.8.1 once, versionCode 563, priority", v881.Count == 1 && v881[0].PriorityVersion && v881[0].VersionCode == 563,
+          "hits=" + v881.Count);
+    if (v881.Count == 1)
+    {
+        var v = v881[0];
+        Check("8.8.1 direct download is pinned by size + libPVZ2.so/OBB SHA-256",
+              v.SupportsDirectDownload && v.PinsContent && v.ExpectedArchiveBytes == 698643944 &&
+              v.ExpectedSoSha256.Length == 64 && v.ExpectedObbSha256.Length == 64 &&
+              v.DirectDownloadUrl == "https://d.apkpure.net/b/XAPK/com.ea.game.pvz2_row?versionCode=563",
+              v.DirectDownloadUrl);
+    }
+}
+foreach (string target in new[] { "5.2.1", "5.3.1", "7.1.1" })
 {
     var hits = catalog.Where(v => v.Version == target).ToList();
     Check("catalog lists " + target + " once as a priority historical target",

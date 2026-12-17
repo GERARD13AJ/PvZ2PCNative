@@ -60,15 +60,29 @@ public static class DirectPackageDownloader
             throw new InvalidDataException("El tamaño esperado del paquete está fuera de los límites admitidos.");
 
         ArgumentException.ThrowIfNullOrWhiteSpace(downloadsDirectory);
+        static bool IsSha256(string value) =>
+            value.Length == 64 && value.All(char.IsAsciiHexDigit);
         string expectedHash = version.ExpectedPackageSha256.Trim();
-        if (expectedHash.Length != 64 || expectedHash.Any(ch => !char.IsAsciiHexDigit(ch)))
+        /* Content-pinned entries (M0.8.52): no container hash is published, so
+         * only the size is checked here and the importer must then find the
+         * catalogue's libPVZ2.so and OBB SHA-256 inside, or it rejects the file. */
+        bool contentPinned = expectedHash.Length == 0 && version.PinsContent;
+        if (contentPinned)
+        {
+            if (!IsSha256(version.ExpectedSoSha256.Trim()) || !IsSha256(version.ExpectedObbSha256.Trim()))
+                throw new InvalidDataException("El catálogo no contiene SHA-256 válidos de libPVZ2.so y del OBB.");
+        }
+        else if (!IsSha256(expectedHash))
+        {
             throw new InvalidDataException("El catálogo no contiene un SHA-256 de paquete válido.");
+        }
 
         string fullDownloadsDirectory = Path.GetFullPath(downloadsDirectory);
         Directory.CreateDirectory(fullDownloadsDirectory);
         string safeVersion = string.Concat(version.Version.Select(ch =>
             char.IsAsciiLetterOrDigit(ch) || ch is '.' or '-' ? ch : '_'));
-        string fileStem = $"PvZ2-{safeVersion}-{expectedHash[..12].ToLowerInvariant()}";
+        string pin = contentPinned ? version.ExpectedObbSha256.Trim() : expectedHash;
+        string fileStem = $"PvZ2-{safeVersion}-{pin[..12].ToLowerInvariant()}";
         string finalPath = Path.Combine(fullDownloadsDirectory, fileStem + ".xapk");
 
         for (int copy = 0; File.Exists(finalPath); copy++)
@@ -76,6 +90,8 @@ public static class DirectPackageDownloader
             var existing = new FileInfo(finalPath);
             if (existing.Length == version.ExpectedArchiveBytes)
             {
+                if (contentPinned)
+                    return finalPath; /* the importer re-verifies its content */
                 string existingHash = await HashFileAsync(finalPath, cancellationToken);
                 if (string.Equals(existingHash, expectedHash, StringComparison.OrdinalIgnoreCase))
                     return finalPath;
@@ -137,8 +153,9 @@ public static class DirectPackageDownloader
             }
 
             output.Close();
-            string actualHash = await HashFileAsync(partialPath, cancellationToken);
-            if (!string.Equals(actualHash, expectedHash, StringComparison.OrdinalIgnoreCase))
+            if (!contentPinned &&
+                !string.Equals(await HashFileAsync(partialPath, cancellationToken), expectedHash,
+                               StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException(
                     "El SHA-256 del XAPK descargado no coincide con el catálogo. Se rechazó el intento y solo se descartó el archivo temporal incompleto; los paquetes existentes no se han modificado.");

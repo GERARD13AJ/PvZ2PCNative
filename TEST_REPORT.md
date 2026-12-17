@@ -1549,3 +1549,8 @@ motor m0847d, `keysplosion = 1`. Se añadieron a `gf` las funciones originales 3
 - Toque en «Saltar» (374,371) → frame 6000: menú principal de 8.8.1 con perfil «Usuario Dave» y JUGAR — `capturas\v881_menu_principal.png`.
 - Regresión 13.5.2 (copia `MM_20261217`): llega al menú principal en el frame 3000 como antes (también recibe el aviso y `AuthStatusChanged(false)`).
 - No probado aún: jugar un nivel, Egipto, Día 6 / llaves nativas, guardado entre arranques, audio, si la edad se recuerda al reiniciar.
+
+## T-M0.8.52 — 8.8.1 jugada por el usuario (2026-12-17, 18:35-19:00, `JUGAR_8.8.1`, motor M0.8.51)
+- Capturas del usuario en `D:\PVZ2PC\JUGAR_8.8.1\CAPTURAS` (20): Casa de Usuario Dave Día 5 jugando; Antiguo Egipto Día 2 con monedas; tienda/tutorial de piñata; Antiguo Egipto Día 6 con el llavero cayendo; pantalla «¡Tienes un PREMIO! Llaves de mundo — ¡Utilízalas para desbloquear nuevos mundos y viajar a otras épocas!». 60 FPS en la barra de título.
+- Conclusión: el sistema ORIGINAL de World Keys de 8.8.1 (Keysplosion Día 6, premio) funciona en nuestro motor. Guardado: pp.dat actualizado durante la partida.
+- Launcher M0.8.52: compila y pruebas ALL PASS; GUI y descarga real sin probar.

@@ -211,6 +211,16 @@ public static class PackageArchiveImporter
                     "El SHA-256 del archivo contenedor (APK/XAPK/APKM) no coincide con el publicado en el catálogo. Este hash es distinto del de libPVZ2.so y del OBB. No se instalará esta descarga del catálogo; si has elegido un archivo local, impórtalo manualmente para validar su package, versión y hashes de contenido.");
             }
 
+            if (expected != null && expected.PinsContent &&
+                (!string.Equals(soHash, expected.ExpectedSoSha256.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                 !string.Equals(obbHash, expected.ExpectedObbSha256.Trim(), StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidDataException(
+                    "libPVZ2.so u OBB distintos de la copia probada de PvZ 2 " + expected.Version +
+                    " (catálogo: so " + expected.ExpectedSoSha256[..12] + "…, obb " + expected.ExpectedObbSha256[..12] +
+                    "…; archivo: so " + soHash[..12] + "…, obb " + obbHash[..12] + "…). No se instala.");
+            }
+
             string dependencyIdentity = string.Join("\n", dependencyReport.PackagedLibraries
                 .OrderBy(x => x.Name, StringComparer.Ordinal)
                 .Select(x => x.Name + ":" + x.Sha256));
