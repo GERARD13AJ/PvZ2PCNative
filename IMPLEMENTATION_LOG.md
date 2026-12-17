@@ -1526,3 +1526,10 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - Launcher publicado en `PRUEBAS_USUARIO_PVZ2PC\Launcher_0.2.2` e instalado en `D:\PVZ2PC\PVZ2PCNative\Launcher\App` (la anterior renombrada a `App.pre-m0852`, mismos archivos).
 - Comandos: `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` → ALL PASS; `dotnet publish ... -r win-x64 --self-contained true -o PRUEBAS_USUARIO_PVZ2PC/Launcher_0.2.2` → OK.
 - No probado: abrir la GUI, la descarga real de 698 MB ni arrancar 8.8.1 desde el launcher (el usuario estaba jugando).
+
+## 2026-12-17 — M0.8.53: 8.8.1 recuerda la edad (persistencia y componentes de Nimble)
+- Causa: Nimble guarda la fecha de nacimiento con Java `PersistenceService.getPersistenceForNimbleComponent(...)` / `Persistence.setValue("birthdate", …)` y la recarga en `NimbleCppComponent_restore`, que en Android dispara la parte Java tras `NimbleCppComponentRegistrar.register(id)`. Sin Java, ni se guardaba ni se recargaba → «Dinos tu edad» en cada arranque.
+- `dex/hooks/nimble.cpp` (copia `.pre-m0853-persist.bak`): persistencia local `<userdata>/nimble_persistence.json` ({componente: {clave: valor}}) con `setValue/getStringValue/getBoolValue/hasKey/clean/getIdentifier`; `NimbleCppComponentRegistrar.register/getComponentId`; antes de entregar `componentIndependentSetupFinished` se ejecutan `setup`, `restore` y `resume` de los 23 componentes registrados (orden de Nimble Java).
+- `dex/jni_env.cpp`: `Persistence$Storage.DOCUMENT/CACHE/TEMP` devuelven objetos no nulos estables.
+- Pruebas (copias `V881_CARGA_20261217` y `MM_20261217`): 1.º arranque edad 17 → `birthdate = 1261004400` (17-12-2009) guardado; 2.º arranque sin tocar nada → menú principal directo (captura FBO). 13.5.2 llega al menú (frame 3000).
+- Instalado en `JUGAR` y `JUGAR_8.8.1` (copias `.pre-m0853.bak`), VERSION.txt M0.8.53 con «Soporta versionCode: 1064, 563».

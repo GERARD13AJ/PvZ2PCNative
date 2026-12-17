@@ -289,6 +289,16 @@ std::uint32_t static_field_value(GuestCall &c, const FieldInfo &f) {
     if (f.cls == "android/os/Build$VERSION" && f.name == "SDK_INT" && f.sig == "I") return 34;
     if (f.cls == "java/lang/Boolean" && (f.name == "TRUE" || f.name == "FALSE"))
         return java_boolean_box(c, f.name == "TRUE");
+    /* Nimble's Persistence$Storage enum (DOCUMENT/CACHE/TEMP): one stable
+     * non-null handle per constant; hooks/nimble.cpp only needs it to exist. */
+    if (f.cls == "com/ea/nimble/Persistence$Storage") {
+        static std::mutex enum_lock;
+        static std::map<std::string, std::uint32_t> enums;
+        std::lock_guard<std::mutex> lk(enum_lock);
+        auto it = enums.find(f.name);
+        if (it == enums.end()) it = enums.emplace(f.name, c.rt->alloc_fake_handle()).first;
+        return it->second;
+    }
     if (f.sig != "Ljava/lang/String;") return 0;
     /* Same identity the Java-side hooks report (see hardware_model in
      * hooks/android_game_app.cpp). One guest copy per field for the process:
