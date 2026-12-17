@@ -134,6 +134,9 @@ typedef struct pvz2_config {
     char sandbox_data_dir[512];
     /* [mods] optional, profile-scoped read-only resource override directory. */
     char resource_overlay_dir[512];
+    /* [mods] optional read-only files served as the game's own
+     * No_Backup/hotpackagestorage/ content (its CDN hot-package folder). */
+    char hotpackage_overlay_dir[512];
 
     /* [mods] -- profile-scoped, local host-side toolkit. This currently exposes
      * diagnostics and safe frame capture only; it does not modify game state. */

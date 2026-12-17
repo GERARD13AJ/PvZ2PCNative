@@ -1527,3 +1527,10 @@ motor m0847d, `keysplosion = 1`. Se añadieron a `gf` las funciones originales 3
   llama a `Cloud_*`. Los `[stuck]` de `pthread_cond_wait`/`sem_wait` son hilos de trabajo en reposo.
 - Causa: **sin identificar**. Siguiente paso: averiguar qué condición espera la pantalla de carga de 8.8.1 (desensamblado
   o traza del hilo principal). No se fingirá ninguna compra ni se saltará la verificación de pagos.
+
+## T-M0.8.50 — Mummy Memory por hot-package overlay (2026-12-17, copia desechable `DESARROLLO\pruebas\MM_20261217`)
+- Partida: copia de `PARTIDA_GUARDADA` (original intacta). Overlay: `mod_hotpackage\levels\egypt7/16/23.rton`.
+- Navegación automática con `PVZ2_TEST_DRAG` (JUGAR 479,492 → Aventura 190,290 → Día 7) y `PVZ2_IGNORE_HOST_INPUT=1`.
+- Resultado 1 (OK): el juego abre `egypt7.rton` desde el overlay (`[mods] hot-package overlay serves levels/egypt7.rton`), carga el tablero de Egipto sin plantas, sin semillas ni cortacéspedes, y aparece un camello del minijuego con su panel de piedra (`capturas\mm1_f5300_inicio.png`, `mm1_f5800_camello_tutorial.png`).
+- Resultado 2 (FALLO): el primer fotograma del nivel no termina: `[halt] pc=0x0084f5f8`; recursión `0x954ff4 → 0xeb37a4 → 0x1dcb944 → 0xeb79a8 → 0x20b32f8 → …` (direcciones con base 0x100000). Causa: el módulo (vtable[7] 0x953ff8) llama a `Zombie` vtable[61] (0xeb375c) en cada camello; si el byte `+0x341` es 0 llama a vtable[52]; la versión táctil (0xeb7938) emite el evento que vuelve a llamar al módulo y NUNCA pone `+0x341` (solo lo hace la base 0xeb092c). Con camellos creados por el gestor de oleadas normal, el nivel se cuelga. Igual con `ShowTutorial` false.
+- Conclusión: el overlay y el nivel funcionan como mecanismo; falta saber cómo creaba el original los camellos táctiles (probablemente el propio módulo, no `SpawnZombiesJitteredWaveActionProps`). No jugable todavía.

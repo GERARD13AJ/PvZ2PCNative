@@ -233,6 +233,13 @@ const Setting kSettings[] = {
      "asset paths. Leave commented to use the original OBB only. The directory\n"
      "is resolved relative to the executable when a relative path is supplied.",
      nullptr, "mod-overlays/profile"},
+    {"mods", "hotpackage_overlay", nullptr, Kind::kPath,
+     offsetof(pvz2_config_t, hotpackage_overlay_dir), sizeof(g_config.hotpackage_overlay_dir),
+     "Optional read-only folder served as the game's own hot-package storage\n"
+     "(No_Backup/hotpackagestorage, where 13.5.2 reads CDN level and data\n"
+     "updates). Files mirror that layout, e.g. levels/egypt7.rton. The game\n"
+     "wipes the real folder at startup; files here are never written or deleted.",
+     nullptr, "mods/hotpackage"},
 
     {"store", "catalog", nullptr, Kind::kPath,
      offsetof(pvz2_config_t, store_catalog_path), sizeof(g_config.store_catalog_path),
@@ -454,6 +461,8 @@ void finish_defaults(const char *base_dir) {
                 base_with_sep(base_dir) + "sandbox-toolkit");
     finish_optional_path(g_config.resource_overlay_dir, sizeof(g_config.resource_overlay_dir),
                          base_dir);
+    finish_optional_path(g_config.hotpackage_overlay_dir,
+                         sizeof(g_config.hotpackage_overlay_dir), base_dir);
     finish_optional_path(g_config.store_catalog_path, sizeof(g_config.store_catalog_path),
                          base_dir);
 

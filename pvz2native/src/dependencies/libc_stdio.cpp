@@ -438,7 +438,8 @@ using libc::VaSource;
 void c_fopen(GuestCall &c) {
     std::string gpath = c.cstr(c.arg(0), 1024);
     std::string mode = c.cstr(c.arg(1), 16);
-    std::string hpath = vfs::translate(c.rt, gpath);
+    const bool read_only = !mode.empty() && mode[0] == 'r' && mode.find('+') == std::string::npos;
+    std::string hpath = read_only ? vfs::translate_read(c.rt, gpath) : vfs::translate(c.rt, gpath);
     if (mode.find('b') == std::string::npos) mode.push_back('b'); /* force binary on Windows */
 
     /* Create parent directories if they don't exist (mirrors android_game_app.cpp

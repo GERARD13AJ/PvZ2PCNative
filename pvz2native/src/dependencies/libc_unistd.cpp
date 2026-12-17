@@ -123,7 +123,9 @@ void open_impl(GuestCall &c, std::uint32_t path_addr, std::uint32_t flags) {
         c.set_result(kRandomFdToken);
         return;
     }
-    std::string hpath = vfs::translate(c.rt, gpath);
+    /* O_ACCMODE == 0 is O_RDONLY; only plain reads may see the mod overlay. */
+    std::string hpath = (flags & 0x2C3u) == 0 ? vfs::translate_read(c.rt, gpath)
+                                              : vfs::translate(c.rt, gpath);
 #if defined(_WIN32)
     int fd = _open(hpath.c_str(), vfs::translate_open_flags(flags), 0666);
 #else
@@ -323,10 +325,18 @@ void c_fsync(GuestCall &c) {
 
 /* ------------------------------------------------------------ metadata */
 
+void trace_probe(GuestCall &c, const char *what, const std::string &guest, bool found) {
+    static const bool on = std::getenv("PVZ2_TRACE_FS_PROBES") != nullptr;
+    if (on && guest.find("No_Backup") != std::string::npos)
+        c.log("[fs-probe] %s(\"%s\") -> %s", what, guest.c_str(), found ? "found" : "missing");
+}
+
 void stat_path(GuestCall &c) {
-    std::string hpath = vfs::translate(c.rt, c.cstr(c.arg(0), 1024));
+    const std::string guest_path = c.cstr(c.arg(0), 1024);
+    std::string hpath = vfs::translate_read(c.rt, guest_path);
     std::error_code ec;
     auto status = std::filesystem::status(hpath, ec);
+    trace_probe(c, "stat", guest_path, !ec && std::filesystem::exists(status));
     std::uint64_t buf = c.regs64 ? c.arg64(1) : c.arg(1);
     if (ec) {
         if (c.regs64) {
@@ -374,9 +384,12 @@ void c_fstat(GuestCall &c) {
 }
 
 void c_access(GuestCall &c) {
-    std::string hpath = vfs::translate(c.rt, c.cstr(c.arg(0), 1024));
+    const std::string guest_path = c.cstr(c.arg(0), 1024);
+    std::string hpath = vfs::translate_read(c.rt, guest_path);
     std::error_code ec;
-    c.set_result(std::filesystem::exists(hpath, ec) ? 0u : (std::uint32_t)-1);
+    const bool found = std::filesystem::exists(hpath, ec);
+    trace_probe(c, "access", guest_path, found);
+    c.set_result(found ? 0u : (std::uint32_t)-1);
 }
 
 void c_mkdir(GuestCall &c) {
@@ -404,9 +417,28 @@ void c_mkdir(GuestCall &c) {
 }
 
 void c_unlink(GuestCall &c) {
-    std::string hpath = vfs::translate(c.rt, c.cstr(c.arg(0), 1024));
+    const std::string guest_path = c.cstr(c.arg(0), 1024);
+    std::string hpath = vfs::translate(c.rt, guest_path);
     std::error_code ec;
-    c.set_result(std::filesystem::remove(hpath, ec) ? 0u : (std::uint32_t)-1);
+    const bool removed = std::filesystem::remove(hpath, ec);
+    static const bool trace = std::getenv("PVZ2_TRACE_FS_PROBES") != nullptr;
+    if (trace && guest_path.find("No_Backup") != std::string::npos)
+    {
+        /* Walk the guest's fp chain (ARM: [fp] = caller fp, [fp+4] = return lr). */
+        std::string chain;
+        std::uint32_t fp = c.regs64 ? 0u : c.regs[11];
+        for (int i = 0; i < 8 && fp >= 0x1000 && fp < 0xF0000000u; ++i) {
+            char buf[16];
+            std::snprintf(buf, sizeof buf, " %08x", c.read32(fp + 4));
+            chain += buf;
+            const std::uint32_t next = c.read32(fp);
+            if (next <= fp) break;
+            fp = next;
+        }
+        c.log("[fs-probe] unlink(\"%s\") -> %s lr=0x%08x chain:%s", guest_path.c_str(),
+              removed ? "removed" : "failed", c.lr(), chain.c_str());
+    }
+    c.set_result(removed ? 0u : (std::uint32_t)-1);
 }
 
 /* rmdir removes an EMPTY directory only, so remove() (not remove_all) is the

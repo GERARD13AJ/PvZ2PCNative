@@ -59,6 +59,10 @@ std::map<std::uint32_t, std::uint32_t> g_native_ptr;
  * word being 0. Record it against this object. */
 void ctor(DexCall &d) {
     const std::uint32_t native = d.arg(0);
+    /* Words 2/3 are the two jstrings after the 8-byte jlong; the order differs
+     * between builds, so both are printed. Diagnostic only. */
+    d.c.log("[http] new transaction 0x%08x: %s %s", d.thiz, d.string_arg(2).c_str(),
+            d.string_arg(3).c_str());
     std::lock_guard<std::mutex> lk(g_lock);
     g_native_ptr[d.thiz] = native;
 }

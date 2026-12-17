@@ -1082,6 +1082,22 @@ void Pvz2Env::AddTicks(std::uint64_t ticks) {
         std::lock_guard<std::mutex> lg(rt->log_lock);
         std::printf("pvz2: tick budget exhausted (%llu), halting\n",
                     (unsigned long long)ticks_used);
+        /* Where the main thread was spinning: PC/LR/SP plus the first
+         * return-address-looking words on its stack, to locate a runaway loop
+         * or recursion in game code with a disassembler. */
+        const auto &r = jit->Regs();
+        std::printf("pvz2: [halt] pc=0x%08x lr=0x%08x sp=0x%08x r0=0x%08x r1=0x%08x\n", r[15],
+                    r[14], r[13], r[0], r[1]);
+        std::printf("pvz2: [halt] stack code words:");
+        int shown = 0;
+        for (std::uint32_t a = r[13]; a < r[13] + 4096 && shown < 24; a += 4) {
+            const std::uint32_t w = MemoryRead32(a);
+            if (w >= 0x00100000u && w < 0x02a00000u && (w & 1u) == 0) {
+                std::printf(" %08x", w);
+                ++shown;
+            }
+        }
+        std::printf("\n");
     }
     should_halt = true;
     jit->HaltExecution();

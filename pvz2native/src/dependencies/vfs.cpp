@@ -4,6 +4,11 @@
 #include <pvz2native/dependencies/vfs.h>
 
 #include <pvz2native/config.h>
+#include <pvz2native/runtime/resource_overlay.h>
+
+#include <cstdio>
+#include <mutex>
+#include <set>
 
 #include <cctype>
 #include <fcntl.h>
@@ -98,6 +103,27 @@ std::string translate(GuestRuntime *rt, std::string p) {
         if (rt != nullptr) rt->rsb_touched = true;
     }
     return p;
+}
+
+std::string translate_read(GuestRuntime *rt, const std::string &guest_path) {
+    std::string host = translate(rt, guest_path);
+    const char *overlay = pvz2_config()->hotpackage_overlay_dir;
+    if (overlay[0] == '\0' || guest_path.find("No_Backup") == std::string::npos) return host;
+    static const char kHot[] = "hotpackagestorage/";
+    const std::size_t at = guest_path.find(kHot);
+    if (at == std::string::npos) return host;
+    std::string rel = guest_path.substr(at + sizeof(kHot) - 1);
+    while (!rel.empty() && rel.front() == '/') rel.erase(0, 1);
+    std::string resolved;
+    std::uint64_t size = 0;
+    if (!resource_overlay::resolve(overlay, rel, &resolved, &size)) return host;
+    static std::mutex lock;
+    static std::set<std::string> announced;
+    std::lock_guard<std::mutex> lk(lock);
+    if (announced.insert(rel).second)
+        std::printf("pvz2: [mods] hot-package overlay serves %s (%llu bytes) from %s\n", rel.c_str(),
+                    static_cast<unsigned long long>(size), resolved.c_str());
+    return resolved;
 }
 
 int translate_open_flags(std::uint32_t g) {

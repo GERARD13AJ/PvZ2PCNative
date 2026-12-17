@@ -38,6 +38,12 @@ const char *obb_guest_path();
  * and reaching either form sets rt->rsb_touched. */
 std::string translate(GuestRuntime *rt, std::string guest_path);
 
+/* translate() for READ access only: a file under No_Backup/hotpackagestorage/
+ * that exists in the configured [mods] hotpackage_overlay folder is served from
+ * there. Writes, renames and deletes keep using translate(), so they never touch
+ * the overlay (the game's startup wipe of that folder just finds nothing). */
+std::string translate_read(GuestRuntime *rt, const std::string &guest_path);
+
 /* bionic/ARM open(2) flag bits -> host _O_* values. They differ for
  * O_CREAT/O_EXCL/O_TRUNC/O_APPEND; binary mode is always forced. */
 int translate_open_flags(std::uint32_t guest_flags);
