@@ -442,6 +442,23 @@ void c_fopen(GuestCall &c) {
     std::string hpath = read_only ? vfs::translate_read(c.rt, gpath) : vfs::translate(c.rt, gpath);
     if (mode.find('b') == std::string::npos) mode.push_back('b'); /* force binary on Windows */
 
+    /* PVZ2_TRACE_FS_PROBES: who writes a save file (fp chain of return addresses). */
+    static const bool trace_writes = std::getenv("PVZ2_TRACE_FS_PROBES") != nullptr;
+    if (trace_writes && !read_only && !c.regs64 && gpath.find("No_Backup") != std::string::npos) {
+        std::string chain;
+        std::uint32_t fp = c.regs[11];
+        for (int i = 0; i < 10 && fp >= 0x1000 && fp < 0xF0000000u; ++i) {
+            char buf[16];
+            std::snprintf(buf, sizeof buf, " %08x", c.read32(fp + 4));
+            chain += buf;
+            const std::uint32_t next = c.read32(fp);
+            if (next <= fp) break;
+            fp = next;
+        }
+        c.log("[fs-probe] fopen-write(\"%s\") lr=0x%08x chain:%s", gpath.c_str(), c.lr(),
+              chain.c_str());
+    }
+
     /* Create parent directories if they don't exist (mirrors android_game_app.cpp
      * create_directories for save_dir/prefs.dat). Needed for userdata_dir/No_Backup
      * paths like ./No_Backup/snapshot2.dat.tmp which fail when the directory

@@ -339,10 +339,17 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
     /* Instruction-level trace of a settled frame -- see kPcSampleFrames. The
      * slice override has to be armed BEFORE the call and cleared after, because
      * it is what makes jit.Run() return often enough to sample at all. */
-    if (pvz2_config()->pc_sample && s->frames_run == kSteadyStateSampleFrame) {
-        s->sample_frames_left = kPcSampleFrames;
+    /* PVZ2_PC_SAMPLE_FRAME / PVZ2_PC_SAMPLE_COUNT move and widen the window. */
+    static const int pc_sample_frame = std::getenv("PVZ2_PC_SAMPLE_FRAME")
+                                           ? std::atoi(std::getenv("PVZ2_PC_SAMPLE_FRAME"))
+                                           : kSteadyStateSampleFrame;
+    static const int pc_sample_count = std::getenv("PVZ2_PC_SAMPLE_COUNT")
+                                           ? std::atoi(std::getenv("PVZ2_PC_SAMPLE_COUNT"))
+                                           : kPcSampleFrames;
+    if (pvz2_config()->pc_sample && s->frames_run == pc_sample_frame) {
+        s->sample_frames_left = pc_sample_count > 0 ? pc_sample_count : kPcSampleFrames;
         std::printf("pvz2: ==== tracing frames %d..%d instruction-by-instruction ====\n",
-                    s->frames_run, s->frames_run + kPcSampleFrames - 1);
+                    s->frames_run, s->frames_run + s->sample_frames_left - 1);
     }
     if (s->sample_frames_left > 0) {
         rt_::set_slice_override(kPcSampleSliceTicks);

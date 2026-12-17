@@ -236,6 +236,19 @@ void dispatch_call(GuestCall &c, std::uint32_t thiz, char ret_kind, std::uint64_
             /* Not an error: most callbacks legitimately want the Java default
              * (0 / false / null), which is what an unhooked method returns. */
             c.log("[dex] %s.%s -> default (%c)", class_name.c_str(), method_name.c_str(), ret_kind);
+        } else {
+            /* PVZ2_TRACE_UNHOOKED=1: name each unhooked method the first time it
+             * is actually called, so a wait on a callback that never comes can be
+             * traced to the Java call that would have produced it. */
+            static const bool trace_unhooked = std::getenv("PVZ2_TRACE_UNHOOKED") != nullptr;
+            if (trace_unhooked) {
+                static std::mutex seen_lock;
+                static std::map<std::string, int> seen;
+                std::lock_guard<std::mutex> lk(seen_lock);
+                if (seen[class_name + "." + method_name]++ == 0)
+                    c.log("[dex] first call to unhooked %s.%s (%c)", class_name.c_str(),
+                          method_name.c_str(), ret_kind);
+            }
         }
     } else {
         std::lock_guard<std::mutex> lk(g_census_lock);

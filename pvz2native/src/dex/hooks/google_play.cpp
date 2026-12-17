@@ -29,6 +29,8 @@
 
 #include <pvz2native/dex/dex.h>
 
+#include <cstdlib>
+
 namespace pvz2native {
 namespace dex {
 namespace {
@@ -44,6 +46,37 @@ constexpr const char *kLeaderboard = "com/popcap/SexyAppFramework/GooglePlay/Goo
  * is unambiguous enough to dispatch on. If the census ever shows them arriving
  * under a different class, move them; do not guess. */
 constexpr const char *kCloud = "java/lang/Object";
+
+/* 8.8.1 reaches the same class by its real path (FindClass works there). */
+constexpr const char *kCloudClass = "com/popcap/SexyAppFramework/cloud/Cloud";
+
+/* Cloud_Connect / Cloud_attemptSilentSync on 8.8.1: on a device without Google
+ * Play Games the sign-in attempt ends and Java reports it through the engine's
+ * Native_AuthStatusChanged(boolean). 8.8.1 waits on that answer after the age
+ * gate; this port has no sign-in, so it gives the true one -- false, not signed
+ * in -- through the game's own native. Builds that never registered that native
+ * (13.5.2) keep the old silent behaviour. */
+void cloud_sign_in_unavailable(DexCall &d) {
+    const std::uint64_t fn = find_native_method_by_name("Native_AuthStatusChanged");
+    if (fn == 0) {
+        d.ret(0);
+        return;
+    }
+    d.c.log("[cloud] %s: no Google Play Games sign-in -> Native_AuthStatusChanged(false)",
+            d.method_name.c_str());
+    const std::uint32_t args[3] = {kJniEnvPtrAddr, d.thiz, 0};
+    d.c.call_guest(static_cast<std::uint32_t>(fn), args, 3);
+    /* TEST ONLY: also report an empty cloud state (the native ignores its
+     * String argument and only queues "cloud state loaded"). */
+    if (std::getenv("PVZ2_TEST_CLOUD_LOADED") != nullptr) {
+        const std::uint64_t loaded = find_native_method_by_name("Native_CloudStateLoaded");
+        if (loaded != 0) {
+            d.c.log("[cloud] TEST: Native_CloudStateLoaded(\"\") (PVZ2_TEST_CLOUD_LOADED)");
+            d.c.call_guest(static_cast<std::uint32_t>(loaded), args, 3);
+        }
+    }
+    d.ret(0);
+}
 
 /* Every "are we connected" query. False is both the truth and the state the
  * engine handles best. */
@@ -81,6 +114,13 @@ void register_google_play(HookTable &t) {
     t.add(kCloud, "Cloud_SetAge", ignored);
     t.add(kCloud, "Cloud_GetPcpId", empty_string);
     t.add(kCloud, "Cloud_GetAge", empty_string);
+
+    t.add(kCloudClass, "Cloud_Connect", cloud_sign_in_unavailable);
+    t.add(kCloudClass, "Cloud_attemptSilentSync", cloud_sign_in_unavailable);
+    t.add(kCloudClass, "Cloud_SetPcpId", ignored);
+    t.add(kCloudClass, "Cloud_SetAge", ignored);
+    t.add(kCloudClass, "Cloud_GetPcpId", empty_string);
+    t.add(kCloudClass, "Cloud_GetAge", empty_string);
 }
 
 }  // namespace dex

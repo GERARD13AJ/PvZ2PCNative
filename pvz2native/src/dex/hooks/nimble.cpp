@@ -21,6 +21,12 @@
  */
 
 #include <pvz2native/dex/dex.h>
+#include <pvz2native/elf32/elf32_loader.h>
+
+#include <cstdint>
+#include <map>
+#include <mutex>
+#include <string>
 
 namespace pvz2native {
 namespace dex {
@@ -38,6 +44,72 @@ constexpr const char *kNimbleILog = "com/ea/nimble/ILog";
 constexpr const char *kNimbleIdentity = "com/ea/nimble/Identity";
 
 void not_available(DexCall &d) { d.ret_bool(false); }
+
+/* --- Nimble notifications (8.8.1) -------------------------------------------
+ *
+ * Nimble's C++ NotificationCenter registers each listener with Java: it builds
+ * a com.ea.nimble.bridge.BaseNativeCallback(int id) and passes it, with the
+ * notification name, to Utility.registerReceiver. Java then delivers a
+ * notification by calling the exported native
+ * Java_com_ea_nimble_bridge_BaseNativeCallback_nativeCallback(env, thiz, id,
+ * Object[] {name, data}); the C++ BridgeNotificationCallback reads params[0] as
+ * the name and skips a null params[1].
+ *
+ * Only one notification is answered: componentIndependentSetupFinished, which
+ * Nimble's Java side posts once its own local component setup has run -- it
+ * needs no network. 8.8.1's NimbleLifecycleDriverImpl sets its "ready" flag on
+ * it, and NimbleAgeVerificationService::setAge does nothing until that flag is
+ * set, which is what left the game waiting after the age gate. */
+constexpr const char *kComponentSetupFinished =
+    "nimble.notification.componentIndependentSetupFinished";
+constexpr const char *kNativeCallbackSymbol =
+    "Java_com_ea_nimble_bridge_BaseNativeCallback_nativeCallback";
+
+std::mutex g_callback_lock;
+std::map<std::uint32_t, std::uint32_t> g_callback_ids; /* jobject -> callback id */
+
+void base_callback_ctor(DexCall &d) {
+    std::lock_guard<std::mutex> lk(g_callback_lock);
+    g_callback_ids[d.thiz] = d.arg(0);
+    d.ret(0);
+}
+
+void deliver_notification(DexCall &d, std::uint32_t receiver, std::uint32_t id,
+                          const std::string &name) {
+    const std::uint32_t fn = pvz2_elf32_find_symbol(d.c.img, kNativeCallbackSymbol);
+    if (fn == 0) {
+        d.c.log("[nimble] %s not in the image -- %s not delivered", kNativeCallbackSymbol,
+                name.c_str());
+        return;
+    }
+    const std::uint32_t params = d.c.rt->heap.alloc(8);
+    if (params == 0) return;
+    d.c.write32(params, d.c.dup_cstr(name));
+    d.c.write32(params + 4, 0); /* no data: the bridge skips a null map */
+    set_array_length(params, 2);
+    d.c.log("[nimble] delivering %s to callback id=%u", name.c_str(), id);
+    const std::uint32_t args[4] = {kJniEnvPtrAddr, receiver, id, params};
+    d.c.call_guest(fn, args, 4);
+}
+
+void register_receiver(DexCall &d) {
+    const std::string name = d.string_arg(0);
+    const std::uint32_t receiver = d.arg(1);
+    std::uint32_t id = 0;
+    bool known = false;
+    {
+        std::lock_guard<std::mutex> lk(g_callback_lock);
+        auto it = g_callback_ids.find(receiver);
+        if (it != g_callback_ids.end()) {
+            id = it->second;
+            known = true;
+        }
+    }
+    d.c.log("[nimble] registerReceiver(\"%s\") callback id=%s%u", name.c_str(),
+            known ? "" : "unknown/", id);
+    if (known && name == kComponentSetupFinished) deliver_notification(d, receiver, id, name);
+    d.ret(0);
+}
 void ignored(DexCall &d) { d.ret(0); }
 void empty_string(DexCall &d) { d.ret_string(""); }
 
@@ -91,6 +163,8 @@ void register_nimble(HookTable &t) {
 
     /* Nimble BaseNativeCallback */
     t.add(kNimbleBaseCallback, "isAvailable", not_available);
+    t.add(kNimbleBaseCallback, "<init>", base_callback_ctor);
+    t.add(kNimbleUtility, "registerReceiver", register_receiver);
 
     /* Nimble Core */
     t.add(kNimbleNimble, "getComponent", ignored);

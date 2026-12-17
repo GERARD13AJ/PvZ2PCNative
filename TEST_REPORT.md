@@ -1542,3 +1542,10 @@ motor m0847d, `keysplosion = 1`. Se añadieron a `gf` las funciones originales 3
 - Orden de arranque: CDN (8 peticiones fallidas, TAR extraídos) → `GooglePlayPurchaseDriver` + 2 `Refresh` ignorados → pantalla de edad → CONTINUAR → espera.
 - `pc_sample`: el hilo principal solo dibuja (memcmp/memclr/glBindTexture...), sin pista del estado que espera.
 - Hipótesis abiertas: (a) validación de edad de Nimble (`AdaptorAgeValidationSpinner`, `/proxy/identity/geoagerequirements`) que necesita Java Nimble (componentes registrados con `NimbleCppComponentRegistrar.register`, nunca arrancados con `NimbleCppComponent_setup/restore/resume`); debilitada porque 13.5.2 registra igual y carga. (b) respuesta de la tienda (`Refresh` sin aviso). Sin confirmar.
+
+## T-M0.8.51 — 8.8.1 llega al menú principal (2026-12-17, copia `DESARROLLO\pruebas\V881_CARGA_20261217`)
+- Edad 17 + CONTINUAR (a petición del usuario) con el motor M0.8.51: el log muestra `[nimble] delivering nimble.notification.componentIndependentSetupFinished to callback id=3`.
+- Frame 5000: jardín delantero con «¿Quieres jugar la guía básica de Plants Vs. Zombies?» (Saltar / Jugar) — `capturas\v881_tras_edad_guia_basica.png`.
+- Toque en «Saltar» (374,371) → frame 6000: menú principal de 8.8.1 con perfil «Usuario Dave» y JUGAR — `capturas\v881_menu_principal.png`.
+- Regresión 13.5.2 (copia `MM_20261217`): llega al menú principal en el frame 3000 como antes (también recibe el aviso y `AuthStatusChanged(false)`).
+- No probado aún: jugar un nivel, Egipto, Día 6 / llaves nativas, guardado entre arranques, audio, si la edad se recuerda al reiniciar.
