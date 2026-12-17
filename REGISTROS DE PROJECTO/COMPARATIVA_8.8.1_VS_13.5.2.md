@@ -26,3 +26,13 @@ Datos sacados de los OBB originales (8.8.1 versionCode 563 y 13.5.2 versionCode 
 
 ## Lo que no funcionará sin servidores (en ninguna de las dos)
 - Arena (Joust), Battlez (Rifts), Penny's Pursuit, eventos temporales, tienda real, nube.
+
+## Código de World Keys (cadenas del binario, 17-12-2026)
+- En 8.8.1 y NO en 13.5.2: `UIWorldMapWorldKeyBank` / `WorldMap_WorldKeyBank` (contador del mapa,
+  imagen `IMAGE_UI_HUD_WORLDMAP_WORLDKEY_HUD`), `UseKeyButton` (`$USEKEYBUTTON_HEADER/LABEL`), `UnlockWorld`,
+  `NumWorldKeys` / `ReceivedWorldKey` (dato de partida), `GrantWorldKeysSubsystem`,
+  `AdaptorGrantWorldKeysDialog`, `ActionCheckForAndGiveGrantWorldKeys`, `WorldKeyGiftDialog`,
+  textos `[GRANT_WORLDKEYS_*]`, sonido `Play_UI_Map_WorldKey_Rise`.
+- Conclusión: 8.8.1 tiene el sistema clásico completo y funciona en nuestro motor (contador «10» visto por el
+  usuario en el mapa de Egipto). En 13.5.2 ese código fue eliminado; recuperarlo allí exige reconstruir
+  contador y botón en el motor imitando 8.8.1.
