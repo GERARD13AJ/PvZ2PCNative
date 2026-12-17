@@ -256,12 +256,12 @@ public static class PackageArchiveImporter
                 metadata.VersionCodeMajor,
                 architecture,
                 finalSo,
-                canonicalObb,
+                finalObb,
                 soHash,
                 obbHash,
                 archiveHash,
                 new FileInfo(finalSo).Length,
-                new FileInfo(canonicalObb).Length,
+                new FileInfo(finalObb).Length, /* staging was moved: read the installed copy */
                 buildKey,
                 dependencyReport.PackagedLibraries);
         }

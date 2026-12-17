@@ -17,8 +17,30 @@ public sealed class LauncherStore
 
     public LauncherStore(string? rootDirectory = null)
     {
-        RootDirectory = rootDirectory ?? Path.Combine(
+        RootDirectory = rootDirectory ?? InstalledDataRoot() ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PVZ2PCNative");
+    }
+
+    /* M0.8.52: a launcher installed as <root>\Launcher\App keeps its data in
+     * <root> (D:\PVZ2PC\PVZ2PCNative on this PC) instead of %LOCALAPPDATA%,
+     * which lives on the nearly full C: drive and may be virtualised. Only used
+     * when <root>\Launcher\state.json already exists. */
+    private static string? InstalledDataRoot()
+    {
+        try
+        {
+            var app = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+            if (!string.Equals(app.Name, "App", StringComparison.OrdinalIgnoreCase)) return null;
+            DirectoryInfo? launcher = app.Parent;
+            DirectoryInfo? root = launcher?.Parent;
+            if (launcher == null || root == null ||
+                !string.Equals(launcher.Name, "Launcher", StringComparison.OrdinalIgnoreCase)) return null;
+            return File.Exists(Path.Combine(launcher.FullName, "state.json")) ? root.FullName : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     public string LauncherDirectory => Path.Combine(RootDirectory, "Launcher");
