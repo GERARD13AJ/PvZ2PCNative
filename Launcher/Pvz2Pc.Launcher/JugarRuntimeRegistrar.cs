@@ -36,16 +36,39 @@ public static class JugarRuntimeRegistrar
         try
         {
             string version = "";
+            var supportedCodes = new HashSet<uint>();
             string versionFile = Path.Combine(Path.GetDirectoryName(exe)!, "VERSION.txt");
             if (File.Exists(versionFile))
             {
                 string first = File.ReadLines(versionFile).FirstOrDefault() ?? "";
                 if (first.StartsWith("Version:", StringComparison.OrdinalIgnoreCase))
                     version = first["Version:".Length..].Trim().Split(' ', 2)[0];
+                /* M0.8.52: "Soporta versionCode: 1064, 563" names the game builds this
+                 * engine was tested with; only installed ARM32 builds with those
+                 * versionCodes are added to the runtime. */
+                const string key = "Soporta versionCode:";
+                string? line = File.ReadLines(versionFile)
+                    .FirstOrDefault(l => l.StartsWith(key, StringComparison.OrdinalIgnoreCase));
+                if (line != null)
+                    foreach (string part in line[key.Length..].Split(',', StringSplitOptions.TrimEntries))
+                        if (uint.TryParse(part, out uint code))
+                            supportedCodes.Add(code);
             }
             string name = NamePrefix + (version.Length > 0 ? version : "motor de JUGAR");
             LocalEngineImportResult result = LocalEngineRuntime.Import(exe, name, store, state);
             EngineRuntime runtime = result.Runtime;
+            int added = 0;
+            foreach (GameBuild build in state.Builds)
+            {
+                if (supportedCodes.Contains(build.VersionCode) &&
+                    string.Equals(build.Architecture, "ARM32", StringComparison.Ordinal) &&
+                    !string.IsNullOrWhiteSpace(build.Id) &&
+                    !runtime.SupportedBuildIds.Contains(build.Id, StringComparer.Ordinal))
+                {
+                    runtime.SupportedBuildIds.Add(build.Id);
+                    ++added;
+                }
+            }
 
             int switched = 0;
             foreach (PlayerProfile profile in state.Profiles)
@@ -60,7 +83,8 @@ public static class JugarRuntimeRegistrar
                 }
             }
             return (result.AlreadyRegistered ? "Motor de JUGAR ya registrado: " : "Motor de JUGAR registrado: ") +
-                   runtime.DisplayName + (switched > 0 ? " (elegido en " + switched + " perfil/es)." : ".");
+                   runtime.DisplayName + (switched > 0 ? " (elegido en " + switched + " perfil/es)" : "") +
+                   (added > 0 ? " · +" + added + " versión/es del juego admitidas." : ".");
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException
                                        or ArgumentException)
