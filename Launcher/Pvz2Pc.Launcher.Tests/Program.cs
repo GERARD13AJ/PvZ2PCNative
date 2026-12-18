@@ -190,6 +190,30 @@ Check("catalog versions are unique and sources are absolute https",
       catalog.All(v => Uri.TryCreate(v.SourceUrl, UriKind.Absolute, out var u) && u.Scheme == "https"),
       "count=" + catalog.Count);
 
+/* M0.8.56: the play recorder copies each rewritten save and archives log.log. */
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2-recorder-" + Guid.NewGuid().ToString("N"));
+    string userdata = Path.Combine(root, "userdata"), session = Path.Combine(root, "session"), runtimeDir = Path.Combine(root, "runtime");
+    Directory.CreateDirectory(userdata); Directory.CreateDirectory(session); Directory.CreateDirectory(runtimeDir);
+    File.WriteAllText(Path.Combine(userdata, "pp.dat"), "v1");
+    DateTime start = DateTime.UtcNow.AddSeconds(-1);
+    using (var rec = new PlaySessionRecorder(userdata, session))
+    {
+        rec.Start();
+        System.Threading.Thread.Sleep(300);
+        File.WriteAllText(Path.Combine(userdata, "pp.dat"), "v2-longer");
+        System.Threading.Thread.Sleep(1200);
+    }
+    File.WriteAllText(Path.Combine(runtimeDir, "log.log"), "event");
+    string? archived = PlaySessionRecorder.ArchiveEventLog(runtimeDir, session, start);
+    string[] copies = Directory.GetFiles(Path.Combine(session, "guardados"), "*_pp.dat");
+    bool hasStart = copies.Any(c => File.ReadAllText(c) == "v1");
+    bool hasChange = copies.Any(c => File.ReadAllText(c) == "v2-longer");
+    Check("recorder snapshots the start and each rewrite of pp.dat", hasStart && hasChange, "copies=" + copies.Length);
+    Check("recorder archives log.log into the session", archived != null && File.Exists(Path.Combine(session, "log.log")), archived ?? "null");
+    try { Directory.Delete(root, true); } catch (IOException) { }
+}
+
 Console.WriteLine(Environment.ExitCode == 0 ? "ALL PASS" : "FAILURES");
 
 static byte[] MakePpDat(long coins, long gems)
