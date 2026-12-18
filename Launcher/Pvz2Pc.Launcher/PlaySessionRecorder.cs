@@ -143,6 +143,61 @@ internal sealed class PlaySessionRecorder : IDisposable
         return copied;
     }
 
+    /* M0.8.57: diario_partida.log = only what happened in the game (GAME sound
+     * events with the original names and the object that made them), the
+     * player's input, saves, World Keys, store, progress and errors, taken from
+     * the archived log.log / log.prev.log. The full logs stay next to it. */
+    private static readonly HashSet<string> DiaryCategories = new(StringComparer.Ordinal)
+    {
+        "SESSION", "GAME", "INPUT", "SAVE", "WORLDKEYS", "PROGRESS", "SCREEN", "STORE",
+        "MOD", "CRASH", "ERROR"
+    };
+
+    public static string? WriteGameDiary(string sessionDirectory)
+    {
+        try
+        {
+            string target = Path.Combine(sessionDirectory, "diario_partida.log");
+            using var writer = new StreamWriter(target, false, new UTF8Encoding(false));
+            writer.WriteLine("# Diario de partida: acciones reales del juego (GAME = evento de sonido original" +
+                             " y objeto que lo produce), toques (INPUT), guardados (SAVE), World Keys, tienda y errores.");
+            writer.WriteLine("# Columnas: hora UTC (ns) | segundos | fotograma | hilo | CATEGORIA | evento : detalles");
+            int kept = 0;
+            foreach (string name in new[] { "log.prev.log", "log.log" })
+            {
+                string source = Path.Combine(sessionDirectory, name);
+                if (!File.Exists(source))
+                    continue;
+                foreach (string line in File.ReadLines(source))
+                {
+                    if (line.StartsWith("#", StringComparison.Ordinal))
+                    {
+                        if (line.StartsWith("# end:", StringComparison.Ordinal) ||
+                            line.StartsWith("# identity:", StringComparison.Ordinal))
+                            writer.WriteLine(line);
+                        continue;
+                    }
+                    string[] parts = line.Split(' ', 6, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length >= 5 && DiaryCategories.Contains(parts[4]))
+                    {
+                        writer.WriteLine(line);
+                        ++kept;
+                    }
+                }
+            }
+            writer.WriteLine("# lineas: " + kept);
+            return target;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     public void Dispose()
     {
         _timer?.Dispose();

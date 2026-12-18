@@ -211,6 +211,16 @@ Check("catalog versions are unique and sources are absolute https",
     bool hasChange = copies.Any(c => File.ReadAllText(c) == "v2-longer");
     Check("recorder snapshots the start and each rewrite of pp.dat", hasStart && hasChange, "copies=" + copies.Length);
     Check("recorder archives log.log into the session", archived != null && File.Exists(Path.Combine(session, "log.log")), archived ?? "null");
+    File.WriteAllText(Path.Combine(session, "log.log"),
+        "# identity: x\n" +
+        "2026-12-18T08:47:26.752431400Z +184.714320000s f=9140 t=1 GAME object_sound : seq=1 name=\"Play_Plant\" object=Plant\n" +
+        "2026-12-18T08:47:26.752431400Z +184.714320000s f=9140 t=1 JAVA call : seq=2 noise\n" +
+        "2026-12-18T08:47:26.752431400Z +184.714320000s f=9140 t=1 INPUT deliver : seq=3 x=1 y=2\n");
+    string? diary = PlaySessionRecorder.WriteGameDiary(session);
+    string diaryText = diary != null ? File.ReadAllText(diary) : "";
+    Check("game diary keeps GAME and INPUT and drops engine noise",
+          diaryText.Contains("Play_Plant") && diaryText.Contains("INPUT deliver") && !diaryText.Contains("noise"),
+          diary ?? "null");
     try { Directory.Delete(root, true); } catch (IOException) { }
 }
 
