@@ -57,6 +57,29 @@ public static class JugarRuntimeRegistrar
             string name = NamePrefix + (version.Length > 0 ? version : "motor de JUGAR");
             LocalEngineImportResult result = LocalEngineRuntime.Import(exe, name, store, state);
             EngineRuntime runtime = result.Runtime;
+            /* 0.3.2: a package can bring DLLs the registered copy lacks (the MSVC
+             * runtime was missing on PCs without the VC++ redistributable). Copy any
+             * new DLL next to the registered engine and pin it by SHA-256. */
+            if (result.AlreadyRegistered)
+            {
+                string sourceDir = Path.GetDirectoryName(exe)!;
+                string runtimeDir = Path.GetDirectoryName(runtime.ExecutablePath)!;
+                foreach (string dll in Directory.EnumerateFiles(sourceDir, "*.dll", SearchOption.TopDirectoryOnly))
+                {
+                    string dllName = Path.GetFileName(dll);
+                    if (runtime.RequiredFiles.Any(f => string.Equals(f.Name, dllName, StringComparison.OrdinalIgnoreCase)) ||
+                        File.Exists(Path.Combine(runtimeDir, dllName)))
+                        continue;
+                    File.Copy(dll, Path.Combine(runtimeDir, dllName));
+                    using var stream = File.OpenRead(Path.Combine(runtimeDir, dllName));
+                    runtime.RequiredFiles.Add(new EngineRuntimeFile
+                    {
+                        Name = dllName,
+                        Sha256 = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)),
+                        Length = stream.Length
+                    });
+                }
+            }
             int added = 0;
             foreach (GameBuild build in state.Builds)
             {

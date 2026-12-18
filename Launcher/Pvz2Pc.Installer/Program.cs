@@ -44,7 +44,7 @@ public static class Program
 public sealed class InstallerWindow : Window
 {
     private const string ProductName = "PvZ 2 PC Native";
-    private const string Version = "0.3.1 Alfa";
+    private const string Version = "0.3.2 Alfa";
     private static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x24, 0x18));
     private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x33, 0x22));
     private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0xF7, 0xC8, 0x44));
