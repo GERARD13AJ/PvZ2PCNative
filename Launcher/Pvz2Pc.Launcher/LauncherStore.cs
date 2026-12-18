@@ -22,6 +22,7 @@ public sealed class LauncherStore
         string? envRoot = Environment.GetEnvironmentVariable("PVZ2PC_DATA_ROOT");
         RootDirectory = rootDirectory ??
                         (!string.IsNullOrWhiteSpace(envRoot) ? Path.GetFullPath(envRoot) : null) ??
+                        PublicPackage.Current?.DataDirectory ??
                         InstalledDataRoot() ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PVZ2PCNative");
     }
