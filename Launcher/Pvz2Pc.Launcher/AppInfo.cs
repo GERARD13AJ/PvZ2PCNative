@@ -10,7 +10,7 @@ namespace Pvz2Pc.Launcher;
  * check compares Version (System.Version rules), never the channel. */
 public static class AppInfo
 {
-    public const string Version = "0.3.0";
+    public const string Version = "0.3.1";
     public const string Channel = "Alfa";
 
     public static string DisplayVersion => Channel.Length > 0 ? Version + " " + Channel : Version;
