@@ -17,7 +17,12 @@ public sealed class LauncherStore
 
     public LauncherStore(string? rootDirectory = null)
     {
-        RootDirectory = rootDirectory ?? InstalledDataRoot() ?? Path.Combine(
+        /* M0.8.59: PVZ2PC_DATA_ROOT chooses another data folder (portable use, or a
+         * clean "first run on a friend's PC" test that leaves the real data alone). */
+        string? envRoot = Environment.GetEnvironmentVariable("PVZ2PC_DATA_ROOT");
+        RootDirectory = rootDirectory ??
+                        (!string.IsNullOrWhiteSpace(envRoot) ? Path.GetFullPath(envRoot) : null) ??
+                        InstalledDataRoot() ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PVZ2PCNative");
     }
 

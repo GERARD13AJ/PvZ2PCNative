@@ -28,7 +28,12 @@
                 <Path Stroke="#2E6A1C" StrokeThickness="2" Data="M 28,54 C 36,44 46,34 56,26"/>
             </Canvas>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                <TextBlock Text="PvZ 2 · PC NATIVE" FontSize="27" FontWeight="Black" Foreground="{StaticResource AccentBrush}"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="PvZ 2 · PC NATIVE" FontSize="27" FontWeight="Black" Foreground="{StaticResource AccentBrush}"/>
+                    <Border Margin="12,0,0,0" Padding="8,2" CornerRadius="8" VerticalAlignment="Center" Background="#33F7C844">
+                        <TextBlock x:Name="AppVersionText" Text="versión" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                    </Border>
+                </StackPanel>
                 <TextBlock x:Name="BuildStatusText"
                            Text="Motor no verificado · selecciona una instalación registrada"
                            FontSize="12" Foreground="{StaticResource LeafBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
@@ -315,7 +320,19 @@
                             <TextBlock Text="Apagado = juego original (los mundos se abren venciendo a Zomboss). Apagarlo no cierra mundos ya abiertos." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
                         </StackPanel>
                     </CheckBox>
-                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18,14" Margin="0,10,0,0"
+                    <!-- M0.8.54: 8.8.1 trae World Keys originales dentro del motor; la
+                         reconstrucción de 13.5.2 no se aplica a esa versión. -->
+                    <Border x:Name="WorldKeysOriginalPanel" Visibility="Collapsed" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18,14" Margin="0,10,0,0"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                        <StackPanel>
+                            <TextBlock Text="World Keys originales de 8.8.1 (ya vienen en el juego)" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"
+                                       Text="Esta versión no usa la reconstrucción de 13.5.2: su motor ya implementa World Keys. En el binario 8.8.1 existen CollectableWorldKey (comprueba las features 26 y 79), WorldMap_WorldKeyBank / UIWorldMapWorldKeyBank para el llavero del mapa, UseKeyButton para abrir un mundo con candado y los contadores NumWorldKeys y ReceivedWorldKey. En Antiguo Egipto, al vencer al Gargantuar del Día 6 aparece el premio original «Llaves de mundo»; hay que reclamarlo en esa pantalla para que las llaves se sumen. Aquí no hay que activar nada ni aplicar archivos: juega normal y recoge el premio."/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,0"
+                                       Text="Verificado en el análisis de 8.8.1 (M0.8.54): las llaves se guardan dentro de la partida (pp.dat). El contador exacto no se pudo confirmar en la copia analizada porque el premio seguía pendiente en la pantalla final."/>
+                        </StackPanel>
+                    </Border>
+                    <Border x:Name="WorldKeysSummaryPanel" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="18,14" Margin="0,10,0,0"
                             BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
