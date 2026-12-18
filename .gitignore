@@ -106,3 +106,6 @@ PRUEBAS_USUARIO_PVZ2PC/Informes/REA/disassembly_*.txt
 # Registros de sesiones de agentes
 *.jsonl
 gitstatus.tmp
+
+# 2026-12-18: carpeta de archivo local (builds viejos, logs, .bak)
+_ARCHIVO/

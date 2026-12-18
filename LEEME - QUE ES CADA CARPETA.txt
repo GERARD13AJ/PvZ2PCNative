@@ -43,3 +43,14 @@ CARPETAS CON NOMBRE PARECIDO A "MODS"
                    D:\PVZ2PC\PVZ2PCNative\Mods.
   mod-overlays\, profiles\   solo un README del proyecto original (7 nov). Los perfiles
                    de verdad estan en D:\PVZ2PC\PVZ2PCNative\Profiles.
+
+ORDEN DEL 18-12-2026
+  _ARCHIVO\              (no va a git) compilaciones antiguas, copias .bak, logs sueltos y
+                          restos de sesiones de agentes. Nada borrado.
+  build-win64\           la unica compilacion en uso.
+  REGISTROS DE PROJECTO\ todos los documentos: arriba los vivos (LEEME_PRIMERO, ERRORES,
+                          FUNCIONES_DESEADAS, RECORDATORIOS, REGISTRO_TECNICO_SISTEMAS) y en
+                          subcarpetas estado_y_planes, comparativas, investigacion, historial.
+  En la raiz solo quedan README, AGENTS, LICENSE, CONTRIBUTING, SECURITY, README.upstream
+  (avisos de terceros), IMPLEMENTATION_LOG, TEST_REPORT y 1- LEER INPORTANTE.
+
