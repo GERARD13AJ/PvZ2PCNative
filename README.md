@@ -159,7 +159,7 @@ Durante su desarrollo han colaborado distintas herramientas de inteligencia arti
   - `glad`
   - `stb` (`stb_image` v2.28)
   - `Microsoft Visual C++ Redistributable` (`14.44.35211.0`)
-  - Avisos de licencia MIT conservados en [`LICENCIAS/PvZ2PCNative_MIT.txt`](LICENCIAS/PvZ2PCNative_MIT.txt).
+  - `PvZ-2-RE` (base de código de SrDicov y colaboradores, licencia MIT): su aviso de copyright se conserva íntegro en [`LICENCIAS/MIT_heredado_PvZ-2-RE_SrDicov.txt`](LICENCIAS/MIT_heredado_PvZ-2-RE_SrDicov.txt). Ese aviso cubre el código heredado de ese componente, no la autoría de todo PvZ2 PC Native.
 - **Marca registrada:** *Plants vs. Zombies 2* es propiedad y marca registrada de **Electronic Arts Inc. / PopCap Games**. Este proyecto no es oficial ni está afiliado, patrocinado ni aprobado por EA/PopCap.
 - **Sin servidores de EA:** Arena, Battlez, eventos online, compras con dinero real y guardado en la nube no funcionan.
 - **Software en estado ALFA:** se distribuye sin garantía. Haz copias de seguridad de tus partidas.
