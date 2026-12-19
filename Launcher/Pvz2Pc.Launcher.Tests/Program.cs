@@ -447,8 +447,6 @@ Check("catalog versions are unique and sources are absolute https",
     }
 }
 
-Console.WriteLine(Environment.ExitCode == 0 ? "ALL PASS" : "FAILURES");
-
 static byte[] MakePpDatInt32(long coins, long gems)
 {
     static byte[] Value(long v)
@@ -542,7 +540,7 @@ static byte[] MakePpDat(long coins, long gems)
 
         // The updater script must wait for the old process, back up, retry and restart.
         string script = LauncherSelfUpdate.BuildUpdaterScript(@"C:\Program Files\A B\launcher.exe", @"C:\staging\update.exe", 12345, @"C:\staging\apply_update.cmd");
-        Check("self-update script waits for the process id", script.Contains("PID=12345") && script.Contains("tasklist"), "pid");
+        Check("self-update script waits for the exact process id", script.Contains("PID=12345") && script.Contains("find \" %PID% \""), "pid");
         Check("self-update script backs up the current exe", script.Contains(".bak") && script.Contains("copy /Y"), "backup");
         Check("self-update script retries the copy", script.Contains("copyloop") && script.Contains("tries"), "retry");
         Check("self-update script restarts the launcher", script.Contains("start \"\""), "start");
@@ -553,3 +551,205 @@ static byte[] MakePpDat(long coins, long gems)
         try { Directory.Delete(dir, true); } catch (IOException) { }
     }
 }
+
+/* 16. GitHub updater: SemVer, channels, asset selection, SHA-256 integrity, URL allowlist, installer script. */
+{
+    bool p1 = SemanticVersion.TryParse("v0.3.6-alfa", out var v1);
+    bool p2 = SemanticVersion.TryParse("0.3.6 Alfa", out var v2);
+    Check("semver parses v0.3.6-alfa and 0.3.6 Alfa equally",
+        p1 && p2 && v1.CompareTo(v2) == 0, $"{v1} vs {v2}");
+
+    SemanticVersion.TryParse("0.3.6-alfa", out var vAlfa);
+    SemanticVersion.TryParse("0.3.6-beta", out var vBeta);
+    SemanticVersion.TryParse("0.3.6", out var vStable);
+    SemanticVersion.TryParse("0.3.10", out var vTen);
+    Check("semver ordering is numeric and pre-release aware",
+        vAlfa.CompareTo(vBeta) < 0 && vBeta.CompareTo(vStable) < 0 && vStable.CompareTo(vTen) < 0,
+        $"{vAlfa} < {vBeta} < {vStable} < {vTen}");
+
+    Check("url allowlist accepts official GitHub HTTPS URLs only",
+        GitHubUpdater.IsAllowedOfficialUrl("https://api.github.com/repos/GERARD13AJ/PvZ2PCNative/releases?per_page=100", out _) &&
+        GitHubUpdater.IsAllowedOfficialUrl("https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.6-alfa/Instalar_PvZ2PCNative_0.3.6-alfa.exe", out _, true) &&
+        !GitHubUpdater.IsAllowedOfficialUrl("http://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.6-alfa/Instalar_PvZ2PCNative_0.3.6-alfa.exe", out _, true) &&
+        !GitHubUpdater.IsAllowedOfficialUrl("https://github.com/evil/repo/releases/download/v1.0.0/Instalar_PvZ2PCNative_1.0.0.exe", out _, true) &&
+        !GitHubUpdater.IsAllowedOfficialUrl("https://evil.example.com/Instalar_PvZ2PCNative_1.0.0.exe", out _, true),
+        "allowlist");
+
+    const string goodHash = "1111111111111111111111111111111111111111111111111111111111111111";
+    const string otherHash = "2222222222222222222222222222222222222222222222222222222222222222";
+    string sampleJson = $$"""
+    [
+      {
+        "tag_name": "v0.3.7-alfa",
+        "name": "PvZ2 PC Native 0.3.7-alfa",
+        "body": "SHA-256: {{goodHash}}",
+        "draft": false,
+        "prerelease": true,
+        "html_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.7-alfa",
+        "assets": [
+          { "name": "source.zip", "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.7-alfa/source.zip", "size": 100 },
+          { "name": "Instalar_PvZ2PCNative_0.3.7-alfa.exe", "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.7-alfa/Instalar_PvZ2PCNative_0.3.7-alfa.exe", "size": 120000000, "digest": "sha256:{{goodHash}}" }
+        ]
+      },
+      {
+        "tag_name": "v0.4.0",
+        "name": "PvZ2 PC Native 0.4.0",
+        "body": "Draft release",
+        "draft": true,
+        "prerelease": false,
+        "assets": [
+          { "name": "Instalar_PvZ2PCNative_0.4.0.exe", "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.4.0/Instalar_PvZ2PCNative_0.4.0.exe", "size": 120000000, "digest": "sha256:{{goodHash}}" }
+        ]
+      }
+    ]
+    """;
+
+    var betaRes = GitHubUpdater.SelectBestUpdateFromJson(sampleJson, vAlfa, UpdateChannel.Beta);
+    Check("beta channel detects pre-release installer and ignores draft/zip",
+        betaRes.Succeeded && betaRes.UpdateAvailable && betaRes.Candidate?.TagName == "v0.3.7-alfa" &&
+        betaRes.Candidate.AssetName == "Instalar_PvZ2PCNative_0.3.7-alfa.exe" &&
+        betaRes.Candidate.ExpectedSha256 == goodHash,
+        betaRes.Message);
+
+    var stableRes = GitHubUpdater.SelectBestUpdateFromJson(sampleJson, vAlfa, UpdateChannel.Estable);
+    Check("stable channel excludes pre-releases and drafts",
+        stableRes.Succeeded && !stableRes.UpdateAvailable,
+        stableRes.Message);
+
+    string conflictJson = $$"""
+    [{
+      "tag_name": "v0.3.7-alfa",
+      "body": "SHA-256: {{otherHash}}",
+      "draft": false, "prerelease": true,
+      "assets": [{
+        "name": "Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+        "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.7-alfa/Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+        "size": 120000000,
+        "digest": "sha256:{{goodHash}}"
+      }]
+    }]
+    """;
+    var conflictRes = GitHubUpdater.SelectBestUpdateFromJson(conflictJson, vAlfa, UpdateChannel.Beta);
+    Check("digest vs release-body SHA-256 conflict is rejected",
+        !conflictRes.Succeeded && !conflictRes.UpdateAvailable,
+        conflictRes.Message);
+
+    string noHashJson = """
+    [{
+      "tag_name": "v0.3.7-alfa",
+      "body": "Sin hash",
+      "draft": false, "prerelease": true,
+      "assets": [{
+        "name": "Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+        "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.7-alfa/Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+        "size": 120000000
+      }]
+    }]
+    """;
+    var noHashRes = GitHubUpdater.SelectBestUpdateFromJson(noHashJson, vAlfa, UpdateChannel.Beta);
+    Check("release without SHA-256 is rejected for automatic update",
+        !noHashRes.Succeeded && !noHashRes.UpdateAvailable,
+        noHashRes.Message);
+
+    var badJsonRes = GitHubUpdater.SelectBestUpdateFromJson("{not valid json", vAlfa, UpdateChannel.Beta);
+    Check("malformed GitHub JSON fails cleanly", !badJsonRes.Succeeded, badJsonRes.Message);
+
+    string instScript = GitHubUpdater.BuildInstallerUpdateScript(@"D:\PvZ2 PC Native", @"D:\staging\Instalar_PvZ2PCNative_0.3.7-alfa.exe", 4242);
+    Check("installer update script backs up Launcher, waits exact PID, installs with --abrir and rolls back on error",
+        instScript.Contains("PID=4242") && instScript.Contains("find \" %PID% \"") &&
+        instScript.Contains("Launcher.bak") && instScript.Contains("--instalar-en \"%PKG%\" --abrir") &&
+        instScript.Contains(":rollback"),
+        "instScript");
+
+    var settings = new GameSettings { UpdateChannel = "INVALID" };
+    settings.Normalize();
+    Check("UpdateChannel normalizes invalid value to beta", settings.UpdateChannel == "beta", settings.UpdateChannel);
+    settings.UpdateChannel = "Estable";
+    settings.Normalize();
+    Check("UpdateChannel normalizes Estable to lowercase estable", settings.UpdateChannel == "estable", settings.UpdateChannel);
+
+    string fakeInstDir = Path.Combine(Path.GetTempPath(), "pvz2pc-ghupd-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(fakeInstDir);
+    try
+    {
+        string fakeInst = Path.Combine(fakeInstDir, "Instalar_PvZ2PCNative_0.3.7-alfa.exe");
+        byte[] buf = new byte[1_100_000];
+        buf[0] = (byte)'M'; buf[1] = (byte)'Z';
+        File.WriteAllBytes(fakeInst, buf);
+        bool ok = GitHubUpdater.VerifyInstallerFile(fakeInst, otherHash, out string badReason);
+        Check("VerifyInstallerFile rejects wrong SHA-256", !ok && badReason.Contains("SHA-256"), badReason);
+    }
+    finally
+    {
+        try { Directory.Delete(fakeInstDir, true); } catch (IOException) { }
+    }
+}
+
+/* Engine auto-registration covers every installed game version, whatever order they
+ * were installed in (PC: 8.8.1 first; laptop: 13.5.2 first), for both VERSION.txt formats. */
+static string MakeJugarRoot(string versionText)
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2reg_" + Guid.NewGuid().ToString("N"));
+    string jugar = Path.Combine(root, "JUGAR");
+    Directory.CreateDirectory(jugar);
+    Directory.CreateDirectory(Path.Combine(root, "Launcher"));
+    var pe = new byte[1024];
+    pe[0] = (byte)'M'; pe[1] = (byte)'Z'; pe[0x3C] = 0x40;
+    pe[0x40] = (byte)'P'; pe[0x41] = (byte)'E'; pe[0x44] = 0x64; pe[0x45] = 0x86;
+    pe[100] = (byte)root.Length;
+    File.WriteAllBytes(Path.Combine(jugar, "pvz2native.exe"), pe);
+    File.WriteAllText(Path.Combine(jugar, "VERSION.txt"), versionText);
+    return root;
+}
+static GameBuild RegBuild(string id, string name, uint code) =>
+    new() { Id = id, VersionName = name, DisplayName = name, VersionCode = code, Architecture = "ARM32" };
+
+const string newFormat =
+    "PvZ2 PC Native — Motor nativo Windows x64\nVersion del producto: 0.3.6 Alfa\nMotor: M0.8.67 (build m0867)\n" +
+    "Versiones de juego compatibles probadas: 8.8.1 (versionCode 563, ARM32), 13.5.2 (ARM32)\n";
+const string oldFormat = "Version: M0.8.64 (build m0864)\nSoporta versionCode: 1064, 563\n";
+
+foreach (var (label, text, first, second) in new[]
+{
+    ("PC order 8.8.1 then 13.5.2, 0.3.6 format", newFormat, RegBuild("b881", "8.8.1", 563), RegBuild("b1352", "13.5.2", 1064)),
+    ("laptop order 13.5.2 then 8.8.1, 0.3.6 format", newFormat, RegBuild("b1352", "13.5.2", 1064), RegBuild("b881", "8.8.1", 563)),
+    ("PC order, old format", oldFormat, RegBuild("b881", "8.8.1", 563), RegBuild("b1352", "13.5.2", 1064)),
+})
+{
+    string root = MakeJugarRoot(text);
+    try
+    {
+        var store = new LauncherStore(Path.Combine(root, "Datos"));
+        var state = new LauncherState();
+        state.Profiles.Add(new PlayerProfile { Name = "Jugador 1" });
+        state.Builds.Add(first);
+        JugarRuntimeRegistrar.TryRegister(store, state, Path.Combine(root, "Launcher"));
+        state.Builds.Add(second);
+        string? status = JugarRuntimeRegistrar.TryRegister(store, state, Path.Combine(root, "Launcher"));
+        EngineRuntime? rt = state.EngineRuntimes.SingleOrDefault();
+        Check("engine covers both versions: " + label,
+              rt != null && rt.SupportedBuildIds.Contains("b881") && rt.SupportedBuildIds.Contains("b1352") &&
+              state.Profiles[0].PreferredEngineRuntimeId == rt.Id,
+              "status=" + status + " ids=" + (rt == null ? "none" : string.Join(",", rt.SupportedBuildIds)));
+    }
+    finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+}
+
+{
+    string root = MakeJugarRoot(newFormat);
+    try
+    {
+        var store = new LauncherStore(Path.Combine(root, "Datos"));
+        var state = new LauncherState();
+        state.EngineRuntimes.Add(new EngineRuntime { Id = "manual-1", DisplayName = "Motor de un amigo" });
+        state.Profiles.Add(new PlayerProfile { Name = "Jugador 1", PreferredEngineRuntimeId = "manual-1" });
+        state.Builds.Add(RegBuild("b881", "8.8.1", 563));
+        state.Builds.Add(RegBuild("b1352", "13.5.2", 1064));
+        JugarRuntimeRegistrar.TryRegister(store, state, Path.Combine(root, "Launcher"));
+        Check("hand-picked engine is kept", state.Profiles[0].PreferredEngineRuntimeId == "manual-1",
+              "preferred=" + state.Profiles[0].PreferredEngineRuntimeId);
+    }
+    finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+}
+
+Console.WriteLine(Environment.ExitCode == 0 ? "ALL PASS" : "FAILURES");

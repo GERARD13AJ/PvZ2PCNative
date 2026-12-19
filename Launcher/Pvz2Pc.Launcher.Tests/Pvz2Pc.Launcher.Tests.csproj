@@ -1,12 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
     <Compile Include="Program.cs" />
     <!-- The preset logic lives in the WPF project. Compile the two source files
          it needs instead of referencing a WinExe from a console check. -->
@@ -17,5 +20,12 @@
     <Compile Include="..\Pvz2Pc.Launcher\PlaySessionRecorder.cs" Link="PlaySessionRecorder.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\ModManifestInventory.cs" Link="ModManifestInventory.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\LauncherSelfUpdate.cs" Link="LauncherSelfUpdate.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\AppInfo.cs" Link="AppInfo.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\PublicPackage.cs" Link="PublicPackage.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\GitHubUpdater.cs" Link="GitHubUpdater.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\JugarRuntimeRegistrar.cs" Link="JugarRuntimeRegistrar.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\LocalEngineRuntime.cs" Link="LocalEngineRuntime.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\LauncherStore.cs" Link="LauncherStore.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\BuiltInMods.cs" Link="BuiltInMods.cs" />
   </ItemGroup>
 </Project>
