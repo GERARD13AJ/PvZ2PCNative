@@ -49,6 +49,8 @@ class Mod:
     conflicts: tuple[str, ...]
     root: Path
     files: tuple[ModFile, ...]
+    image: str | None = None
+    builtin: str | None = None
 
 
 class ModManager:
@@ -139,10 +141,12 @@ class ModManager:
 
         allowed = {
             "manifest_version", "id", "name", "version", "description", "priority",
-            "supported_game_versions", "dependencies", "conflicts", "files",
+            "supported_game_versions", "dependencies", "conflicts", "files", "image", "builtin",
         }
         unknown = set(raw) - allowed
-        missing = {"manifest_version", "id", "name", "version", "files"} - set(raw)
+        missing = {"manifest_version", "id", "name", "version"} - set(raw)
+        if "files" not in raw and "builtin" not in raw:
+            missing.add("files")
         if missing:
             raise ModManagerError(f"Faltan campos obligatorios en {manifest_path}: {', '.join(sorted(missing))}")
         if unknown:
@@ -173,9 +177,41 @@ class ModManager:
         if mod_id in dependencies or mod_id in conflicts:
             raise ModManagerError(f"El mod {mod_id} no puede depender de sí mismo ni entrar en conflicto consigo mismo.")
 
-        files_raw = raw["files"]
-        if not isinstance(files_raw, list) or not files_raw:
-            raise ModManagerError(f"El mod {mod_id} debe declarar al menos un archivo en files.")
+        builtin = raw.get("builtin")
+        if builtin is not None:
+            if builtin not in ("mod_menu",):
+                raise ModManagerError(f"builtin no reconocido en {mod_id}: {builtin}")
+            if builtin == "mod_menu" and actual_id != "mod-menu":
+                raise ModManagerError("builtin mod_menu requiere que el id del mod sea mod-menu.")
+
+        image = raw.get("image")
+        if image is not None:
+            image = self._string(image, "image")
+            if "\\" in image or ":" in image or image.startswith("/"):
+                raise ModManagerError(f"Ruta image no permitida en {mod_id}: {image}")
+            pure_image = PurePosixPath(image)
+            if any(part in ("", ".", "..") for part in pure_image.parts):
+                raise ModManagerError(f"Ruta image no segura en {mod_id}: {image}")
+            image_path = (mod_root / Path(*pure_image.parts)).resolve()
+            try:
+                image_path.relative_to(mod_root.resolve())
+            except ValueError as exc:
+                raise ModManagerError(f"La imagen sale de la carpeta del mod: {image}") from exc
+            if not image_path.is_file() or image_path.is_symlink():
+                raise ModManagerError(f"Falta la imagen del mod o no es un archivo normal: {image}")
+            if image_path.suffix.lower() not in (".png", ".jpg", ".jpeg", ".bmp", ".gif"):
+                raise ModManagerError(f"Formato de imagen no admitido en {mod_id}: {image}")
+            size = image_path.stat().st_size
+            if size <= 0 or size > 4 * 1024 * 1024:
+                raise ModManagerError(f"La imagen de {mod_id} debe medir entre 1 byte y 4 MiB.")
+            image = pure_image.as_posix()
+
+        files_raw = raw.get("files", [])
+        if builtin is None:
+            if "files" not in raw or not isinstance(files_raw, list) or not files_raw:
+                raise ModManagerError(f"El mod {mod_id} debe declarar al menos un archivo en files.")
+        elif not isinstance(files_raw, list):
+            raise ModManagerError(f"files debe ser una lista en {mod_id}.")
 
         files: list[ModFile] = []
         seen_targets: set[str] = set()
@@ -222,6 +258,8 @@ class ModManager:
             conflicts=conflicts,
             root=mod_root,
             files=tuple(files),
+            image=image,
+            builtin=builtin,
         )
 
     @staticmethod
@@ -543,6 +581,8 @@ def main(argv: list[str] | None = None) -> int:
                     "version": mod.version,
                     "priority": mod.priority,
                     "files": len(mod.files),
+                    "image": mod.image,
+                    "builtin": mod.builtin,
                 }
                 for mod in manager.list_mods()
             ])
@@ -554,6 +594,8 @@ def main(argv: list[str] | None = None) -> int:
                 "version": mod.version,
                 "priority": mod.priority,
                 "files": len(mod.files),
+                "image": mod.image,
+                "builtin": mod.builtin,
                 "dependencies": mod.dependencies,
                 "conflicts": mod.conflicts,
             })

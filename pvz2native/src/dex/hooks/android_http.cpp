@@ -33,6 +33,7 @@
 
 #include <pvz2native/dex/dex.h>
 #include <pvz2native/config.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
 
 #include <map>
@@ -61,8 +62,10 @@ void ctor(DexCall &d) {
     const std::uint32_t native = d.arg(0);
     /* Words 2/3 are the two jstrings after the 8-byte jlong; the order differs
      * between builds, so both are printed. Diagnostic only. */
-    d.c.log("[http] new transaction 0x%08x: %s %s", d.thiz, d.string_arg(2).c_str(),
-            d.string_arg(3).c_str());
+    const std::string method = d.string_arg(2), url = d.string_arg(3);
+    d.c.log("[http] new transaction 0x%08x: %s %s", d.thiz, method.c_str(), url.c_str());
+    pvz2_event_log_printf("HTTP", "request", "transaction=0x%08x method=\"%s\" url=\"%s\"", d.thiz,
+                          method.c_str(), url.c_str());
     std::lock_guard<std::mutex> lk(g_lock);
     g_native_ptr[d.thiz] = native;
 }
@@ -85,6 +88,8 @@ void start(DexCall &d) {
         d.c.log("[http] Start() on transaction 0x%08x with no error path (native=0x%08x, cb=0x%08x)"
                 " -- request will hang",
                 d.thiz, native, err);
+        pvz2_event_log_printf("HTTP", "start_no_error_path", "transaction=0x%08x native=0x%08x cb=0x%08x",
+                              d.thiz, native, err);
         d.ret(0);
         return;
     }
@@ -97,6 +102,8 @@ void start(DexCall &d) {
     const std::uint32_t args[4] = {kJniEnvPtrAddr, d.thiz, native, 0};
     d.c.log("[http] failing transaction 0x%08x (native=0x%08x) via HttpTransactionError", d.thiz,
             native);
+    pvz2_event_log_printf("HTTP", "fail", "transaction=0x%08x native=0x%08x via HttpTransactionError",
+                          d.thiz, native);
     d.c.call_guest(fn, args, 4);
     d.ret(0);
 }

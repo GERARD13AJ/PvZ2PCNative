@@ -96,6 +96,10 @@ public sealed class LauncherStore
             profile.PreferredEngineRuntimeId ??= "";
             profile.ResourceOverlayIdsByBuild ??= [];
             profile.EnabledResourceOverlayBuildIds ??= [];
+            profile.EnabledModIds ??= [];
+            profile.Exchange?.Normalize();
+            if (profile.SandboxToolkitEnabled)
+                profile.EnabledModIds.Add(BuiltInMods.ModMenuId);
         }
         foreach (GameBuild build in state.Builds)
             build.NativeLibraries ??= [];

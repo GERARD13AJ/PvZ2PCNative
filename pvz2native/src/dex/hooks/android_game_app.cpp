@@ -10,6 +10,7 @@
 #include <pvz2native/config.h>
 #include <pvz2native/dependencies/vfs.h>
 #include <pvz2native/dex/dex.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
 #include <pvz2native/input/input_queue.h>
 #include <pvz2native/runtime/guest_runtime.h>
@@ -254,6 +255,8 @@ void get_asset_file_info(DexCall &d) {
             d.c.log("[asset] \"%s\" -> disk file %s size=0x%llx",
                     name.c_str(), host_path.c_str(),
                     static_cast<unsigned long long>(file_size));
+            pvz2_event_log_printf("RESOURCE", "asset_disk", "name=\"%s\" size=%llu", name.c_str(),
+                                  (unsigned long long)file_size);
             d.ret_string(name);
             return;
         }
@@ -273,6 +276,8 @@ void get_asset_file_info(DexCall &d) {
         d.c.log("[asset] \"%s\" -> resource overlay %s size=0x%llx",
                 name.c_str(), overlay_path.c_str(),
                 static_cast<unsigned long long>(overlay_size));
+        pvz2_event_log_printf("RESOURCE", "asset_overlay", "name=\"%s\" size=%llu",
+                              name.c_str(), (unsigned long long)overlay_size);
         d.ret_string(overlay_path);
         return;
     }
@@ -285,6 +290,8 @@ void get_asset_file_info(DexCall &d) {
         d.c.log("[asset] \"%s\" -> %s", name.c_str(),
                 found == nullptr ? "NOT IN RSB"
                                  : "compressed texture, cannot serve raw");
+        pvz2_event_log_printf("RESOURCE", found == nullptr ? "asset_miss" : "asset_compressed",
+                              "name=\"%s\"", name.c_str());
         d.ret(0); /* null, as Android returns when File and AssetManager both miss */
         return;
     }
@@ -297,6 +304,9 @@ void get_asset_file_info(DexCall &d) {
     d.c.write32(out_array + 12, 0);
     d.c.log("[asset] \"%s\" -> %s @0x%llx size=0x%x", name.c_str(), vfs::obb_host_path(),
             static_cast<unsigned long long>(found->offset), found->size);
+    pvz2_event_log_printf("RESOURCE", "asset_rsb",
+                          "name=\"%s\" offset=0x%llx size=%u size_hex=0x%x", name.c_str(),
+                          (unsigned long long)found->offset, found->size, found->size);
     d.ret_string(vfs::obb_host_path());
 }
 
@@ -316,6 +326,8 @@ void get_asset_file_size(DexCall &d) {
         d.c.log("[asset] size(\"%s\") -> resource overlay %s size=0x%llx",
                 name.c_str(), overlay_path.c_str(),
                 static_cast<unsigned long long>(overlay_size));
+        pvz2_event_log_printf("RESOURCE", "asset_size_overlay", "name=\"%s\" size=%llu",
+                              name.c_str(), (unsigned long long)overlay_size);
         d.ret64(overlay_size);
         return;
     }
@@ -327,7 +339,10 @@ void get_asset_file_size(DexCall &d) {
         std::string normalized = RsbIndex::normalize(name);
         d.c.log("[asset] size(\"%s\") -> NOT FOUND (normalized: \"%s\", index has %zu entries)",
                 name.c_str(), normalized.c_str(), d.c.rt->rsb_index.size());
+        pvz2_event_log_printf("RESOURCE", "asset_size_miss", "name=\"%s\"", name.c_str());
     } else if (found->compressed) {
+        pvz2_event_log_printf("RESOURCE", "asset_size_compressed", "name=\"%s\" size=%u",
+                              name.c_str(), found->size);
         d.c.log("[asset] size(\"%s\") -> COMPRESSED texture (flag=1), cannot serve raw [size=%u]",
                 name.c_str(), found->size);
     }

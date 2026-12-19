@@ -1,14 +1,18 @@
 /* SPDX-License-Identifier: MIT */
-/* Profile-scoped host-side Sandbox Toolkit.
+/* Built-in Mod Menu mod (legacy internal name sandbox_toolkit).
  *
- * This is a host overlay: it draws after the game has presented its frame and
- * never writes guest memory, saves or account data. The Resources and Gameplay
- * pages report what is really available. They do not fake success: this build
- * has no verified game hooks for balances or levels yet.
+ * This is the in-game panel of the "mod-menu" mod in the Launcher's Mods tab.
+ * It is a host overlay: it draws after the game has presented its frame. It
+ * never writes guest memory. Save edits go only through mod_menu_resources:
+ * coins/gems en cantidad enorme are queued here and applied to pp.dat at the
+ * next launch before the game reads its save (with a backup).
  *
  * Real functions in this slice:
- *   - F8 / Escape / mouse / X panel control, six mouse-operated tabs, one of
- *     them WORLD KEYS: shows the keys held by the real Keysplosion module and
+ *   - F8 / Escape / mouse / X panel control, six mouse-operated tabs.
+ *   - RECURSOS: real coins/gems balances from pp.dat and one-shot 99,999,999
+ *     requests applied at the next start. Infinite or automatic refill and
+ *     the level/plant cheats are labeled PENDIENTE, never faked.
+ *   - WORLD KEYS: shows the keys held by the real Keysplosion module and
  *     opens worlds with them through the verified pp.dat/gf flow.
  *   - Live frame timing, averages, maxima, slow-frame history and event log.
  *   - PNG capture of the presented frame (served by main.c).
@@ -20,6 +24,7 @@
  * pipeline is isolated, and every value is restored before returning. */
 
 #include <pvz2native/mods/sandbox_toolkit.h>
+#include <pvz2native/mods/mod_menu_resources.h>
 #include <pvz2native/runtime/worldkeys.h>
 
 #include <glad/gl.h>
@@ -59,6 +64,18 @@ int g_category = 0;
 unsigned g_current_frame = 0;
 
 char g_profile_data_dir[1024]{};
+char g_userdata_dir[1024]{};
+char g_resource_status[256] = "";
+bool g_balances_valid = false;
+long long g_display_coins = 0;
+long long g_display_gems = 0;
+bool g_pending_coins = false;
+bool g_pending_gems = false;
+long long g_pending_coins_amount = 0;
+long long g_pending_gems_amount = 0;
+bool g_pending_invalid = false;
+bool g_resources_dirty = true;
+unsigned g_resource_sample_frame = 0;
 char g_settings_path[1200]{};
 char g_events_path[1200]{};
 char g_settings_status[128] = "SIN ARCHIVO DE AJUSTES";
@@ -629,44 +646,162 @@ bool ui_toggle(float x, float y, float width, float height, const char *label,
 /* Pages                                                                     */
 /* ------------------------------------------------------------------------- */
 
+void refresh_resources_view(bool force) {
+    if (!force && !g_resources_dirty && g_current_frame - g_resource_sample_frame < 60)
+        return;
+    g_resource_sample_frame = g_current_frame;
+    g_resources_dirty = false;
+    g_balances_valid = pvz2_mod_menu_read_balances(g_userdata_dir, &g_display_coins,
+                                                   &g_display_gems) == 0;
+    long long pending_coins = 0, pending_gems = 0;
+    const int pending = pvz2_mod_menu_pending_resources(g_userdata_dir, &pending_coins,
+                                                       &pending_gems);
+    g_pending_invalid = pending < 0;
+    g_pending_coins = pending > 0 && pending_coins > 0;
+    g_pending_gems = pending > 0 && pending_gems > 0;
+    g_pending_coins_amount = g_pending_coins ? pending_coins : 0;
+    g_pending_gems_amount = g_pending_gems ? pending_gems : 0;
+}
+
+void format_thousands(long long value, char *out, std::size_t size) {
+    if (out == nullptr || size == 0) return;
+    char digits[32]{};
+    std::snprintf(digits, sizeof(digits), "%lld", value);
+    const std::size_t n = std::strlen(digits);
+    std::size_t pos = 0;
+    for (std::size_t i = 0; i < n && pos + 2 < size; ++i) {
+        if (i > 0 && (n - i) % 3 == 0) out[pos++] = '.';
+        out[pos++] = digits[i];
+    }
+    out[pos] = '\0';
+}
+
 void draw_resources_page(float x, float &y, float width) {
-    section_title(x, y, "RECURSOS DE PRUEBA");
+    section_title(x, y, "RECURSOS DEL MOD MENU");
+    refresh_resources_view(false);
 
-    draw_rect(x, y, width, px(54.0f), Color(48, 38, 18, 210));
-    draw_border(x, y, width, px(54.0f), 1.0f, Color(150, 116, 48, 230));
-    draw_text(x + px(12.0f), y + px(10.0f), "ESTADO: NO VINCULADO AL JUEGO", px(1.2f),
-              kWarning);
-    draw_text(x + px(12.0f), y + px(30.0f),
-              "No se leen ni se modifican saldos reales de la partida.", px(1.0f), kMuted);
-    y += px(68.0f);
+    char line[256]{};
+    char coins_text[32]{};
+    char gems_text[32]{};
+    format_thousands(g_display_coins, coins_text, sizeof(coins_text));
+    format_thousands(g_display_gems, gems_text, sizeof(gems_text));
 
-    struct ResourceRow {
+    draw_rect(x, y, width, px(66.0f), Color(22, 42, 32, 240));
+    draw_border(x, y, width, px(66.0f), 1.0f, Color(56, 80, 63, 230));
+    draw_text(x + px(12.0f), y + px(7.0f),
+              "MONEDAS Y GEMAS: CANTIDAD ENORME (GASTABLE)", px(1.1f), kGold);
+    if (g_balances_valid) {
+        std::snprintf(line, sizeof(line), "EN PP.DAT: %s monedas - %s gemas", coins_text,
+                      gems_text);
+        draw_text(x + px(12.0f), y + px(24.0f), line, px(0.95f), kText);
+    } else {
+        draw_text(x + px(12.0f), y + px(24.0f),
+                  "PP.DAT: todavia no hay una partida guardada en este perfil.", px(0.95f),
+                  kWarning);
+    }
+    if (g_pending_invalid) {
+        draw_text(x + px(12.0f), y + px(43.0f),
+                  "SOLICITUD ILEGIBLE: revisa mod_menu_requests.ini", px(0.9f), kDanger);
+    } else if (g_pending_coins || g_pending_gems) {
+        char pending_coins_text[32]{};
+        char pending_gems_text[32]{};
+        format_thousands(g_pending_coins_amount, pending_coins_text,
+                         sizeof(pending_coins_text));
+        format_thousands(g_pending_gems_amount, pending_gems_text,
+                         sizeof(pending_gems_text));
+        std::snprintf(line, sizeof(line), "PENDIENTE: monedas %s - gemas %s (proximo inicio)",
+                      g_pending_coins ? pending_coins_text : "-",
+                      g_pending_gems ? pending_gems_text : "-");
+        draw_text(x + px(12.0f), y + px(43.0f), line, px(0.9f), kWarning);
+    } else {
+        draw_text(x + px(12.0f), y + px(43.0f), "SIN SOLICITUD PENDIENTE", px(0.9f), kMuted);
+    }
+    y += px(76.0f);
+
+    const float button_gap = px(10.0f);
+    const float button_w = (width - button_gap) * 0.5f;
+    char amount_text[32]{};
+    format_thousands(PVZ2_MOD_MENU_RESOURCE_AMOUNT, amount_text, sizeof(amount_text));
+    char button_label[64]{};
+    std::snprintf(button_label, sizeof(button_label), "MONEDAS: %s", amount_text);
+    if (ui_button(x, y, button_w, px(34.0f), button_label, true, true)) {
+        if (pvz2_mod_menu_queue_resources(g_userdata_dir, 1, 0,
+                                          PVZ2_MOD_MENU_RESOURCE_AMOUNT) == 0) {
+            std::snprintf(g_resource_status, sizeof(g_resource_status),
+                          "SOLICITADO: monedas = %s. Se aplicara al proximo inicio.",
+                          amount_text);
+            add_event("RECURSOS: solicitadas monedas %s", amount_text);
+        } else {
+            std::snprintf(g_resource_status, sizeof(g_resource_status),
+                          "ERROR: no se pudo guardar la solicitud de monedas.");
+        }
+        g_resources_dirty = true;
+    }
+    std::snprintf(button_label, sizeof(button_label), "GEMAS: %s", amount_text);
+    if (ui_button(x + button_w + button_gap, y, button_w, px(34.0f), button_label, true,
+                  true)) {
+        if (pvz2_mod_menu_queue_resources(g_userdata_dir, 0, 1,
+                                          PVZ2_MOD_MENU_RESOURCE_AMOUNT) == 0) {
+            std::snprintf(g_resource_status, sizeof(g_resource_status),
+                          "SOLICITADO: gemas = %s. Se aplicara al proximo inicio.",
+                          amount_text);
+            add_event("RECURSOS: solicitadas gemas %s", amount_text);
+        } else {
+            std::snprintf(g_resource_status, sizeof(g_resource_status),
+                          "ERROR: no se pudo guardar la solicitud de gemas.");
+        }
+        g_resources_dirty = true;
+    }
+    y += px(40.0f);
+
+    if (g_pending_coins || g_pending_gems || g_pending_invalid) {
+        if (ui_button(x, y, px(210.0f), px(26.0f), "CANCELAR SOLICITUD", true)) {
+            if (pvz2_mod_menu_cancel_pending(g_userdata_dir) == 0) {
+                std::snprintf(g_resource_status, sizeof(g_resource_status),
+                              "Solicitud pendiente cancelada.");
+                add_event("RECURSOS: solicitud cancelada");
+            } else {
+                std::snprintf(g_resource_status, sizeof(g_resource_status),
+                              "ERROR: no se pudo cancelar la solicitud.");
+            }
+            g_resources_dirty = true;
+        }
+        y += px(32.0f);
+    }
+
+    if (g_resource_status[0] != '\0') {
+        draw_wrapped(x, y, width, px(0.9f), px(14.0f), kWarning, g_resource_status, 2);
+        y += px(30.0f);
+    } else {
+        draw_wrapped(x, y, width, px(0.9f), px(14.0f), kMuted,
+                     "Se aplica al proximo inicio con copia de pp.dat. Es una cantidad enorme "
+                     "que se gasta; no es un infinito automatico.",
+                     2);
+        y += px(30.0f);
+    }
+
+    struct PendingRow {
         const char *name;
         const char *status;
         const char *detail;
     };
-    const ResourceRow rows[3] = {
-        {"SOLES", "NO DISPONIBLE", "Falta un hook de saldo verificado para 13.5.2."},
-        {"MONEDAS", "NO DISPONIBLE", "Falta un hook de saldo verificado para 13.5.2."},
-        {"GEMAS", "NO DISPONIBLE", "Falta un hook de saldo verificado para 13.5.2."},
+    const PendingRow rows[3] = {
+        {"SOLES INFINITOS", "PENDIENTE", "Falta un hook de nivel verificado; no se simula."},
+        {"PLANTAS INSTANTANEAS", "PENDIENTE", "Falta un hook de plantas verificado; no se simula."},
+        {"CERO SOLES DE COSTE", "PENDIENTE", "Falta un hook de coste verificado; no se simula."},
     };
-    for (const ResourceRow &row : rows) {
-        draw_rect(x, y, width, px(46.0f), Color(20, 38, 29, 235));
-        draw_text(x + px(12.0f), y + px(7.0f), row.name, px(1.25f), kText);
-        draw_text(x + px(12.0f), y + px(26.0f), row.detail, px(1.0f), kMuted);
-        draw_pill(x + width - px(150.0f), y + px(8.0f), row.status, kWarning);
-        y += px(52.0f);
+    for (const PendingRow &row : rows) {
+        const float row_h = px(34.0f);
+        draw_rect(x, y, width, row_h, Color(20, 38, 29, 235));
+        draw_text(x + px(10.0f), y + px(5.0f), row.name, px(1.05f), kText);
+        draw_text(x + px(10.0f), y + px(19.0f), row.detail, px(0.82f), kMuted);
+        draw_pill(x + width - px(112.0f), y + px(8.0f), row.status, kWarning);
+        y += row_h + px(5.0f);
     }
-    y += px(4.0f);
-    draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
-                 "No hay botones de saldo porque no existe una funcion segura que los "
-                 "cambie. Cuando el hook este verificado, los controles apareceran aqui.",
-                 3);
-    y += px(54.0f);
 }
 
 void draw_gameplay_page(float x, float &y, float width) {
-    section_title(x, y, "PRUEBAS DE GAMEPLAY");
+    section_title(x, y, "GAMEPLAY");
 
     struct GameplayRow {
         const char *name;
@@ -675,13 +810,13 @@ void draw_gameplay_page(float x, float &y, float width) {
         Color color;
     };
     const GameplayRow rows[4] = {
-        {"PRUEBAS DE NIVEL", "PENDIENTE", "Requiere una API de niveles verificada.",
+        {"SALTAR NIVEL", "PENDIENTE", "Necesita hook de nivel verificado (tambien niveles de mods).",
          kWarning},
-        {"WORLD KEYS CLASSIC", "PENDIENTE", "Faltan datos historicos 5.2.1 verificados.",
+        {"PASAR DE UN GOLPE", "PENDIENTE", "Debe cubrir el juego original y el contenido de mods.",
          kWarning},
+        {"WORLD KEYS CLASSIC", "PESTANA 6", "Keysplosion 5.3.1 en la pestana WORLD KEYS (13.5.2).",
+         kGood},
         {"MUMMY MEMORY", "PENDIENTE", "Recursos historicos no verificados.", kWarning},
-        {"MODO EXPERIMENTAL", "SIN OPCIONES", "Sin funciones de gameplay conectadas.",
-         kMuted},
     };
     for (const GameplayRow &row : rows) {
         draw_rect(x, y, width, px(48.0f), Color(20, 38, 29, 235));
@@ -691,9 +826,8 @@ void draw_gameplay_page(float x, float &y, float width) {
         y += px(54.0f);
     }
     draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
-                 "El panel no cambia el progreso, las semillas ni la dificultad. Estas "
-                 "funciones necesitan hooks del juego y una partida aislada antes de "
-                 "activarse.",
+                 "Estas funciones necesitan hooks verificados; no se simula exito. Monedas y "
+                 "gemas enormes ya funcionan en RECURSOS (se aplican al reiniciar).",
                  3);
     y += px(54.0f);
 }
@@ -1241,10 +1375,10 @@ void draw_panel_frame(const OverlayLayout &layout) {
     draw_rect(layout.left, layout.top, layout.panel_width, layout.header_height, kHeader);
     draw_rect(layout.left, layout.top + layout.header_height - px(2.0f),
               layout.panel_width, px(2.0f), kGold);
-    draw_text(layout.left + px(18.0f), layout.top + px(10.0f), "PVZ2 SANDBOX TOOLKIT",
+    draw_text(layout.left + px(18.0f), layout.top + px(10.0f), "PVZ2 MOD MENU",
               px(1.8f), kGold);
     draw_text(layout.left + px(18.0f), layout.top + px(38.0f),
-              "PANEL LOCAL DE DIAGNOSTICO - SESION AISLADA", px(0.95f), kMuted);
+              "MOD INTEGRADO - RECURSOS LOCALES, WORLD KEYS Y DIAGNOSTICO", px(0.95f), kMuted);
 
     const float close_x = layout.left + layout.panel_width - px(42.0f);
     const float close_y = layout.top + px(11.0f);
@@ -1349,6 +1483,18 @@ extern "C" void pvz2_sandbox_toolkit_init(int enabled, const char *profile_data_
     g_capture_status[0] = '\0';
     g_metrics_export_status[0] = '\0';
     g_worldkeys_status[0] = '\0';
+    g_resource_status[0] = '\0';
+    g_userdata_dir[0] = '\0';
+    g_balances_valid = false;
+    g_display_coins = 0;
+    g_display_gems = 0;
+    g_pending_coins = false;
+    g_pending_gems = false;
+    g_pending_coins_amount = 0;
+    g_pending_gems_amount = 0;
+    g_pending_invalid = false;
+    g_resources_dirty = true;
+    g_resource_sample_frame = 0;
     std::snprintf(g_capture_status, sizeof(g_capture_status), "NO CAPTURAS EN ESTA SESION");
     std::snprintf(g_metrics_export_status, sizeof(g_metrics_export_status),
                   "SIN EXPORTACIONES EN ESTA SESION");
@@ -1380,6 +1526,14 @@ extern "C" void pvz2_sandbox_toolkit_init(int enabled, const char *profile_data_
     std::printf("pvz2: [sandbox] init enabled=%d profile_output=\"%s\" settings=%s\n",
                 g_enabled ? 1 : 0, g_profile_data_dir, g_settings_status);
     std::fflush(stdout);
+}
+
+extern "C" void pvz2_sandbox_toolkit_set_userdata(const char *userdata_dir) {
+    g_userdata_dir[0] = '\0';
+    if (userdata_dir != nullptr && userdata_dir[0] != '\0')
+        std::snprintf(g_userdata_dir, sizeof(g_userdata_dir), "%s", userdata_dir);
+    g_resources_dirty = true;
+    g_resource_sample_frame = 0;
 }
 
 extern "C" int pvz2_sandbox_toolkit_handle_event(const SDL_Event *event) {

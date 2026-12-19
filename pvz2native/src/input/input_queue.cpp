@@ -9,6 +9,7 @@
  */
 
 #include <pvz2native/input/input_queue.h>
+#include <pvz2native/diagnostics/event_log.h>
 
 #include <atomic>
 #include <chrono>
@@ -285,6 +286,17 @@ std::size_t drain(std::vector<std::uint8_t> &out, std::size_t capacity) {
         const std::size_t need = record_size(ev);
         if (need == 0) { g_queue.pop_front(); continue; }
         if (out.size() + need > capacity) break; /* leave it queued for next frame */
+        if (ev.kind == Event::Kind::Touch) {
+            const char *phase = ev.a == PVZ2_TOUCH_DOWN ? "down" : ev.a == PVZ2_TOUCH_UP ? "up" : "move";
+            pvz2_event_log_printf("INPUT", "deliver", "type=touch phase=%s x=%d y=%d id=%u", phase, ev.b,
+                                  ev.c, ev.id);
+        } else if (ev.kind == Event::Kind::Key) {
+            pvz2_event_log_printf("INPUT", "deliver", "type=key code=%d down=%d", ev.a, ev.b);
+        } else if (ev.kind == Event::Kind::Back) {
+            pvz2_event_log_write("INPUT", "deliver", "type=back");
+        } else {
+            pvz2_event_log_printf("INPUT", "deliver", "type=text text=\"%s\"", ev.text.c_str());
+        }
         encode(out, ev);
         g_queue.pop_front();
         ++count;

@@ -3,6 +3,7 @@ PVZ2 PC Native — offline mod workspace
 Create one directory per mod:
   mods/<mod-id>/
     mod.json
+    icon.png                 (optional image, or set "image" in mod.json)
     files/
       resources/
         example.rton
@@ -18,6 +19,7 @@ Manifest format (mod.json):
   "supported_game_versions": ["1.6.10"],
   "dependencies": [],
   "conflicts": [],
+  "image": "icon.png",
   "files": [
     {
       "source": "files/resources/example.rton",
@@ -25,6 +27,23 @@ Manifest format (mod.json):
     }
   ]
 }
+
+Image field:
+- Optional relative path inside the mod directory to a PNG, JPG/JPEG, BMP or GIF
+  file of at most 4 MiB. Paths with "..", drive letters or links are rejected.
+- If "image" is omitted, the Launcher and the mod manager look for icon.png,
+  image.png, cover.png or preview.png in the mod root.
+- The Launcher shows the image on the mod card in the Mods tab. If the image
+  is invalid, the mod is rejected with a visible manifest error.
+
+Built-in mods:
+- "builtin": "mod_menu" marks the built-in Mod Menu mod (id "mod-menu"). It
+  runs inside the engine and may omit "files" or leave the list empty.
+- The canonical copy lives in mods/mod-menu/. The Launcher embeds its
+  mod.json and icon.png and copies them to <data root>/Mods/mod-menu when
+  missing. Its card in the Mods tab has the per-profile activation switch;
+  the engine receives [mods] mod_menu = 1 only when that profile enables it.
+- Unknown "builtin" values are rejected.
 
 Rules:
 - IDs use 2-64 lowercase characters from a-z, 0-9, dot, underscore, hyphen.

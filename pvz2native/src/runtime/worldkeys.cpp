@@ -39,6 +39,7 @@
 #include <pvz2native/runtime/worldkeys.h>
 
 #include <pvz2native/config.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
 
 #include <cstdint>
@@ -110,6 +111,8 @@ bool load_state(const std::string &dir, State *out) {
     std::ifstream in(state_path(dir), std::ios::binary);
     if (!in) return true; /* no file yet: fresh state */
     std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    pvz2_event_log_printf("SAVE", "read_state", "path=\"%s\" bytes=%zu result=OK",
+                          state_path(dir).c_str(), text.size());
     const std::size_t ver = text.find("\"version\"");
     if (ver == std::string::npos || text.find('2', ver) == std::string::npos) {
         std::printf("pvz2: [worldkeys] unsupported state file %s\n", state_path(dir).c_str());
@@ -184,6 +187,11 @@ bool save_state(const std::string &dir, const State &s) {
         ec.clear();
         std::filesystem::rename(tmp, path, ec);
     }
+    int opened_count = 0;
+    for (int i = 0; i < kWorldCount; ++i) opened_count += s.opened[i] ? 1 : 0;
+    pvz2_event_log_printf("SAVE", "write_state",
+                          "path=\"%s\" keys=%d claimed=%d opened=%d result=%s", path.c_str(),
+                          s.keys, s.claimed ? 1 : 0, opened_count, ec ? "FAIL" : "OK");
     return !ec;
 }
 
@@ -596,9 +604,16 @@ int process_profile(const std::string &userdata_dir) {
     if (!read_file(pp_path, &pp)) {
         std::printf("pvz2: [worldkeys] no pp.dat in %s yet (new game): nothing to do until the Egypt Gargantuar (Day 6)\n",
                     userdata_dir.c_str());
+        pvz2_event_log_printf("SAVE", "read_pp", "path=\"%s\" result=MISSING", pp_path.c_str());
         return 0;
     }
     PlayerSave save = read_player_save(pp);
+    pvz2_event_log_printf("SAVE", "read_pp",
+                          "path=\"%s\" bytes=%zu parsed=%d gargantuar_won=%d played_gargantuar_egypt=%d "
+                          "features=%zu",
+                          pp_path.c_str(), pp.size(), save.parsed ? 1 : 0,
+                          save.gargantuar_won ? 1 : 0, save.played_gargantuar_egypt ? 1 : 0,
+                          save.features.size());
     if (!save.parsed) {
         std::printf("pvz2: [worldkeys] ERROR: pp.dat has a shape this module does not understand; "
                     "save left untouched, World Keys inactive this session\n");
@@ -612,6 +627,8 @@ int process_profile(const std::string &userdata_dir) {
         state_changed = true;
         std::printf("pvz2: [worldkeys] Keysplosion! Egypt Gargantuar (Day 6) defeated: +%d World Keys\n",
                     kKeysplosionKeys);
+        pvz2_event_log_printf("WORLDKEYS", "keysplosion", "egypt6 defeated: +%d keys (total=%d)",
+                              kKeysplosionKeys, state.keys);
     }
 
     /* Worlds the game itself unlocked (its own key from a Zomboss victory)
@@ -650,8 +667,17 @@ int process_profile(const std::string &userdata_dir) {
         }
         if (!write_file_atomic(pp_path, patched)) {
             std::printf("pvz2: [worldkeys] ERROR: cannot write pp.dat\n");
+            pvz2_event_log_printf("SAVE", "write_pp",
+                                  "path=\"%s\" added=%zu old_features=%zu new_features=%zu result=FAIL",
+                                  pp_path.c_str(), add.size(), save.features.size(),
+                                  check.features.size());
             return 1;
         }
+        pvz2_event_log_printf("SAVE", "write_pp",
+                              "path=\"%s\" added=%zu old_features=%zu new_features=%zu "
+                              "added_worlds=\"%s\" backup=\"%s\" result=OK",
+                              pp_path.c_str(), add.size(), save.features.size(),
+                              check.features.size(), names.c_str(), backup.c_str());
         std::printf("pvz2: [worldkeys] opened in the game's save (pp.dat gf): %s; backup=%s\n",
                     names.c_str(), backup.c_str());
     }
@@ -666,6 +692,10 @@ int process_profile(const std::string &userdata_dir) {
                 "gargantuar_won=%d played_gargantuar_egypt=%d\n",
                 state.keys, state.claimed ? 1 : 0, unlocked, unlocked - 1, save.gargantuar_won ? 1 : 0,
                 save.played_gargantuar_egypt ? 1 : 0);
+    pvz2_event_log_printf("WORLDKEYS", "state",
+                          "keys=%d claimed=%d unlocked=%d/11 gargantuar_won=%d played_gargantuar_egypt=%d",
+                          state.keys, state.claimed ? 1 : 0, unlocked, save.gargantuar_won ? 1 : 0,
+                          save.played_gargantuar_egypt ? 1 : 0);
     return 0;
 }
 
@@ -695,6 +725,7 @@ int api_open_world(const char *world_id, const std::string &dir, State *state) {
     state->opened[idx] = true;
     save_state(dir, *state);
     std::printf("pvz2: [worldkeys] opened world '%s' (keys left: %d)\n", world_id, state->keys);
+    pvz2_event_log_printf("WORLDKEYS", "open_world", "world=%s keys_left=%d", world_id, state->keys);
     return 1;
 }
 
@@ -716,6 +747,7 @@ extern "C" int pvz2_worldkeys_session_begin(const char *userdata_dir) {
     g_userdata = userdata_dir;
     g_session_active = true;
     std::printf("pvz2: [worldkeys] Keysplosion 5.3.1 enabled (mod; [mods] keysplosion = 0 is the original game)\n");
+    pvz2_event_log_printf("WORLDKEYS", "session_begin", "version=%s userdata=\"%s\"", version, userdata_dir);
     const int rc = process_profile(g_userdata);
     load_state(g_userdata, &g_state);
     return rc;
@@ -741,6 +773,8 @@ extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
         std::printf("pvz2: [worldkeys] Keysplosion! Egypt Gargantuar (Day 6) defeated: +%d World Keys "
                     "(choose worlds in the launcher; they open on the next start)\n",
                     kKeysplosionKeys);
+        pvz2_event_log_printf("WORLDKEYS", "keysplosion", "detected in pp.dat during play: +%d keys (total=%d)",
+                              kKeysplosionKeys, state.keys);
     }
 }
 
@@ -753,12 +787,24 @@ extern "C" void pvz2_worldkeys_session_end(void) {
 
 extern "C" int pvz2_worldkeys_level_victory(const char *level_id) {
     if (!g_session_active) return 0;
-    return api_grant_victory(level_id, g_userdata, &g_state);
+    /* M0.8.55: a correlation scope ties the victory event to the state write. */
+    pvz2_event_log_begin("WORLDKEYS", "victory_begin", "level=%s keys=%d",
+                         level_id != nullptr ? level_id : "?", g_state.keys);
+    const int rc = api_grant_victory(level_id, g_userdata, &g_state);
+    pvz2_event_log_end("WORLDKEYS", "victory_end", "level=%s result=%d keys=%d",
+                       level_id != nullptr ? level_id : "?", rc, g_state.keys);
+    return rc;
 }
 
 extern "C" int pvz2_worldkeys_open_world(const char *world_id) {
     if (!g_session_active) return -1;
-    return api_open_world(world_id, g_userdata, &g_state);
+    /* M0.8.55: correlation scope: begin, open_world, state write, end. */
+    pvz2_event_log_begin("WORLDKEYS", "open_world_begin", "world=%s keys=%d",
+                         world_id != nullptr ? world_id : "?", g_state.keys);
+    const int rc = api_open_world(world_id, g_userdata, &g_state);
+    pvz2_event_log_end("WORLDKEYS", "open_world_end", "world=%s result=%d keys_left=%d",
+                       world_id != nullptr ? world_id : "?", rc, g_state.keys);
+    return rc;
 }
 
 extern "C" int pvz2_worldkeys_keys_held(void) { return g_session_active ? g_state.keys : 0; }

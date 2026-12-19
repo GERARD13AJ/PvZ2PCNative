@@ -9,8 +9,14 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>PVZ2 PC Native Launcher</AssemblyName>
     <RootNamespace>Pvz2Pc.Launcher</RootNamespace>
-    <Version>0.3.2</Version>
-    <InformationalVersion>0.3.2-alfa</InformationalVersion>
+    <Version>0.3.6</Version>
+    <InformationalVersion>0.3.6-alfa</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Single source for the built-in Mod Menu mod; BuiltInMods copies these
+         embedded files into <data root>\Mods\mod-menu when they are missing. -->
+    <EmbeddedResource Include="..\..\mods\mod-menu\mod.json" LogicalName="Pvz2Pc.Launcher.BuiltInMods.mod-menu.mod.json" />
+    <EmbeddedResource Include="..\..\mods\mod-menu\icon.png" LogicalName="Pvz2Pc.Launcher.BuiltInMods.mod-menu.icon.png" />
+  </ItemGroup>
 </Project>

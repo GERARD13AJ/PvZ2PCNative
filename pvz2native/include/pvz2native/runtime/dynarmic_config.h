@@ -253,6 +253,10 @@ public:
      * would break booting. */
     std::optional<std::uint32_t> MemoryReadCode(std::uint32_t vaddr) override;
 
+    /* M0.8.56: injects a host call before instructions whose ELF VA is in the
+     * World Keys trace table (runtime/guest_trace.cpp, 8.8.1 only). */
+    bool PreCodeReadHook(bool is_thumb, std::uint32_t pc, Dynarmic::A32::IREmitter &ir) override;
+
     void InterpreterFallback(std::uint32_t pc, size_t num_instructions) override;
     void CallSVC(std::uint32_t swi) override;
     void ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception exception) override;

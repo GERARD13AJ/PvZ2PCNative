@@ -10,6 +10,8 @@ file(GLOB_RECURSE SOURCE_FILES CONFIGURE_DEPENDS src/*.c src/*.cpp)
 # bridge in src/dependencies/libopensles.cpp plus src/audio/audio_output.cpp.
 add_executable(pvz2native ${SOURCE_FILES})
 target_include_directories(pvz2native PUBLIC include/)
+# M0.8.56: mcl headers needed by dynarmic/frontend/A32/a32_ir_emitter.h (trace hooks).
+target_include_directories(pvz2native PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../dynarmic/externals/mcl/include ${CMAKE_CURRENT_SOURCE_DIR}/../dynarmic/externals/fmt/include ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/boost_1_84_0)
 target_link_libraries(pvz2native ${CMAKE_DL_LIBS} ZLIB::ZLIB SDL2::SDL2 SDL2::SDL2main glad dynarmic)
 
 # M0.8.45: a linker map (pvz2native.map beside the .exe) so addresses from the

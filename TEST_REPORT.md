@@ -1554,3 +1554,179 @@ motor m0847d, `keysplosion = 1`. Se añadieron a `gf` las funciones originales 3
 - Capturas del usuario en `D:\PVZ2PC\JUGAR_8.8.1\CAPTURAS` (20): Casa de Usuario Dave Día 5 jugando; Antiguo Egipto Día 2 con monedas; tienda/tutorial de piñata; Antiguo Egipto Día 6 con el llavero cayendo; pantalla «¡Tienes un PREMIO! Llaves de mundo — ¡Utilízalas para desbloquear nuevos mundos y viajar a otras épocas!». 60 FPS en la barra de título.
 - Conclusión: el sistema ORIGINAL de World Keys de 8.8.1 (Keysplosion Día 6, premio) funciona en nuestro motor. Guardado: pp.dat actualizado durante la partida.
 - Launcher M0.8.52: compila y pruebas ALL PASS; GUI y descarga real sin probar.
+
+## T-M0.8.54 — `log.log` en tiempo real y panel World Keys de 8.8.1 en el Launcher (2026-12-17, noche)
+- Compilación motor: `cmake -S . -B build-win64` (reconfigura para incluir `event_log.cpp`) y `cmake --build build-win64 --config Release --target pvz2native` → exit 0; `pvz2native.exe` 7.812.608 bytes, sha256 `1c213bb9a29ed8e0bfbc52656a575aeb41514c931647d65f3342fd940c77456b`. Solo avisos C4996 ya habituales.
+- Launcher: `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores, 0 avisos; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → ALL PASS.
+- **Prueba 1 — 13.5.2 con `[log] event_log = 1`**, copia desechable `D:\PVZ2PC\DESARROLLO\pruebas\LOG_20261217` (userdata de `MODMENU_20261216`, `keysplosion=1`, `sandbox_toolkit=1`), `PVZ2_SANDBOX_TEST_OPEN=1 PVZ2_SANDBOX_TEST_TAB=5 PVZ2_TEST_DRAG="300,479,450,479,450,3" timeout 55 ./pvz2native.exe`:
+  - `SESSION version`: `version=13.5.2-row-arm32 so_base=0x00100000 so_span=0x2a9cddd`; `WORLDKEYS state`: `keys=8 claimed=1 unlocked=3/11`; 4 `WINDOW`; `INPUT` con `test_drag_down/up` + `deliver` (touch down 479,450; move; up) + clic real de raton; `JAVA` miles de lineas; `GUEST` 155; `NATIVE Native_onDrawFrame[...]` con offset 0x2167bbc, result, `guest_ms≈1.03-1.09`, imports≈1028, jni=15, ticks=448579, returned=1; `HTTP` presente.
+  - `log.log` = 1.086.407 bytes en 55 s (~20 KB/s), con marcas `2026-12-17T20:13:...Z +34.658553700s` (ns) y frame `f=1405` al final. `[perf] 10.0s: 602 frames (60.1 fps) | onDrawFrame avg 1.09 ms` → sin caída de rendimiento apreciable.
+  - Nota: el primer intento falló porque `GameVersions\eb19…\native\libPVZ2.so` ya no existía; se apuntó a `D:/PVZ2PC/PVZ2PCNative/GameVersions/cac41…/libPVZ2.so` (carpeta con `libNimble.so` y `libc++_shared.so`; `exit=1` con `__cxa_guard_acquire` si faltan). No es fallo del motor.
+- **Prueba 2 — 8.8.1 con el mismo exe**, copia desechable `LOG_881_20261217` (copia de `PARTIDA_8.8.1`), `timeout 32`: `SESSION version=8.8.1-row-arm32 so_base=0x00100000 so_span=0x1c57d4c`; `SESSION started ok=1`; `log.log` 791.847 bytes; 4.105 `JAVA`, 1.179 `NATIVE` (onDrawFrame 0x11b09dc y PumpMessageQueue 0x11b0834, con guest_ms/imports/ticks/returned), 50 `GUEST`, 18 `HTTP`, 4 `WINDOW`, 4 `SESSION`; frame 584 al corte. Rendimiento de la ventana de 10 s (incluye carga): 327 frames, 32,7 fps, onDrawFrame avg 19,15 ms (8.8.1 ya era más pesado en arranque; no hay medida previa en esta sesión para comparar).
+- **8.8.1 World Keys (análisis estático)**: vtables/RTTI y referencias listadas en `IMPLEMENTATION_LOG.md` M0.8.54 y `REGISTROS DE PROJECTO/REGISTRO_TECNICO_SISTEMAS.md`; sin prueba in-game nueva de llaves en esta sesión. El premio de la partida analizada seguía pendiente → contador exacto PENDIENTE.
+- **Límites**: no se abrió la GUI del Launcher (panel nuevo de 8.8.1 sin ver en pantalla); la instalación `Launcher\App` no se tocó porque el Launcher estaba abierto (PID 22180) — el binario nuevo está en `PRUEBAS_USUARIO_PVZ2PC/Launcher_0.2.5`; los tests del motor acabaron por `timeout` (no se probó el volcado en `exit` limpio ni en crash); no se ejecutaron los tests de Python (no se tocaron scripts de Python).
+
+
+## T-M0.8.55 — 2026-12-17 (noche): log v2, modos, rotación, herramientas y comparación
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación Release | PASS | `cmake --build build-win64 --config Release --target pvz2native` exit 0; sha256 `313d646cb34b5f3287936c804a5ad18be8228b66dff254d8dbaba9a670734be2` |
+| Tests | PASS | 40 passed: `test_worldkeys.py`, `test_worldkeys_engine.py`, `test_sandbox_f8_wiring.py` y `test_log_tools.py` (5 nuevos) |
+| 13.5.2 detailed, rotación 1 MiB, cierre ventana (`LOG5_ROT_20261217`) | PASS | 57,909 s, frame 1598, 7776 eventos, 1.345.988 bytes, `rotations=1`, `write_errors=0`, `cost_ms=48.451`, `cost_pct=0.0837`, pie `reason=exit`; `log.prev.log` 1.048.458 bytes / 6117 eventos y `log.log` 299.593 bytes / 1659 eventos, 0 líneas no reconocidas; 601 frames/10 s = 60,0 FPS (P50 16,66 / P95 17,87 ms); cabecera tras rotación con `rotated=size` e identidad en líneas separadas. |
+| 8.8.1 detailed, rotación, cierre (`LOG5_881_20261217`) | PASS | 38,878 s, frame 1008, 9272 eventos, 1.488.259 bytes, `rotations=1`, `cost_pct=0.1117`, pie `reason=exit`, 60,0 FPS; `SAVE open_fd_read` de `global_save_data`, `pp.dat`, `local_profiles`, `activequests`; escritura de `activequests`, `global_save_data`, `nimble_persistence.json`. |
+| Modos `normal` y `specialized` 12 s (`LOG4_NORM`, `LOG4_SPEC`) | PASS | Solo SAVE/WORLDKEYS/SESSION/WINDOW; sin JAVA/NATIVE/GUEST/RESOURCE/INPUT. |
+| `specialized` 30 s (`LOG5_SPEC2`) | PASS | SAVE=12, STORE=11, RESOURCE=8, SESSION=4, WINDOW=3, WORLDKEYS=2, HTTP=2; sin JAVA/NATIVE/GUEST/INPUT. |
+| `deep` + cierre (`LOG4_DEEP_20261217`) | PASS | Aviso por stdout; 554 eventos `NATIVE args` con entry/r0-r3/stack_args/lr; 40,137 s, `cost_pct=0.0473`; sin eventos `IMPORT` porque no se activó `[log] trace`. |
+| Fallo inducido (`PVZ2_TEST_CRASH=1`, `LOG4_CRASH_20261217`) | PASS | `CRASH test_trigger`, `CRASH host_exception`, pie `reason=crash`, `write_errors=0`; minidump `crash_20261217_220055.dmp`; se conservan las líneas previas. |
+| Copia de 10 llaves 8.8.1 (`WK10_881_20261217`) + `worldkeys_save_diff.py` | PASS (observación) | 37,44 s, 9002 eventos, `rotations=1`, `cost_pct=0.1167`, cierre limpio; diff antes/después: solo `+ nimble_persistence.json` (114 bytes); `pp.dat` solo lectura; no localiza el contador. |
+| `log_inspect.py` sobre logs reales M0.8.54/M0.8.55 | PASS | Resume el log M0.8.54 (6847 eventos) y los rotados M0.8.55; filtros y export verificados. |
+| `log_compare.py` arranque 13.5.2 vs 8.8.1 | PASS | Informe `REGISTROS DE PROJECTO/COMPARATIVA_LOGS_ARRANQUE_13.5.2_VS_8.8.1_M0.8.55.md` (6117 vs 6497 eventos; nombres nativos comunes con offsets distintos; solo-A/solo-B). |
+| Instalación `JUGAR` / `JUGAR_8.8.1` | PASS | Exe `313d646c…`; backups `.pre-m0855.bak`; `VERSION.txt` actualizado en `JUGAR` y creado en `JUGAR_8.8.1`. |
+
+Fallos corregidos: (1) `sanitize()` de cabecera eliminaba el salto de línea de `# identity` y pegaba `# details`; corregido en `append_header` y en `pvz2_event_log_identity`; (2) `log_compare.py` no incluía `session` en el diccionario comparado; corregido; (3) faltaba `tmp_path` en un test; corregido.
+
+No verificado / límites: no se jugó Antiguo Egipto Día 6 en 8.8.1 ni se gastó una llave (perfil real intacto); contador de llaves de 8.8.1 sin localizar; sin trazado de ejecución nativa interna de 8.8.1; el coste medido es el tiempo de escritura del log, no el impacto total; GUI del Launcher no abierta.
+
+## T-M0.8.57 (2026-12-18) — log de juego
+- Build: `cmake --build build-win64 --config Release --target pvz2native` → OK.
+- 8.8.1, copia `DESARROLLO\pruebas\GAMELOG_881_20261218` (partida 8.8.1 copiada, nunca la original): JUGAR → Aventura → isla de Egipto → Día 7 → 3 arrastres de semillas. Modo `detailed`, 240 s: `[trace] hooks: game=2`, 188 líneas `GAME` (p. ej. `Play_CamelPanel_Break object=ZombieCamel`, `Play_CabbagePult_Throw object=Plant`, `Play_UI_Game_Zombie_Alert`), 60,0 FPS (P50 16,6 ms), log.log 11,9 MB.
+- Sondas previas en el mismo nivel: `0x68a600` 52 llamadas y `0xc416f8` 429, todas con nombres `Play_/Stop_/Set_`.
+- 13.5.2, copia `MM_20261217`: sondas `0xd83960` (Play_Music_Opening_Splash, Play_UI_Game_Intro_Cam_Pan…) y `0x186abf0` (Play_Plant, Play_Dirt_Rise en la pantalla de selección); motor final hasta el mapa: 9 líneas GAME, 60 FPS, sin excepciones.
+- Launcher: `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` → ALL PASS (incluye diario_partida).
+- No probado: sesión real desde la GUI del launcher (generación de diario_partida.log en uso real).
+
+## T-M0.8.60 (2026-12-18)
+- Build: cmake (VS2022) `--build build-win64 --config Release --target pvz2native` → OK.
+- 8.8.1 `GAMELOG_881_20261218`, 60 s, `trace_hooks.txt` con 1 línea buena + 1 mala: `[trace] hooks: game=3`, `trace_hooks_file added=1 bad=1`, `trace_hooks_bad_line line=3`, 0 excepciones. No probado: hooks nuevos reales en nivel (aún no hay direcciones verificadas). No instalado en JUGAR.
+
+## T-M0.8.61 / 0.3.3 Alfa — Ajustes del Launcher visibles y tasas libres (2026-12-18)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación Launcher | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores, 0 avisos; versión 0.3.3.0 |
+| Tests Launcher | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → ALL PASS (45 PASS; incluye tasas rentables y grandes conservadas, cero resetea solo su campo, intercambio con tasas arbitrarias 500→100 / 10→900) |
+| Captura Ajustes (build de trabajo, `--captura ... --pestana Ajustes`, `PVZ2PC_DATA_ROOT` temporal) | PASS | Se ve la tarjeta «Juego» completa (perfil, maximizada, pantalla completa, cursor, FPS, VSync, idioma) y debajo el inicio de «Intercambio local»; sin solapamiento |
+| Captura Ajustes con el Launcher instalado (`D:\PVZ2PC\PVZ2PCNative\Launcher\App`) | PASS | Título «v0.3.3 Alfa»; misma vista correcta; exit 0 |
+| Publicación e instalación | PASS | `dotnet publish Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release -r win-x64 --self-contained true` exit 0; App anterior en `App.pre-0.3.3-ajustes`; App nueva FileVersion 0.3.3.0 |
+
+No verificado: escritura manual de los cuatro campos en la ventana real (lógica cubierta por tests; el manejador exige entero positivo); diseño en ventana maximizada 1600x900 (captura de 1204x761; el ScrollViewer muestra el resto); no se regeneró el paquete de PUBLICAR ni el instalador.
+
+
+## T-M0.8.62 / 0.3.3 Alfa — edad una vez por cuenta y log v3 verificado (2026-12-18)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación motor | PASS | `cmake -S . -B build-win64` + `cmake --build build-win64 --config Release --target pvz2native` → 0 errores; `pvz2native.exe` 7.867.392 B SHA-256 `64cf2ae1a4a5039e15864a2fc34562705f5ac32778d001282fed2b0c7741236c` (primer build `c7dcb3b3…`; se añadió `VERIFY age_persist … ASK_ONCE` cuando falta el archivo y se recompiló, solo `nimble.cpp` + enlace). |
+| Tests Python | PASS | `python3 -m pytest tools/tests -q` → `72 passed in 87.53s` (7 en `test_log_tools.py`). |
+| Launcher build y tests | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores/0 avisos; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → `45 PASS`, `ALL PASS`. |
+| Fallo controlado y modos | PASS | Copia `EDAD_M0862_20261218\CRASH`, `PVZ2_TEST_CRASH=1` con el exe final en `normal`, `specialized`, `detailed`: 11 eventos, 8 `VERIFY`, pie `reason=crash`, `seal=OK`; `log_verify.py` PASS en los tres. |
+| A — perfil real con edad guardada | PASS | `A_real` (copia del userdata 8.8.1 real, `birthdate=1261090800`), sesión `8a068fd6`, 13.149 eventos, cierre `reason=exit` `write_errors=0`; captura frame 2100 = menú «Hola de nuevo… JUGAR» (sin pantalla de edad); `VERIFY age_persist … components=2 has_birthdate=1 result=REMEMBERED`; `SAVE write_nimble … components=2 age_birthdate=1`; 0 `setValue("birthdate")`; `log_verify.py` PASS. |
+| B — cuenta nueva (sin `nimble_persistence.json`) | PASS | `B_nueva` (misma copia sin ese archivo), sesión `aab05a4c`, 22.585 eventos, cierre `reason=exit`; captura 2100 = «Dinos tu edad.» con 17, captura 2300 = menú; `VERIFY age_persist … components=0 has_birthdate=0 result=ASK_ONCE`; toque en CONTINUAR (frame 2203): `SAVE write_nimble … components=2 age_birthdate=1` y `VERIFY age_saved … value=stored result=OK`; archivo con `birthdate=1261090800`; 0 `setValue("birthdate")` en el registro; `log_verify.py` PASS. |
+| B2 — segundo arranque de la misma copia | PASS | Sesión `dcd04d32`, 13.179 eventos, captura 2100 = menú directo; `VERIFY age_persist … REMEMBERED`; sin `setValue("birthdate")`; `log_verify.py` PASS. `log.prev.log` es la sesión B (otra sesión: el verificador no la enlaza). |
+| C — rotación real (1 MB) | PASS | `C_rot` con `event_log_max_mb=1`, sesión `c6e263d1`: `log.prev.log` 1.048.644 B, seq 5367..11122, pie `reason=size events=11123 seal=OK`; `log.log` 380.649 B, seq 11123..13197, pie `reason=exit events=13197 seal=OK`; `log_verify.py` PASS. La primera parte rotada se pierde (solo se conserva `log.prev.log`), normal. |
+| Log manipulado / truncado | PASS | `A_tampered.log` (un byte cambiado) → `seal=BAD`, exit 1; `A_truncated.log` (sin pie) → «falta el pie # end:», exit 1. |
+| ZIP y instalador | PASS | Zip 24 entradas, `testzip() = None`, 62.460.312 B, SHA-256 `4d9b8160…696da3`. Instalador publicado 127.339.140 B, SHA-256 `4694fa3d…e1fe50`. `--instalar-en DESARROLLO\pruebas\INSTALADOR_0.3.3` exit 0; hashes de `JUGAR\pvz2native.exe` (`64cf2ae1…`) y del Launcher (`77200884…`) coinciden; `paquete.json` 0.3.3/M0.8.62; reinstalación exit 0 y conserva `Datos\prueba_reinstalacion.txt`. |
+| Launcher instalado | PASS | `--captura` con el Launcher del instalador (datos en `INSTALADOR_0.3.3\Datos`): exit 0; captura muestra «v0.3.3 Alfa» y «Paquete 0.3.3 Alfa.». |
+| Instalación en `JUGAR` / `JUGAR_8.8.1` | PASS | Ambos con SHA-256 `64cf2ae1…41236c`; backups `.pre-m0862.bak` de exe y `VERSION.txt`; `VERSION.txt` con M0.8.62. |
+
+Limitaciones: no probado en otro PC ni instalación encima de 0.3.2 desde otro PC; 13.5.2 no se probó con M0.8.62 (pruebas in-game solo con 8.8.1); no se jugó un nivel en estas pruebas (solo arranque/menú/edad); no se probó el Launcher nuevo desde la GUI con una sesión real (solo captura e instalación desatendida); la partida real y el Launcher del usuario (PID 39224 / 33500) siguieron abiertos y no se tocaron; `Launcher\App` local no se sustituyó por estar el Launcher abierto.
+
+
+## T-M0.8.63 / 0.3.4 Alfa — tienda: plantas premium con 100 gemas por el flujo original (2026-12-18)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación limpia del motor | PASS | `cmake --build build-win64 --config Release --target pvz2native` exit 0; `pvz2native.exe` 7.886.336 B SHA-256 `3b48b8b08d54429dc7fe0f5144ce852a0863b66a2a6736d8c1aeae970922ba11`; sin código de depuración (`PVZ2_STORE_DEBUG*`, `PVZ2_STORE_DUMP`, `make_plain_text_value` eliminados) |
+| Tests Python | PASS | `python3 -m pytest tools/tests -q` → `72 passed in 81.50s` |
+| Launcher build y tests | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores/0 avisos; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → `ALL PASS` |
+| Precio nativo de `.g100` (D20/D21, catálogo vacío) | PASS | Schedule original sin cambios de plantas; `D21_orig_scroll/snapshot_frame_1480_readable.png`: al deslizar a la página de `.g100` las cartas muestran «100» gemas nativamente; las `.t5` de la página inicial siguen con COMPRAR |
+| Por qué fallaba solo con SoftCurrency/SoftCost (D22/D23) | PASS (diagnóstico) | Con `SoftCurrency=gems`, `SoftCost=100`, `MaxPurchase=0` pero SKU `.t5`: «Confirmación de compra» no aparecía; clic en carta `.t5` daba «Error: servicio no disponible» (facturación). Las `.g100` sí mostraban 100 |
+| Reescritura de sufijo SKU (D22/D25) | PASS | `catalog: rules=67 applied=99 changed=47 premium_refused=2 conflicts=0 table_guard=0 growth_skipped=0 unknown=0`; 38 claves de planta con precio; `patched MARKET_SCHEDULE.RTON in memory: 160948 -> 160948 bytes (slot 163840)`; `D25_all/snapshot_frame_1400_readable.png` muestra cartas premium con «100» gemas (Cactus/Hongo corregidos con préstamo de `Comment`) |
+| Compra completa Lanzaguisantes de fuego (D23/D24) | PASS | `D23_buy/snapshot_frame_1520_readable.png`: diálogo nativo «Confirmación de compra / ¿Quieres comprar Lanzaguisantes de fuego?» con botón 100 gemas; `D24_confirm/snapshot_frame_1800_readable.png`: «Gracias por comprar Lanzaguisantes de fuego / Las plantas compradas con joyas no se comparten con todos los perfiles.»; gemas 219.992 → 219.892; `pp.dat` 0xD65 → 0xD67 |
+| Persistencia tras reiniciar (D26) | PASS | Misma `userdata` de D24 copiada a `D26_persist`; carga `pp.dat` 0xD67; `D26_persist/snapshot_frame_1400_readable.png`: 219.892 gemas y Lanzaguisantes de fuego ya no aparece en la tienda (queda desbloqueada); el resto sigue comprable |
+| Binario limpio final compra Jalapeño (D27) | PASS | `D27_clean`: mismo log de catálogo; `snapshot_frame_1800_readable.png`: «Gracias por comprar Jalapeño», gemas 219.992 → 219.892 en copia fresca |
+| 13.5.2 arranque con binario final (`V1352_clean`) | PASS (sin navegar tienda) | `generated default catalog` 2136 productos/46 plantas; `changed=101 premium_refused=43 table_guard=0 growth_skipped=0`; 36 claves de planta; RTON 2178186→2178186 y 2178993→2178993; `snapshot_frame_1400_fbo1` con escena renderizada; 0 CRASH |
+| Paquete 0.3.4 Alfa | PASS | Launcher single-file 64.990.966 B SHA-256 `80e5d6cfd1e2b9dee263530c23d2b4d9bfb5cd489a990ff19157b766b64bb4aa`; zip 24 entradas 62.472.954 B SHA-256 `2a051fedc614be373bcca2d324b69da58a452da1d21b7abe6e525572f79b183d`, `testzip() = None`; instalador 127.351.940 B SHA-256 `3689022161adcce9f60fd525b85d06ead99dd5ecfea9ede05e6f2968476c8092` |
+| Instalador y Launcher instalado | PASS | `--instalar-en DESARROLLO\pruebas\INSTALADOR_0.3.4` exit 0; hashes de `JUGAR\pvz2native.exe` (`3b48b8b0…`) y Launcher (`80e5d6cf…`) coinciden; reinstalación exit 0 y conserva `Datos\prueba_reinstalacion.txt`; `--captura ... --pestana Ajustes` exit 0 y muestra «v0.3.4 Alfa» / «Paquete 0.3.4 Alfa.» |
+| Instalación en `JUGAR` / `JUGAR_8.8.1` / `Launcher\App` | PASS | Exe M0.8.63 (`3b48b8b0…`) en ambos con backups `.pre-m0863.bak` de exe y `VERSION.txt`; `Launcher\App` 257 archivos versión 0.3.4.0, anterior en `App.pre-0.3.4`; no había procesos del Launcher/juego abiertos |
+
+Limitaciones: solo se compraron dos plantas (Lanzaguisantes de fuego y Jalapeño); las demás se comprobaron por precio/LOG, no una a una; no se probó la compra de mentas (`.m100`) en pantalla; en 13.5.2 solo se comprobó arranque/render y el parcheo del catálogo, no la navegación a la tienda; no se probó en otro PC; el perfil real del usuario y el OBB no se modificaron.
+
+
+## T-M0.8.64 / 0.3.5 Alfa — mods con imagen y Mod Menu como mod integrado (2026-12-18, noche)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación motor M0.8.64 | PASS | `cmake -S . -B build-win64` exit 0; `cmake --build build-win64 --config Release --target pvz2native` exit 0; exe 7.915.008 B SHA-256 `6ef0a3a0022151498747c1300d95ff08211157fb337238c9babad00f5a5f0ab8` |
+| Compilación Launcher 0.3.5 | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` → 0 errores, 0 avisos |
+| Pruebas Launcher | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → ALL PASS (incluye tarjetas con imagen, fallback `icon.png`, rechazo de `../` y builtin incorrecto) |
+| Pruebas Python | PASS | `python3 -m pytest tools/tests -q` → 76 passed |
+| Arnés de recursos (`mod_menu_resources`) | PASS | `test_mod_menu_resources.exe` → 16 PASS: cola de monedas/gemas, mezcla, cancelar, mod desactivado no aplica, aplicar solo monedas conserva gemas, copia idéntica al original, segundo apply sin petición no hace nada, aplicar ambas, una copia por apply, petición ilegible rechazada sin tocar `pp.dat`, `pp.dat` sin clave de gemas rechazado intacto |
+| Aplicación real en copia 8.8.1 (`E1_modmenu`) | PASS | Petición `set_coins=99999999 set_gems=99999999`; antes `c=230272 g=219992`, después `c=99999999 g=99999999`; copia `pp.dat.bak-modmenu-20261219-002545`; petición borrada; log `SAVE write_pp source="mod_menu" result=OK`; stderr 566 B de avisos `SharedNotificationManagerRequired`, sin CRASH |
+| Panel Mod Menu en juego (capturas) | PASS | `E3_modmenu_snap`/`tab0_snap_view.png`: RECURSOS muestra saldos reales 230.272 / 219.992, botones MONEDAS/GEMAS 99.999.999, aviso de cantidad enorme gastable y filas PENDIENTE; `tab1_snap_small.png`: GAMEPLAY con SALTAR NIVEL, PASAR DE UN GOLPE, WORLD KEYS CLASSIC y MUMMY MEMORY (PENDIENTE/PESTANA 6) |
+| Launcher aislado con Mods | PASS | `PVZ2PC_DATA_ROOT=...\launcher_data --captura ...\launcher_mods.png --pestana Mods` exit 0; la captura muestra la tarjeta «Mod Menu» con icono, «1 mod · 0 activos», casilla «Activar», y `Mods\mod-menu\{mod.json,icon.png}` extraídos; LEEME nuevo |
+| Paquete 0.3.5 Alfa | PASS | Launcher single-file 65.027.082 B SHA-256 `1602ae69bf98ef1f328a8bc571d246147916523f24c7aedb0216ef2697a33a56`; zip 24 entradas 62.197.857 B SHA-256 `1f163b1017c6e82d7df68a40bb9c2140ed10ee3ebef9786496e451247ac302ab`, `testzip=None`; instalador 127.076.996 B SHA-256 `c5248a76a392108308663fbfbe05651c6832b02120c5c828713a7efa50bb695e` |
+| Instalador desatendido | PASS | `Instalar_PvZ2PCNative_0.3.5-alfa.exe --instalar-en DESARROLLO\pruebas\INSTALADOR_0.3.5` exit 0; hashes de `JUGAR\pvz2native.exe` (`6ef0a3a0…`) y Launcher (`1602ae69…`) coinciden; `paquete.json` 0.3.5/M0.8.64 |
+| Instalación local | PASS (parcial) | Motor M0.8.64 (`6ef0a3a0…`) en `JUGAR` y `JUGAR_8.8.1` con backups `.pre-m0864.bak` de exe y `VERSION.txt`; `Launcher\App` no se sustituyó porque el Launcher PID 41788 estaba abierto: la 0.3.5 quedó en `Launcher\App_0.3.5` y `Launcher\Actualizar_Launcher_0.3.5.cmd` |
+
+Limitaciones: los cheats de gameplay (soles infinitos, plantas instantáneas, cero soles de coste, saltar nivel, pasar de un golpe el juego y el contenido de mods) no están implementados; el panel los muestra como PENDIENTE porque no hay hooks verificados y no se simula éxito. Los botones del panel se probaron mediante el arnés de `mod_menu_resources` (cola/aplicación), no con un clic real de ratón en la ventana de prueba (los mensajes `PostMessage` no llegaron a SDL en el entorno de prueba). No se probó 13.5.2 con M0.8.64 ni otro PC; el perfil real, el OBB y el juego/Launcher en ejecución no se tocaron.
+
+
+## T-HOTFIX-0.3.5 — 2026-12-19: intercambio local y reparación de saldos
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Lectura de saldos RTON `0x20` | PASS | `SaveExchange` lee `c=1.345.477.139`, `g=99.999.999`; test «exchange reads int32 balances written by the game» |
+| Rechazo de resultado > int32 max | PASS | test «exchange rejects a result above int32 max without changes»; `pp.dat` intacto |
+| Rechazo de saldo negativo | PASS | test «exchange rejects a negative balance without changes»; `pp.dat` intacto |
+| Tasas enormes limitadas | PASS | test «large positive rates are clamped to int32 max» |
+| Reparación en copia | PASS | `tools/repair_pp_balances.py` sobre `REPAIR_PP_20261219/pp_copy.dat`: `c=1.345.477.139`, `g=-1.539.387.569 → 99.999.999`, copia `.bak-repair-*` |
+| Reparación perfil real «Jugador 1» | PASS | `pp.dat` real: `c=1.345.477.139`, `g=99.999.999`; copia `pp.dat.bak-repair-20261219-005005`; juego cerrado durante el cambio |
+| Launcher 0.3.5 corregido | PASS | `dotnet build` 0 errores/0 avisos; tests ALL PASS; `App_0.3.5` DLL `471c258d…`; single-file `b7e6c4af…` |
+| Instalador 0.3.5 corregido | PASS | `Instalar_PvZ2PCNative_0.3.5-alfa.exe --instalar-en DESARROLLO\pruebas\INSTALADOR_0.3.5_FIX` exit 0; Launcher instalado `b7e6c4af…`; motor `6ef0a3a0…` |
+
+Limitación: no se abrió el juego tras reparar el perfil real para ver las gemas en pantalla; el archivo se verificó con el lector de `repair_pp_balances.py`. El Launcher local se cerró y `Launcher\App` ya es la 0.3.5 corregida (DLL `471c258d…`, copia anterior `App.pre-0.3.5`).
+
+## T-FASE3-2026-12-19 — Tienda en copia desechable (M0.8.65)
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Migración catálogo v1→v2 | PASS | log `legacy catalog migrated to v2: OK`; backup `store_catalog.ini.pre-v2.bak` |
+| Conteo y balance | PASS | `rules=152 applied=168 changed=42 kept=114 premium_refused=0 conflicts=12 table_guard=0 growth_skipped=0 unknown=0`; `40 real-money converted (coins=20 gems=20; 50.0%/50.0%)` |
+| RTON tamaño | PASS | `160948 -> 160928 bytes (slot 163840)` |
+| Precios nativos en tienda | PASS | Recursos: 4 Gaunt. 20 gemas, 16 75, 36 150, combustible 30; Lotes: Antiguo Egipto 20/100 gemas |
+| Precios convertidos variados | PASS | Catálogo: plantas 10000–15000 monedas o 100–130 gemas; coin packs 20–800 gemas; gem packs 2000–180000 monedas |
+| Partida real intacta | PASS | hash `18c59571…` sin cambios |
+| Cierre limpio | PASS | `[exit] ... (saves) -- closing` |
+| Suite Python | PASS | `92 passed, 14 subtests passed` (130,42 s) |
+| Compra de artículo convertido (Hongo) | NO VERIFICADO | Botón COMPRAR no respondió a clic inyectado en esta sesión; mecanismo validado en FASE 1 |
+
+Limitación: la compra efectiva de un artículo convertido y la persistencia posterior no se verificaron en esta sesión por problemas de inyección de clic en el botón COMPRAR de la pestaña Plantas. Pendiente para la siguiente iteración.
+## M0.8.66 — Dynamic analysis tools
+
+- Build: compile-msvc.bat → exit 0, SHA-256 e6d28c5ca51ce96dcbbbe8e6248fea57055f44cadb2725188c254ed46eeb739d
+- Python tests: 92 passed + 14 subtests (pre-existing test_scan_auto_known_store.py hangs due to missing tools/elf/scan_auto.py path)
+
+## M0.8.67 — Event log deduplication and repeat counters
+
+- Build: `compile-msvc.bat` → exit 0, SHA-256 `4C6DD1CB9677B3B630CCEDD602D2D4637984560D285B043C7913B63AFC67D3D5`.
+- Python tests: `python -m unittest discover -s tools/tests` → Ran 84 tests, OK.
+
+## Actualizador del Launcher (pruebas aisladas) — 2026-12-19
+
+Entorno de prueba (no tocó la instalación habitual):
+- A (v0.3.5): `D:\PVZ2PC\test update\A` (ejecutable publicado).
+- B (v0.3.6): `D:\PVZ2PC\test update\B` (ejecutable publicado).
+- Datos aislados: `D:\PVZ2PC\test update\dataA` (variable `PVZ2PC_DATA_ROOT`).
+
+Resultados:
+- PASS: auto-actualización end-to-end (A -> B) mediante `--self-update-test`: el script esperó al cierre del proceso, copió el ejecutable, arrancó el nuevo y el hash de A pasó a ser el de B.
+- PASS: hash final de A coincide con B (`dbb5f12260671e73759f69acb761dfb1b41b43bfd7e9a34945dc2b7c10c12790`).
+- PASS: tests automatizados del launcher (`dotnet run` del proyecto de tests) — 90+ checks, `ALL PASS`, incluyendo validación de candidato, hash y generación del script con rutas con espacios.
+- PASS: build Release del launcher con 0 advertencias y 0 errores.
+- PASS: validación de identidad rechaza archivos que no son el launcher (cabecera MZ ausente o identidad desconocida).
+- NO PROBADO: descarga web/GitHub de extremo a extremo (no hay URL autorizada configurada por el usuario).
+- NO PROBADO: búsqueda completa por todos los discos y su cancelación en la UI.
+- NO PROBADO: inyección de fallos (permisos, archivo corrupto a mitad, reinicio fallido) — la lógica de copia con reintento y restauración desde `.bak` está implementada, pero no se forzó.
+- Instalación habitual (`D:\PVZ2PC\JUGAR`, perfiles, partidas, logs): no modificada.

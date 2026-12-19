@@ -14,7 +14,9 @@
 
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/dependencies/vfs.h>
+#include <pvz2native/diagnostics/event_log.h>
 
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -132,6 +134,25 @@ void open_impl(GuestCall &c, std::uint32_t path_addr, std::uint32_t flags) {
     int fd = open(hpath.c_str(), vfs::translate_open_flags(flags), 0666);
 #endif
     std::uint32_t token = 0;
+    const int result = fd >= 0 ? 1 : 0;
+    if (pvz2_event_log_enabled()) {
+        /* M0.8.55: saves opened through open() are visible in log.log too. */
+        std::string low = gpath;
+        for (char &ch : low) ch = (char)std::tolower((unsigned char)ch);
+        static const char *const kSaveNames[] = {"pp.dat", "global_save_data", "local_profiles",
+                                                 "nimble_persistence.json", "worldkeys_state.json",
+                                                 "draper_", "/loot", "activequests"};
+        bool is_save = false;
+        for (const char *n : kSaveNames)
+            if (low.find(n) != std::string::npos) { is_save = true; break; }
+        if (is_save)
+            pvz2_event_log_printf("SAVE", (flags & 3) != 0 ? "open_fd_write" : "open_fd_read",
+                                  "path=\"%s\" flags=0x%x result=%s", gpath.c_str(), flags,
+                                  result ? "OK" : "FAIL");
+        else if (low.find("no_backup") != std::string::npos)
+            pvz2_event_log_printf("RESOURCE", "open_fd", "path=\"%s\" flags=0x%x result=%s",
+                                  gpath.c_str(), flags, result ? "OK" : "FAIL");
+    }
     if (fd >= 0) {
         std::lock_guard<std::mutex> lk(c.rt->files_lock);
         token = c.rt->next_fd_token++;

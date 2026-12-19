@@ -31,12 +31,15 @@
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/dex/dex.h>
 #include <pvz2native/diagnostics/diagnostics.h>
+#include <pvz2native/diagnostics/event_log.h>
+#include <pvz2native/diagnostics/pc_stats.h>
 #include <pvz2native/engine/engine.h>
 #include <pvz2native/game/patches.h>
 #include <pvz2native/game/symbols.h>
 #include <pvz2native/pvz2_session.h>
 #include <pvz2native/runtime/dynarmic_config.h>
 #include <pvz2native/runtime/guest_runtime.h>
+#include <pvz2native/runtime/guest_trace.h>
 #include <pvz2native/runtime/worldkeys.h>
 #include <pvz2native/surface.h>
 
@@ -244,6 +247,16 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
         return nullptr;
     }
 
+    pvz2_event_log_printf("SESSION", "version", "version=%s so_base=0x%08x so_span=0x%x",
+                          pvz2native::sym().version, s->img.so_base, s->img.so_span);
+    /* M0.8.55: complete the identity comment now that the game version is known. */
+    pvz2_event_log_identity(nullptr, nullptr, pvz2native::sym().version, nullptr);
+    /* M0.8.56/60: World Keys entry hooks for 8.8.1 (all log modes, capped per hook). */
+    const int trace_log_mode = pvz2_event_log_mode();
+    /* M0.8.57: also GAME action hooks (any mode) and PVZ2_TRACE_PROBE probes. */
+    pvz2_guest_trace_configure(pvz2native::sym().version, pvz2_event_log_enabled(),
+                               trace_log_mode);
+
     /* Rewrites of the guest's own code, now that the build is known and while
      * nothing has executed yet -- dynarmic caches translated blocks, so a later
      * write would not be seen by anything already run. See game/patches.h. */
@@ -322,6 +335,7 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
 
 extern "C" int pvz2_session_frame(pvz2_session_t *s) {
     if (s == nullptr) return 0;
+    pvz2_event_log_set_frame(s->frames_run + 1);
 
     /* A pending window resize, applied here on the frame thread: re-run
      * onSurfaceChanged so the engine re-lays-out and renders AT that resolution
@@ -455,6 +469,18 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
                         sum_ms > 0.0 ? (double)sum_ticks / sum_ms / 1e3 : 0.0,
                         sum_imports / (unsigned long long)frames);
             std::fflush(stdout);
+            /* M0.8.58: the same numbers plus the state of the PC in log.log. */
+            if (pvz2_event_log_enabled()) {
+                char pc[640];
+                pvz2_pc_stats_line(pc, sizeof(pc));
+                pvz2_event_log_printf(
+                    "PERF", "window",
+                    "secs=%.1f fps=%.1f frame_p50=%.2fms frame_p95=%.2fms frame_p99=%.2fms "
+                    "over16=%d over33=%d over100=%d guest_avg=%.2fms guest_max=%.1fms mips=%.0f %s",
+                    secs, frames / secs, percentile(frame_ms, 50.0), percentile(frame_ms, 95.0),
+                    percentile(frame_ms, 99.0), over_16, over_33, pauses, avg, max_ms,
+                    sum_ms > 0.0 ? (double)sum_ticks / sum_ms / 1e3 : 0.0, pc);
+            }
             window_start = clock::now();
             frames = over_16 = over_33 = pauses = 0;
             sum_ms = max_ms = 0.0;
@@ -510,6 +536,7 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
 
 extern "C" void pvz2_session_suspend_for_exit(pvz2_session_t *s) {
     if (s == nullptr || s->img.is_64bit) return;
+    pvz2_event_log_write("SESSION", "suspend_for_exit", "telling the game to save (background)");
     for (const char *name : {"Native_applicationWillResignActive",
                              "Native_applicationDidEnterBackground"}) {
         const std::uint64_t addr = dex::find_native_method_by_name(name);

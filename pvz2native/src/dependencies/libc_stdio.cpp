@@ -18,6 +18,7 @@
 #include <pvz2native/dependencies/libc_internal.h>
 
 #include <pvz2native/dependencies/vfs.h>
+#include <pvz2native/diagnostics/event_log.h>
 
 #include <algorithm>
 #include <cctype>
@@ -26,6 +27,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include <filesystem>
 
@@ -435,6 +437,52 @@ using libc::VaSource;
 
 /* --------------------------------------------------------- file streams */
 
+/* M0.8.55: SAVE/RESOURCE observation for log.log.
+ * Only the files a player's progress lives in are tracked as SAVE; other
+ * No_Backup reads are logged as RESOURCE. The guest path is remembered per
+ * FILE* so writes and close can be reported with the file name. */
+namespace {
+
+std::mutex g_save_track_lock;
+std::unordered_map<std::FILE *, std::string> g_save_files;
+
+std::string lower_copy(const std::string &in) {
+    std::string out = in;
+    for (char &ch : out) ch = (char)std::tolower((unsigned char)ch);
+    return out;
+}
+
+bool is_save_path(const std::string &guest_path) {
+    const std::string p = lower_copy(guest_path);
+    static const char *const kNames[] = {"pp.dat", "global_save_data", "local_profiles",
+                                         "nimble_persistence.json", "worldkeys_state.json",
+                                         "draper_", "/loot", "activequests"};
+    for (const char *name : kNames)
+        if (p.find(name) != std::string::npos) return true;
+    return false;
+}
+
+void track_save_file(std::FILE *f, const std::string &guest_path) {
+    if (f == nullptr) return;
+    std::lock_guard<std::mutex> lk(g_save_track_lock);
+    g_save_files[f] = guest_path;
+}
+
+std::string tracked_save_path(std::FILE *f) {
+    if (f == nullptr) return std::string();
+    std::lock_guard<std::mutex> lk(g_save_track_lock);
+    auto it = g_save_files.find(f);
+    return it == g_save_files.end() ? std::string() : it->second;
+}
+
+void untrack_save_file(std::FILE *f) {
+    if (f == nullptr) return;
+    std::lock_guard<std::mutex> lk(g_save_track_lock);
+    g_save_files.erase(f);
+}
+
+}  // namespace
+
 void c_fopen(GuestCall &c) {
     std::string gpath = c.cstr(c.arg(0), 1024);
     std::string mode = c.cstr(c.arg(1), 16);
@@ -483,13 +531,35 @@ void c_fopen(GuestCall &c) {
     }
     c.log("fopen(\"%s\" [%s], \"%s\") -> %s (token=0x%08x)", gpath.c_str(), hpath.c_str(),
           mode.c_str(), f ? "OK" : "FAIL", token);
+    /* M0.8.55: persistencia y recursos observables en log.log. */
+    if (pvz2_event_log_enabled()) {
+        const bool save = is_save_path(gpath);
+        const bool writing = !read_only;
+        if (save) {
+            pvz2_event_log_printf("SAVE", writing ? "open_write" : "open_read",
+                                  "path=\"%s\" mode=\"%s\" result=%s token=0x%08x host=\"%s\"",
+                                  gpath.c_str(), mode.c_str(), f ? "OK" : "FAIL", token,
+                                  hpath.c_str());
+            if (f != nullptr && writing) track_save_file(f, gpath);
+        } else if (gpath.find("No_Backup") != std::string::npos) {
+            pvz2_event_log_printf("RESOURCE", "open",
+                                  "path=\"%s\" mode=\"%s\" result=%s token=0x%08x",
+                                  gpath.c_str(), mode.c_str(), f ? "OK" : "FAIL", token);
+        }
+    }
     c.set_result(token);
 }
 
 void c_fclose(GuestCall &c) {
     std::FILE *f = c.file(c.arg(0));
     if (f != nullptr) {
-        std::fclose(f);
+        const std::string save_path = tracked_save_path(f);
+        const int rc = std::fclose(f);
+        if (!save_path.empty()) {
+            untrack_save_file(f);
+            pvz2_event_log_printf("SAVE", "close", "path=\"%s\" result=%s",
+                                  save_path.c_str(), rc == 0 ? "OK" : "FAIL");
+        }
         std::lock_guard<std::mutex> lk(c.rt->files_lock);
         c.rt->host_files.erase(c.arg(0));
     }
@@ -517,6 +587,13 @@ void c_fwrite(GuestCall &c) {
     if (f != nullptr && size != 0 && total != 0 && c.in_bounds(src, (std::uint32_t)total)) {
         std::size_t put = std::fwrite(&c.img->mem[src], 1, (std::size_t)total, f);
         items = (std::uint32_t)(put / size);
+        const std::string save_path = tracked_save_path(f);
+        if (!save_path.empty()) {
+            pvz2_event_log_printf("SAVE", "write",
+                                  "path=\"%s\" bytes=%zu requested=%llu result=%s",
+                                  save_path.c_str(), put, (unsigned long long)total,
+                                  put == (std::size_t)total ? "OK" : "SHORT");
+        }
     }
     c.set_result(items);
 }

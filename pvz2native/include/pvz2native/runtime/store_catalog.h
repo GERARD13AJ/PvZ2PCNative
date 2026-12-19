@@ -12,14 +12,26 @@ namespace pvz2native::store_catalog {
  * engine parses it.
  *
  * The catalog is read from [store] catalog (or from <userdata>/store_catalog.ini
- * when the key is empty). If the catalog file is missing, a default catalog
- * with the original coin/gem products is generated there. The file assigns one
- * currency (coins or gems) and one price to each product market ID.
+ * when the key is empty). If the catalog file is missing, a default v2 catalog
+ * is generated there from the live schedule entries. Each line assigns one
+ * currency (coins or gems) and one price to a product market ID and may carry
+ * metadata: category, availability, type and exchange rule. Old v1 catalogs
+ * are backed up as store_catalog.ini.pre-v2.bak and regenerated once.
  *
- * Only products whose original schedule entry already uses coins or gems are
- * eligible. Premium / real-money entries (SoftCurrency != coins|gems or no
- * positive soft cost) are never changed, even if the catalog names them.
- * When no byte actually changes, the original RTON is left untouched.
+ * Native prices are preserved: products whose SKU suffix already encodes a
+ * coin/gem price (.g100 = 100 gems, .c5000 = 5000 coins, .g20 = 20 gems) keep
+ * their exact price. Mint-priced seasonal products (.m100/.m25) are left
+ * untouched. Active real-money products (Plants, Upgrades, Pinatas, coin and
+ * gem packs, sprouts) get one local virtual price (about 50/50 coins/gems by
+ * default). Conversions rewrite SoftCurrency/SoftCost/MaxPurchase and the SKU
+ * suffix (.g<price> or .c<price>) so the original store shows that price and
+ * delivers the product through its own flow. Coin packs cost gems and gem
+ * packs cost coins; no product uses two currencies.
+ *
+ * Only live schedule entries (always-on or in date) are touched; historical
+ * seasonal offers keep their original bytes. Unsupported/legacy categories
+ * remain refused even if the catalog names them. When no byte actually
+ * changes, the original RTON is left untouched.
  *
  * Returns true when the RTON bytes were rewritten in place. `buffer`/`size`
  * are a decompressed RSG buffer in guest memory. */

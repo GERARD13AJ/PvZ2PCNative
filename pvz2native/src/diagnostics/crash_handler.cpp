@@ -29,6 +29,8 @@
 #include <atomic>
 #include <cstdio>
 
+#include <pvz2native/diagnostics/event_log.h>
+
 namespace {
 
 const char *state_name(DWORD s) {
@@ -100,6 +102,9 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     std::printf("pvz2: [CRASH] host exception 0x%08lx at %p on thread %lu\n",
                 (unsigned long)er->ExceptionCode, er->ExceptionAddress,
                 (unsigned long)GetCurrentThreadId());
+    pvz2_event_log_printf("CRASH", "host_exception", "code=0x%08lx address=%p thread=%lu",
+                          (unsigned long)er->ExceptionCode, er->ExceptionAddress,
+                          (unsigned long)GetCurrentThreadId());
     if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
         const ULONG_PTR kind = er->ExceptionInformation[0];
         const void *target = reinterpret_cast<const void *>(er->ExceptionInformation[1]);
@@ -125,6 +130,8 @@ LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     }
 #endif
     std::fflush(stdout);
+    pvz2_event_log_footer("crash");
+    pvz2_event_log_flush();
     write_minidump(ep);
     std::fflush(stdout);
     return EXCEPTION_CONTINUE_SEARCH;

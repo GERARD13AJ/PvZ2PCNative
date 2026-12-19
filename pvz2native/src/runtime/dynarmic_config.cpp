@@ -26,6 +26,11 @@
 
 #include <pvz2native/config.h>
 #include <pvz2native/dex/dex.h>
+#include <pvz2native/diagnostics/event_log.h>
+#include <pvz2native/runtime/guest_trace.h>
+
+#include <dynarmic/frontend/A32/a32_ir_emitter.h>
+#include <dynarmic/frontend/A32/a32_types.h>
 
 namespace pvz2native {
 namespace runtime {
@@ -430,7 +435,46 @@ HeapLayout heap_layout_for(const pvz2_elf_image_t *img) {
     return layout;
 }
 
-/* --- Pvz2Env ---------------------------------------------------------------- */
+/* M0.8.66: runtime memory scanner for dynamic reverse engineering.
+ * Scans guest memory for a 32-bit value and prints matching addresses.
+ * Triggered by creating a file named "scan.request" in the working directory,
+ * with the target value in "scan_value.txt" (hex or decimal). */
+extern "C" void pvz2_mem_watch(std::uint32_t lo, std::uint32_t hi, std::uint32_t budget) {
+    if (hi <= lo) {
+        std::printf("pvz2: [watch] invalid range 0x%08x..0x%08x\n", lo, hi);
+        std::fflush(stdout);
+        return;
+    }
+    watch_arm(lo, hi, budget > 0 ? budget : 128);
+    std::printf("pvz2: [watch] armed on 0x%08x..0x%08x (budget=%u)\n", lo, hi, budget > 0 ? budget : 128);
+    std::fflush(stdout);
+}
+
+extern "C" void pvz2_mem_scan(std::uint32_t value) {
+    auto *img = g_image;
+    if (img == nullptr || img->mem == nullptr || img->mem_size == 0) {
+        std::printf("pvz2: [scan] no guest image loaded\n");
+        std::fflush(stdout);
+        return;
+    }
+    std::printf("pvz2: [scan] searching guest memory for value 0x%08x (%u)\n", value, value);
+    std::fflush(stdout);
+    unsigned count = 0;
+    const unsigned limit = 1000;
+    for (std::uint64_t addr = 0; addr + 4 <= img->mem_size && count < limit; addr += 4) {
+        std::uint32_t v = 0;
+        std::memcpy(&v, &img->mem[addr], 4);
+        if (v == value) {
+            std::printf("pvz2: [scan] match at guest 0x%08x\n", static_cast<unsigned>(addr));
+            ++count;
+        }
+    }
+    std::printf("pvz2: [scan] %u match(es) found%s\n", count,
+                count >= limit ? " (limit reached)" : "");
+    std::fflush(stdout);
+}
+
+
 
 void Pvz2Env::begin_call() {
     ticks_used = 0;
@@ -538,6 +582,143 @@ bool Pvz2Env::IsReadOnlyMemory(std::uint32_t vaddr) {
 std::optional<std::uint32_t> Pvz2Env::MemoryReadCode(std::uint32_t vaddr) {
     if (img != nullptr && vaddr < img->trampoline_base) return std::nullopt;
     return MemoryRead32(vaddr);
+}
+
+/* M0.8.56: host calls injected at a traced guest PC (see runtime/guest_trace.cpp).
+ * The guest registers are read as IR values and packed two per U64 argument, so
+ * the values are the ones live at that exact instruction (jit->Regs() is only
+ * guaranteed to hold the block-entry state while a translated block runs).
+ * Three calls per hook fill thread-local slots; the third one reads a bounded
+ * window of guest memory and writes one event. */
+namespace {
+thread_local std::uint32_t t_trace_regs[8];
+
+/* M0.8.57: text an argument register points to, if any. Tries, in order, a
+ * C string, a libc++ std::string (short: byte0 = size<<1, data at +1; long:
+ * size at +4, data pointer at +8) and an EASTL-style {begin, end} pair. Only
+ * printable ASCII of 2..120 bytes is accepted, so a random pointer rarely
+ * decodes. Reads are bounds-checked guest memory reads. */
+bool read_printable(Pvz2Env *env, std::uint32_t addr, std::uint32_t len, char *out) {
+    if (len < 2 || len > 120 || !env->in_bounds(addr, len)) return false;
+    for (std::uint32_t i = 0; i < len; ++i) {
+        const std::uint8_t c = env->MemoryRead8(addr + i);
+        if (c < 0x20 || c > 0x7e || c == '"') return false;
+        out[i] = static_cast<char>(c);
+    }
+    out[len] = '\0';
+    return true;
+}
+
+bool guest_text(Pvz2Env *env, std::uint32_t addr, char *out) {
+    if (addr < 0x1000 || !env->in_bounds(addr, 12)) return false;
+    /* C string */
+    std::uint32_t n = 0;
+    while (n < 121 && env->in_bounds(addr + n, 1)) {
+        const std::uint8_t c = env->MemoryRead8(addr + n);
+        if (c == 0) break;
+        if (c < 0x20 || c > 0x7e) {
+            n = 0;
+            break;
+        }
+        ++n;
+    }
+    if (n >= 3 && n <= 120 && read_printable(env, addr, n, out)) return true;
+    /* libc++ std::string */
+    const std::uint8_t b0 = env->MemoryRead8(addr);
+    if ((b0 & 1u) == 0) {
+        if (read_printable(env, addr + 1, b0 >> 1, out)) return true;
+    } else {
+        const std::uint32_t size = env->MemoryRead32(addr + 4);
+        const std::uint32_t data = env->MemoryRead32(addr + 8);
+        if (read_printable(env, data, size, out)) return true;
+    }
+    /* {begin, end} */
+    const std::uint32_t begin = env->MemoryRead32(addr), end = env->MemoryRead32(addr + 4);
+    if (end > begin && read_printable(env, begin, end - begin, out)) return true;
+    return false;
+}
+
+/* M0.8.57: class name of a C++ object from the game's own RTTI (Itanium ABI):
+ * object -> vtable; vtable[-1] -> type_info; type_info+4 -> mangled name such as
+ * "12ZombieCamel". Leading length digits are dropped. Bounds-checked reads. */
+bool guest_class_name(Pvz2Env *env, std::uint32_t obj, char *out) {
+    if (obj < 0x1000 || !env->in_bounds(obj, 4)) return false;
+    const std::uint32_t vt = env->MemoryRead32(obj);
+    if (vt < 0x1004 || !env->in_bounds(vt - 4, 4)) return false;
+    const std::uint32_t ti = env->MemoryRead32(vt - 4);
+    if (ti < 0x1000 || !env->in_bounds(ti + 4, 4)) return false;
+    std::uint32_t name = env->MemoryRead32(ti + 4);
+    if (name < 0x1000 || !env->in_bounds(name, 2)) return false;
+    while (env->in_bounds(name, 1)) {
+        const std::uint8_t c = env->MemoryRead8(name);
+        if (c < '0' || c > '9') break;
+        ++name;
+    }
+    std::uint32_t n = 0;
+    while (n < 100 && env->in_bounds(name + n, 1)) {
+        const std::uint8_t c = env->MemoryRead8(name + n);
+        if (c == 0) break;
+        if (c < 0x20 || c > 0x7e || c == '"') return false;
+        out[n++] = static_cast<char>(c);
+    }
+    out[n] = '\0';
+    return n >= 2;
+}
+
+void pvz2_guest_trace_host(std::uint64_t env_ptr, std::uint64_t key, std::uint64_t packed) {
+    auto *env = reinterpret_cast<Pvz2Env *>(env_ptr);
+    if (env == nullptr || env->img == nullptr) return;
+    const unsigned part = static_cast<unsigned>(key & 3u);
+    const unsigned id = static_cast<unsigned>(key >> 2);
+    t_trace_regs[part * 2] = static_cast<std::uint32_t>(packed);
+    t_trace_regs[part * 2 + 1] = static_cast<std::uint32_t>(packed >> 32);
+    if (part != 3) return;
+    std::uint32_t r[7] = {t_trace_regs[0], t_trace_regs[1], t_trace_regs[2], t_trace_regs[3],
+                          t_trace_regs[4], t_trace_regs[5], t_trace_regs[6]};
+    const std::uint32_t lr = t_trace_regs[7];
+    std::uint32_t m0[8] = {};
+    std::uint32_t m4[8] = {};
+    int n0 = 0, n4 = 0;
+    for (int i = 0; i < 8; ++i) {
+        const std::uint32_t a = r[0] + static_cast<std::uint32_t>(i) * 4u;
+        if (a < r[0] || !env->in_bounds(a, 4)) break;
+        m0[n0++] = env->MemoryRead32(a);
+    }
+    for (int i = 0; i < 8; ++i) {
+        const std::uint32_t a = r[4] + static_cast<std::uint32_t>(i) * 4u;
+        if (a < r[4] || !env->in_bounds(a, 4)) break;
+        m4[n4++] = env->MemoryRead32(a);
+    }
+    char text_buf[5][124];
+    const char *texts[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    for (int i = 0; i < 4; ++i)
+        if (guest_text(env, r[i], text_buf[i])) texts[i] = text_buf[i];
+    if (guest_class_name(env, r[0], text_buf[4])) texts[4] = text_buf[4];
+    pvz2_guest_trace_event(id, static_cast<unsigned>(env->img->so_base), lr, r, 7, m0, n0, m4,
+                           n4, texts);
+}
+}  // namespace
+
+bool Pvz2Env::PreCodeReadHook(bool /*is_thumb*/, std::uint32_t pc,
+                              Dynarmic::A32::IREmitter &ir) {
+    if (img != nullptr && pvz2_guest_trace_enabled()) {
+        const std::uint32_t va = pc - static_cast<std::uint32_t>(img->so_base);
+        unsigned id = 0;
+        if (pvz2_guest_trace_lookup(va, &id)) {
+            using Dynarmic::A32::Reg;
+            const Dynarmic::IR::U64 env = ir.Imm64(reinterpret_cast<std::uint64_t>(this));
+            const std::uint64_t key = static_cast<std::uint64_t>(id) * 4u;
+            const auto p0 = ir.Pack2x32To1x64(ir.GetRegister(Reg::R0), ir.GetRegister(Reg::R1));
+            const auto p1 = ir.Pack2x32To1x64(ir.GetRegister(Reg::R2), ir.GetRegister(Reg::R3));
+            const auto p2 = ir.Pack2x32To1x64(ir.GetRegister(Reg::R4), ir.GetRegister(Reg::R5));
+            const auto p3 = ir.Pack2x32To1x64(ir.GetRegister(Reg::R6), ir.GetRegister(Reg::LR));
+            ir.CallHostFunction(&pvz2_guest_trace_host, env, ir.Imm64(key + 0), p0);
+            ir.CallHostFunction(&pvz2_guest_trace_host, env, ir.Imm64(key + 1), p1);
+            ir.CallHostFunction(&pvz2_guest_trace_host, env, ir.Imm64(key + 2), p2);
+            ir.CallHostFunction(&pvz2_guest_trace_host, env, ir.Imm64(key + 3), p3);
+        }
+    }
+    return true;
 }
 
 void Pvz2Env::InterpreterFallback(std::uint32_t pc, size_t num_instructions) {
@@ -721,12 +902,16 @@ void Pvz2Env::handle_import_call(std::uint32_t idx) {
             trace::set(false);
             std::printf("pvz2: reached the trace limit (%u calls in this guest call) -- tracing "
                         "off, execution continues\n", kTraceCallLimit);
+            pvz2_event_log_printf("IMPORT", "trace_limit", "limit=%u", kTraceCallLimit);
             std::fflush(stdout);
         } else {
             std::lock_guard<std::mutex> lg(rt->log_lock);
             std::printf("pvz2: import call #%u -> %s(r0=0x%08x, r1=0x%08x, r2=0x%08x, r3=0x%08x) "
                         "lr=0x%08x\n",
                         import_calls, name, regs[0], regs[1], regs[2], regs[3], regs[14]);
+            pvz2_event_log_printf("IMPORT", name,
+                                  "call=%u r0=0x%08x r1=0x%08x r2=0x%08x r3=0x%08x lr=0x%08x",
+                                  import_calls, regs[0], regs[1], regs[2], regs[3], regs[14]);
         }
     }
 
@@ -1916,12 +2101,28 @@ void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
     setup.lr = img->trampoline_base;
     setup.entry_pc = entry_addr;
     apply_call_setup(ctx.jit, ctx.env, img, setup);
+    /* M0.8.55 deep mode: record the arguments the host gives to the game call. */
+    if (pvz2_event_log_mode() == PVZ2_EVENT_LOG_DEEP) {
+        pvz2_event_log_printf("NATIVE", "args",
+                              "call=%s offset=0x%llx entry=0x%08x r0=0x%08x r1=0x%08x r2=0x%08x "
+                              "r3=0x%08x stack_args=%zu lr=0x%08x",
+                              label, (unsigned long long)offset, entry_addr, setup.r0, setup.r1,
+                              setup.r2, setup.r3, setup.stack_args.size(), setup.lr);
+    }
 
     auto t0 = std::chrono::steady_clock::now();
     Dynarmic::HaltReason hr = run_jit_sliced(ctx.jit, ctx.env);
     const double ms = ms_since(t0);
     g_last_call_stats = {ctx.env.import_calls, ctx.env.jni_calls, ctx.env.ticks_used, ms,
                          ctx.jit.Regs()[0]};
+    /* M0.8.54: every native game function the host calls (lifecycle and each
+     * onDrawFrame) goes into the real-time log with its result and cost. */
+    pvz2_event_log_printf("NATIVE", label,
+                          "offset=0x%llx result=0x%08x guest_ms=%.3f imports=%u jni=%u ticks=%llu "
+                          "returned=%d halt_reason=0x%08x",
+                          (unsigned long long)offset, ctx.jit.Regs()[0], ms, ctx.env.import_calls,
+                          ctx.env.jni_calls, (unsigned long long)ctx.env.ticks_used,
+                          ctx.jit.Regs()[13] == setup.sp ? 1 : 0, static_cast<unsigned>(hr));
     if (import_profile_on()) {
         if (ms >= 1000.0) {
             dump_import_profile(img, label, ms);

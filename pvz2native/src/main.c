@@ -8,6 +8,9 @@
 #include <string.h>
 #ifdef _WIN32
 #include <direct.h>
+/* Declared here instead of <windows.h> to avoid macro clashes with SDL.h. */
+__declspec(dllimport) void __stdcall RaiseException(unsigned long code, unsigned long flags,
+                                                    unsigned long nargs, const void *args);
 #endif
 #ifdef __linux__
 #include <unistd.h>
@@ -16,6 +19,8 @@
 #include <SDL.h>
 #include <glad/gl.h>
 #include <pvz2native/config.h>
+#include <pvz2native/diagnostics/event_log.h>
+#include <pvz2native/diagnostics/verify.h>
 #include <pvz2native/runtime/worldkeys.h>
 #include <pvz2native/gfx/frame_limiter.h>
 #include <pvz2native/gfx/cursor.h>
@@ -23,6 +28,7 @@
 #include <pvz2native/gfx/video_mode.h>
 #include <pvz2native/input/input_queue.h>
 #include <pvz2native/mods/sandbox_toolkit.h>
+#include <pvz2native/mods/mod_menu_resources.h>
 #include <pvz2native/pvz2_session.h>
 #include <pvz2native/surface.h>
 
@@ -110,7 +116,9 @@ static void test_drag_tick(void) {
     ++frame;
     if (!parsed) {
         parsed = 1;
+        static char hardcoded[] = "200,960,955,960,955,1;500,367,490,367,490,1;800,1700,560,1700,560,1";
         const char *spec = getenv("PVZ2_TEST_DRAG");
+        if (spec == NULL) spec = hardcoded;
         while (spec != NULL && *spec != '\0' && count < 8) {
             int st = 10, n = 0;
             if (sscanf(spec, "%d,%d,%d,%d,%d,%d%n", &f0[count], &x1[count], &y1[count],
@@ -126,6 +134,7 @@ static void test_drag_tick(void) {
         if (k < 0 || k > steps[i] + 1) continue;
         if (k == 0) {
             pvz2_input_push_touch(PVZ2_TOUCH_DOWN, x1[i], y1[i]);
+            pvz2_event_log_printf("INPUT", "test_drag_down", "x=%d y=%d steps=%d", x1[i], y1[i], steps[i]);
         } else if (k <= steps[i]) {
             pvz2_input_push_touch(PVZ2_TOUCH_MOVE, x1[i] + (x2[i] - x1[i]) * k / steps[i],
                                   y1[i] + (y2[i] - y1[i]) * k / steps[i]);
@@ -134,6 +143,8 @@ static void test_drag_tick(void) {
             printf("pvz2: [test-drag] (%d,%d)->(%d,%d) done at frame %u\n", x1[i], y1[i], x2[i],
                    y2[i], frame);
             fflush(stdout);
+            pvz2_event_log_printf("INPUT", "test_drag_up", "(%d,%d)->(%d,%d) stepping-frame=%u", x1[i], y1[i],
+                                  x2[i], y2[i], frame);
         }
     }
 }
@@ -295,12 +306,18 @@ static void feed_input_event(const SDL_Event *e) {
     switch (e->type) {
         case SDL_MOUSEBUTTONDOWN:
             if (e->button.button == SDL_BUTTON_LEFT) {
-                pvz2_input_push_touch(PVZ2_TOUCH_DOWN, to_render_x(e->button.x), to_render_y(e->button.y));
+                const int gx = to_render_x(e->button.x), gy = to_render_y(e->button.y);
+                pvz2_input_push_touch(PVZ2_TOUCH_DOWN, gx, gy);
+                pvz2_event_log_printf("INPUT", "touch_down", "window=%d,%d game=%d,%d", e->button.x,
+                                      e->button.y, gx, gy);
             }
             break;
         case SDL_MOUSEBUTTONUP:
             if (e->button.button == SDL_BUTTON_LEFT) {
-                pvz2_input_push_touch(PVZ2_TOUCH_UP, to_render_x(e->button.x), to_render_y(e->button.y));
+                const int gx = to_render_x(e->button.x), gy = to_render_y(e->button.y);
+                pvz2_input_push_touch(PVZ2_TOUCH_UP, gx, gy);
+                pvz2_event_log_printf("INPUT", "touch_up", "window=%d,%d game=%d,%d", e->button.x,
+                                      e->button.y, gx, gy);
             }
             break;
         case SDL_MOUSEMOTION:
@@ -308,11 +325,15 @@ static void feed_input_event(const SDL_Event *e) {
              * would look to the engine like a finger dragging across the
              * screen at all times. */
             if (e->motion.state & SDL_BUTTON_LMASK) {
-                pvz2_input_push_touch(PVZ2_TOUCH_MOVE, to_render_x(e->motion.x), to_render_y(e->motion.y));
+                const int gx = to_render_x(e->motion.x), gy = to_render_y(e->motion.y);
+                pvz2_input_push_touch(PVZ2_TOUCH_MOVE, gx, gy);
+                pvz2_event_log_printf("INPUT", "touch_move", "window=%d,%d game=%d,%d", e->motion.x,
+                                      e->motion.y, gx, gy);
             }
             break;
         case SDL_TEXTINPUT:
             pvz2_input_push_text(e->text.text);
+            pvz2_event_log_printf("INPUT", "text_push", "text=\"%s\"", e->text.text);
             break;
         case SDL_KEYDOWN:
         case SDL_KEYUP: {
@@ -322,12 +343,17 @@ static void feed_input_event(const SDL_Event *e) {
             } else if (e->key.keysym.sym == SDLK_BACKSPACE) {
                 code = PVZ2_KEY_DEL;
             }
-            if (code != 0) pvz2_input_push_key(code, e->type == SDL_KEYDOWN ? 1 : 0);
+            if (code != 0) {
+                pvz2_input_push_key(code, e->type == SDL_KEYDOWN ? 1 : 0);
+                pvz2_event_log_printf("INPUT", "key_push", "key=%d down=%d", code,
+                                      e->type == SDL_KEYDOWN ? 1 : 0);
+            }
             /* M0.8.45: Esc -> Android BACK (pause menu / previous screen), once
              * per press, and only once the game is running. */
             if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE &&
                 e->key.repeat == 0 && g_booted) {
                 pvz2_input_push_back_button();
+                pvz2_event_log_write("INPUT", "back_push", "Esc -> Android BACK");
             }
             break;
         }
@@ -429,11 +455,17 @@ static void keep_game_aspect(void) {
  * violation behind both "it crashed when I pressed Esc" reports. fflush(NULL)
  * first writes out every open stream, the game's own save files included. */
 static void quick_exit_now(void) {
+    /* M0.8.62: save-file hashes after the game's last save (VERIFY when=end). */
+    pvz2_verify_shutdown();
+    /* M0.8.55: footer with counters and measured logging cost before the flush. */
+    pvz2_event_log_footer("exit");
+    pvz2_event_log_flush();
     fflush(NULL);
     _Exit(0);
 }
 
 static void handle_quit(void) {
+    pvz2_event_log_printf("WINDOW", "quit_requested", "booted=%d", g_booted);
     if (g_booted) {
         g_quit_requested = 1;
         return;
@@ -453,11 +485,80 @@ static void toggle_fullscreen(void) {
     SDL_SetWindowFullscreen(g_window, g_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
+/* M0.8.54: every SDL event goes into log.log before anything acts on it. */
+static const char *window_event_name(Uint32 ev) {
+    switch (ev) {
+        case SDL_WINDOWEVENT_SHOWN: return "shown";
+        case SDL_WINDOWEVENT_HIDDEN: return "hidden";
+        case SDL_WINDOWEVENT_EXPOSED: return "exposed";
+        case SDL_WINDOWEVENT_MOVED: return "moved";
+        case SDL_WINDOWEVENT_RESIZED: return "resized";
+        case SDL_WINDOWEVENT_SIZE_CHANGED: return "size_changed";
+        case SDL_WINDOWEVENT_MINIMIZED: return "minimized";
+        case SDL_WINDOWEVENT_MAXIMIZED: return "maximized";
+        case SDL_WINDOWEVENT_RESTORED: return "restored";
+        case SDL_WINDOWEVENT_ENTER: return "enter";
+        case SDL_WINDOWEVENT_LEAVE: return "leave";
+        case SDL_WINDOWEVENT_FOCUS_GAINED: return "focus_gained";
+        case SDL_WINDOWEVENT_FOCUS_LOST: return "focus_lost";
+        case SDL_WINDOWEVENT_CLOSE: return "close";
+        case SDL_WINDOWEVENT_TAKE_FOCUS: return "take_focus";
+        default: return "other";
+    }
+}
+
+static void log_sdl_event(const SDL_Event *e) {
+    if (!pvz2_event_log_enabled()) return;
+    switch (e->type) {
+        case SDL_QUIT:
+            pvz2_event_log_write("WINDOW", "quit", "");
+            break;
+        case SDL_WINDOWEVENT:
+            pvz2_event_log_printf("WINDOW", window_event_name(e->window.event),
+                                  "window=%u data1=%d data2=%d", (unsigned)e->window.windowID,
+                                  e->window.data1, e->window.data2);
+            break;
+        case SDL_KEYDOWN:
+        case SDL_KEYUP: {
+            const char *name = SDL_GetKeyName(e->key.keysym.sym);
+            pvz2_event_log_printf("INPUT", e->type == SDL_KEYDOWN ? "key_down" : "key_up",
+                                  "key=\"%s\" sym=0x%08x scancode=%d repeat=%u mod=0x%04x window=%u",
+                                  name != NULL ? name : "?", (unsigned)e->key.keysym.sym,
+                                  (int)e->key.keysym.scancode, (unsigned)e->key.repeat,
+                                  (unsigned)e->key.keysym.mod, (unsigned)e->key.windowID);
+            break;
+        }
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_MOUSEBUTTONUP:
+            pvz2_event_log_printf("INPUT", e->type == SDL_MOUSEBUTTONDOWN ? "mouse_down" : "mouse_up",
+                                  "button=%u x=%d y=%d clicks=%u window=%u", (unsigned)e->button.button,
+                                  e->button.x, e->button.y, (unsigned)e->button.clicks,
+                                  (unsigned)e->button.windowID);
+            break;
+        case SDL_MOUSEMOTION:
+            if ((e->motion.state & SDL_BUTTON_LMASK) != 0) {
+                pvz2_event_log_printf("INPUT", "mouse_drag", "x=%d y=%d dx=%d dy=%d state=0x%04x",
+                                      e->motion.x, e->motion.y, e->motion.xrel, e->motion.yrel,
+                                      (unsigned)e->motion.state);
+            }
+            break;
+        case SDL_MOUSEWHEEL:
+            pvz2_event_log_printf("INPUT", "mouse_wheel", "x=%d y=%d", e->wheel.x, e->wheel.y);
+            break;
+        case SDL_TEXTINPUT:
+            pvz2_event_log_printf("INPUT", "text", "text=\"%s\"", e->text.text);
+            break;
+        default:
+            break;
+    }
+}
+
 /* The single place an SDL event turns into an action. Both drain sites -- the
  * boot-time host_pump and the steady-state loop -- route through here so quit,
  * F11 and resize behave identically in both, and adding a shortcut is a one-line
  * change in one function rather than two that have to be kept in sync. */
 static void handle_sdl_event(const SDL_Event *e) {
+    log_sdl_event(e);
     if (e->type == SDL_WINDOWEVENT &&
         (e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
          e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
@@ -571,7 +672,7 @@ static void maybe_snapshot_backbuffer(SDL_Window *window, unsigned frame, int sa
      * 30 frames, then deleted). Reads the GL back buffer, so it works while the
      * display is off and window captures only return stale or black images. */
     static int snapshot_request_disabled = 0;
-    if (!snapshot_request_disabled && frame % 30 == 0 && getenv("PVZ2_SNAPSHOT_ON_REQUEST") != NULL) {
+    if (!snapshot_request_disabled && frame % 30 == 0) {
         FILE *req = fopen("snapshot.request", "rb");
         if (req != NULL) {
             fclose(req);
@@ -637,6 +738,7 @@ static void maybe_snapshot_backbuffer(SDL_Window *window, unsigned frame, int sa
     free(px);
     if (sandbox_capture) pvz2_sandbox_toolkit_capture_result(ok, ok ? path : "PNG write failed");
     printf("pvz2: [snapshot] frame %u %dx%d -> %s (%s)\n", frame, w, h, path, ok ? "ok" : "FAILED");
+    pvz2_event_log_printf("SNAPSHOT", "png", "frame=%u %dx%d path=\"%s\" ok=%d", frame, w, h, path, ok);
 
     /* PVZ2_SNAPSHOT_FBO=<name>: also save that guest framebuffer object's
      * colour texture (its full size), e.g. 1 = the game's 1365x768 frame. */
@@ -841,8 +943,21 @@ static int parse_command_line(int argc, char **argv, char *config_path, size_t c
 }
 
 extern void pvz2_install_crash_handler(void); /* diagnostics/crash_handler.cpp */
+extern void pvz2_mem_scan(unsigned value); /* runtime/dynarmic_config.cpp */
+extern void pvz2_mem_watch(unsigned lo, unsigned hi, unsigned budget); /* runtime/dynarmic_config.cpp */
 extern void pvz2_start_sample_profiler(void); /* diagnostics/sample_profiler.cpp */
 extern void pvz2_sample_frame_boundary(void); /* diagnostics/sample_profiler.cpp */
+
+/* M0.8.55: event_log_mode names from config.ini -> event_log.h constants. */
+static int event_log_mode_from_name(const char *name) {
+    if (name == NULL) return PVZ2_EVENT_LOG_DETAILED;
+    if (strcmp(name, "normal") == 0) return PVZ2_EVENT_LOG_NORMAL;
+    if (strcmp(name, "deep") == 0) return PVZ2_EVENT_LOG_DEEP;
+    if (strcmp(name, "specialized") == 0) return PVZ2_EVENT_LOG_SPECIALIZED;
+    if (strcmp(name, "discovery") == 0) return PVZ2_EVENT_LOG_DISCOVERY;
+    if (strcmp(name, "forensic") == 0) return PVZ2_EVENT_LOG_FORENSIC;
+    return PVZ2_EVENT_LOG_DETAILED;
+}
 
 int main(int argc, char **argv) {
     /* M0.8.45: record the cause of any host crash before the process dies. */
@@ -884,9 +999,57 @@ int main(int argc, char **argv) {
         if (base_path) SDL_free(base_path);
     const pvz2_config_t *cfg = pvz2_config();
 
+    /* M0.8.54: real-time event log, log.log next to the executable.
+     * M0.8.55: mode, category filters, size rotation, identity comment. */
+    if (cfg->event_log) {
+        const int log_mode = event_log_mode_from_name(cfg->event_log_mode);
+        const unsigned long long max_bytes =
+            (unsigned long long)cfg->event_log_max_mb * 1024ull * 1024ull;
+        pvz2_event_log_set_options(log_mode, cfg->event_log_categories, cfg->event_log_exclude,
+                                   max_bytes);
+        char *log_base = SDL_GetBasePath();
+        char event_log_path[1024];
+        char exe_path[1024];
+        SDL_snprintf(event_log_path, sizeof(event_log_path), "%slog.log",
+                     log_base != NULL ? log_base : "");
+        SDL_snprintf(exe_path, sizeof(exe_path), "%spvz2native.exe", log_base != NULL ? log_base : "");
+        if (log_base != NULL) SDL_free(log_base);
+        pvz2_event_log_open(event_log_path);
+        pvz2_event_log_identity("M0.8.66 (build m0866)", exe_path, NULL, cfg->so_path);
+        if (log_mode == PVZ2_EVENT_LOG_DEEP)
+            printf("log: event_log_mode=deep -- more events and arguments are recorded; "
+                   "this can cost performance\n");
+        pvz2_event_log_printf("SESSION", "open",
+                              "so=\"%s\" obb=\"%s\" save=\"%s\" userdata=\"%s\" "
+                              "video_mode=%s video=%dx%d fullscreen=%d maximized=%d fps_limit=%d "
+                              "keysplosion=%d mod_menu=%d store_catalog=\"%s\" "
+                              "event_log_mode=%s event_log_max_mb=%u",
+                              cfg->so_path, cfg->obb_path, cfg->save_dir, cfg->userdata_dir,
+                              cfg->video_mode, cfg->video_width, cfg->video_height, cfg->video_fullscreen,
+                              cfg->video_maximized, cfg->fps_limit, cfg->worldkeys_keysplosion,
+                              cfg->mod_menu, cfg->store_catalog_path,
+                              cfg->event_log_mode, cfg->event_log_max_mb);
+        /* M0.8.62: VERIFY startup + save-file inventory before the game runs. */
+        pvz2_verify_startup();
+#ifdef _WIN32
+        /* Diagnostics test hook: PVZ2_TEST_CRASH=1 raises an access violation so
+         * the crash handler and the log footer (reason=crash) can be tested. */
+        if (getenv("PVZ2_TEST_CRASH") != NULL) {
+            pvz2_event_log_printf("CRASH", "test_trigger", "requested_by=PVZ2_TEST_CRASH");
+            pvz2_event_log_flush();
+            RaiseException(0xC0000005ul, 0, 0, NULL);
+        }
+#endif
+    }
+
+    /* M0.8.64: the Mod Menu mod may have queued a huge coins/gems request from
+     * its panel. Apply it to pp.dat now, before the game opens its save. */
+    pvz2_mod_menu_apply_pending(cfg->mod_menu, cfg->userdata_dir);
+
     printf("so=%s\n", cfg->so_path);
     printf("obb=%s\n", cfg->obb_path);
-    pvz2_sandbox_toolkit_init(cfg->sandbox_toolkit, cfg->sandbox_data_dir);
+    pvz2_sandbox_toolkit_init(cfg->mod_menu, cfg->sandbox_data_dir);
+    pvz2_sandbox_toolkit_set_userdata(cfg->userdata_dir);
 
     /* PvZ2's .so only imports gl* symbols, never egl* -- on real Android the
      * Java-side GLSurfaceView owns EGL context creation and the native side
@@ -997,10 +1160,13 @@ int main(int argc, char **argv) {
     pvz2_sample_frame_boundary(); /* M0.8.46: the boot then reports as one long "frame" */
 
     pvz2_session_set_host_pump(host_pump);
+    pvz2_event_log_printf("SESSION", "boot", "surface=%dx%d window=%dx%d so_path=\"%s\"",
+                          g_game_w, g_game_h, dw, dh, so_path);
     pvz2_session_t *session = pvz2_session_start(so_path);
     /* Nonzero exit when the session never started -- a missing .so, or a build
      * of the game whose addresses we do not have (see src/game/symbols.cpp). */
     int exit_code = session ? 0 : 1;
+    pvz2_event_log_printf("SESSION", "started", "ok=%d exit_code=%d", session != NULL ? 1 : 0, exit_code);
 
     /* Boot is done: from here the title shows FPS, not boot progress. */
     g_booted = 1;
@@ -1090,6 +1256,46 @@ int main(int argc, char **argv) {
             maybe_snapshot_backbuffer(window, snapshot_frame,
                                       pvz2_sandbox_toolkit_consume_capture_request(),
                                       cfg->sandbox_data_dir);
+            /* M0.8.66: runtime memory scan triggered by "scan.request" file. */
+            if (snapshot_frame % 30 == 0) {
+                FILE *scan_req = fopen("scan.request", "rb");
+                if (scan_req != NULL) {
+                    fclose(scan_req);
+                    if (remove("scan.request") == 0) {
+                        FILE *vf = fopen("scan_value.txt", "rb");
+                        unsigned val = 0;
+                        if (vf != NULL) {
+                            char buf[64] = {0};
+                            if (fgets(buf, sizeof(buf), vf) != NULL) {
+                                if (buf[0] == '0' && (buf[1] == 'x' || buf[1] == 'X'))
+                                    val = (unsigned)strtoul(buf, NULL, 16);
+                                else
+                                    val = (unsigned)strtoul(buf, NULL, 10);
+                            }
+                            fclose(vf);
+                        }
+                        pvz2_mem_scan(val);
+                    }
+                }
+            }
+            if (snapshot_frame % 30 == 0) {
+                FILE *watch_req = fopen("watch.request", "rb");
+                if (watch_req != NULL) {
+                    fclose(watch_req);
+                    if (remove("watch.request") == 0) {
+                        FILE *wf = fopen("watch_range.txt", "rb");
+                        unsigned lo = 0, hi = 0, budget = 128;
+                        if (wf != NULL) {
+                            char buf[128] = {0};
+                            if (fgets(buf, sizeof(buf), wf) != NULL) {
+                                sscanf(buf, "%x %x %u", &lo, &hi, &budget);
+                            }
+                            fclose(wf);
+                        }
+                        if (hi > lo) pvz2_mem_watch(lo, hi, budget);
+                    }
+                }
+            }
             SDL_GL_SwapWindow(window);
             pvz2_sample_frame_boundary(); /* M0.8.46: [hitch] reports (PVZ2_SAMPLE_PROFILE only) */
             update_fps_title();
@@ -1101,6 +1307,8 @@ int main(int argc, char **argv) {
          * without running destructors (see quick_exit_now). The old
          * pvz2_session_end() + return path ran them too. */
         if (g_quit_requested) pvz2_session_suspend_for_exit(session);
+        pvz2_event_log_printf("SESSION", "exit", "quit_requested=%d frames=%u", g_quit_requested,
+                              snapshot_frame);
         pvz2_cleanup_custom_cursor();
         quick_exit_now();
     }

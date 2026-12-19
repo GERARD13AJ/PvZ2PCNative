@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Windows;
 
@@ -53,6 +55,27 @@ public partial class App : Application
                 "PVZ 2 PC Native",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
+            Shutdown();
+            return;
+        }
+
+        int selfUpdate = Array.IndexOf(e.Args, "--self-update-test");
+        if (selfUpdate >= 0 && selfUpdate + 1 < e.Args.Length)
+        {
+            string source = e.Args[selfUpdate + 1];
+            string currentExe = Process.GetCurrentProcess().MainModule!.FileName!;
+            string staging = Path.Combine(Path.GetDirectoryName(currentExe)!, "PendingUpdate");
+            try
+            {
+                LauncherSelfUpdate.StageAndRestart(source, currentExe, staging, out _);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("No se pudo preparar la auto-actualización: " + ex.Message,
+                    "PVZ 2 PC Native", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
             Shutdown();
             return;
         }

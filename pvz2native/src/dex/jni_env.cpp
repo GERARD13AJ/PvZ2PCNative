@@ -16,6 +16,7 @@
  */
 
 #include <pvz2native/dex/dex.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/dex/hooks/android_platform.h>
 #include <pvz2native/dex/hooks/glue_csdk.h>
 #include <pvz2native/dex/hooks/gluads_bridge.h>
@@ -215,6 +216,10 @@ void dispatch_call(GuestCall &c, std::uint32_t thiz, char ret_kind, std::uint64_
     if (c.rt->lookup_method(method_id, class_name, method_name)) {
         MethodHook hook = hook_table().find(class_name, method_name);
         census_record(class_name, method_name, ret_kind, hook != nullptr);
+        if (pvz2_event_log_enabled()) {
+            pvz2_event_log_printf("JAVA", method_name.c_str(), "class=%s hooked=%d ret=%c",
+                                  class_name.c_str(), hook != nullptr ? 1 : 0, ret_kind);
+        }
         if (hook) {
             hook(call);
         } else if (ret_kind == 'o') {
@@ -253,6 +258,7 @@ void dispatch_call(GuestCall &c, std::uint32_t thiz, char ret_kind, std::uint64_
     } else {
         std::lock_guard<std::mutex> lk(g_census_lock);
         ++g_unresolved;
+        pvz2_event_log_printf("JAVA", "unresolved", "method_id=0x%08x ret=%c", method_id, ret_kind);
     }
 
     if (ret_kind == 'l') {

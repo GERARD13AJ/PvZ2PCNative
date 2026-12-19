@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace Pvz2Pc.Launcher;
@@ -18,6 +19,71 @@ public sealed class LauncherState
 /* Written to the session config.ini every time a game is launched. Every
  * PC-only extra can be switched off here (user request: toggles for every
  * new feature). Keys map 1:1 to pvz2native's config.cpp. */
+/* M0.8.65 / 0.3.6: per-profile local exchange rates plus the shared parser
+ * and the cycle analysis shown in the Launcher UI. */
+public sealed class ExchangeRates
+{
+    public long CoinCost { get; set; } = GameSettings.DefaultExchangeCoinCost;
+    public long GemGain { get; set; } = GameSettings.DefaultExchangeGemGain;
+    public long GemCost { get; set; } = GameSettings.DefaultExchangeGemCost;
+    public long CoinGain { get; set; } = GameSettings.DefaultExchangeCoinGain;
+
+    public void Normalize()
+    {
+        CoinCost = GameSettings.NormalizeRate(CoinCost, GameSettings.DefaultExchangeCoinCost);
+        GemGain = GameSettings.NormalizeRate(GemGain, GameSettings.DefaultExchangeGemGain);
+        GemCost = GameSettings.NormalizeRate(GemCost, GameSettings.DefaultExchangeGemCost);
+        CoinGain = GameSettings.NormalizeRate(CoinGain, GameSettings.DefaultExchangeCoinGain);
+    }
+
+    public ExchangeRates Clone() => new()
+    {
+        CoinCost = CoinCost, GemGain = GemGain, GemCost = GemCost, CoinGain = CoinGain
+    };
+
+    /* Strict parser for the four rate fields: whole numbers from 1 to
+     * 2,147,483,647 only. Empty text, signs, decimals, commas, letters and
+     * values above the game's signed 32-bit limit are rejected. */
+    public static bool TryParseAmount(string? text, out long value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+        if (!long.TryParse(text.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out long parsed))
+            return false;
+        if (parsed <= 0 || parsed > SaveExchange.MaxBalance)
+            return false;
+        value = parsed;
+        return true;
+    }
+
+    /* Consequence of using both configured directions one after the other.
+     * The balances are capped at int32 max, so a profitable cycle cannot grow
+     * without limit, but repeating it raises the balance up to the cap.
+     * decimal prevents overflow when all four rates are at the maximum. */
+    public ExchangeCycleInfo AnalyzeCycle()
+    {
+        Normalize();
+        decimal cost = (decimal)CoinCost * GemCost;
+        decimal gain = (decimal)GemGain * CoinGain;
+        decimal factor = cost == 0m ? 0m : gain / cost;
+        long fullCycles = GemGain / GemCost;
+        decimal coinsAfterCycle = (decimal)fullCycles * CoinGain;
+        long leftoverGems = GemGain % GemCost;
+        string example = $"{CoinCost:N0} monedas → {GemGain:N0} gemas → {coinsAfterCycle:N0} monedas" +
+            (leftoverGems > 0 ? $" y {leftoverGems:N0} gemas" : "");
+        bool profitable = gain > cost;
+        string summary = profitable
+            ? $"CICLO RENTABLE: {example}. Cada ronda completa multiplica las monedas por {factor.ToString("0.####", CultureInfo.InvariantCulture)}; el saldo sube hasta el máximo de {SaveExchange.MaxBalance:N0}."
+            : gain == cost
+                ? $"Ciclo neutro: {example}. No gana ni pierde monedas."
+                : $"Ciclo sin ganancia: {example}. Pierdes monedas al completar la ronda.";
+        return new ExchangeCycleInfo(profitable, factor, summary, example);
+    }
+}
+
+public sealed record ExchangeCycleInfo(bool IsProfitable, decimal Factor, string Summary, string Example);
+
 public sealed class GameSettings
 {
     public bool Maximized { get; set; } = true;     /* [video] maximized */
@@ -40,8 +106,8 @@ public sealed class GameSettings
     public string ActiveDataMod { get; set; } = "";
     /* M0.8.48: the two local exchanges between the game's own currencies
      * (launcher buttons). Defaults keep a 100 coins = 1 gem purchase rate and
-     * sell gems at 80 coins each; buying and selling back always loses value,
-     * so repeated conversions can never multiply resources. */
+     * sell gems at 80 coins each. M0.8.61: the four rates are free: any
+     * positive whole amount is accepted in both directions. */
     public const long DefaultExchangeCoinCost = 1000;
     public const long DefaultExchangeGemGain = 10;
     public const long DefaultExchangeGemCost = 10;
@@ -69,20 +135,24 @@ public sealed class GameSettings
         if (WindowHeight < 0) WindowHeight = 0;
         if ((WindowWidth == 0) != (WindowHeight == 0)) { WindowWidth = 0; WindowHeight = 0; }
         if (WindowWidth == 0) MaximizeAfterBoot = false;
-        const long maxRate = 100_000_000;
-        bool badExchange = ExchangeCoinCost <= 0 || ExchangeGemGain <= 0 ||
-                           ExchangeGemCost <= 0 || ExchangeCoinGain <= 0 ||
-                           ExchangeCoinCost > maxRate || ExchangeGemGain > maxRate ||
-                           ExchangeGemCost > maxRate || ExchangeCoinGain > maxRate ||
-                           ExchangeCoinCost * ExchangeGemCost < ExchangeCoinGain * ExchangeGemGain;
-        if (badExchange)
-        {
-            ExchangeCoinCost = DefaultExchangeCoinCost;
-            ExchangeGemGain = DefaultExchangeGemGain;
-            ExchangeGemCost = DefaultExchangeGemCost;
-            ExchangeCoinGain = DefaultExchangeCoinGain;
-        }
+        /* M0.8.61: any positive whole amount is valid in either direction. Only a
+         * zero or negative value falls back to the default for that field, so a
+         * bad field never discards the other three. Values above the game's
+         * signed 32-bit balance limit are clamped to that limit so an exchange
+         * cannot wrap the balance to a negative number. SaveExchange checks the
+         * balances and overflow when the player actually presses the button. */
+        ExchangeCoinCost = NormalizeRate(ExchangeCoinCost, DefaultExchangeCoinCost);
+        ExchangeGemGain = NormalizeRate(ExchangeGemGain, DefaultExchangeGemGain);
+        ExchangeGemCost = NormalizeRate(ExchangeGemCost, DefaultExchangeGemCost);
+        ExchangeCoinGain = NormalizeRate(ExchangeCoinGain, DefaultExchangeCoinGain);
     }
+
+    /* M0.8.65 / 0.3.6: one place for the rate limit shared by the global
+     * settings and the per-profile rates. A zero or negative value falls back
+     * to its default; anything above int32 max is clamped so an exchange can
+     * never overflow the game's signed 32-bit balances. */
+    public static long NormalizeRate(long value, long fallback) =>
+        value <= 0 ? fallback : value > SaveExchange.MaxBalance ? SaveExchange.MaxBalance : value;
 
     /* One place for the five presets, so the UI and the saved state cannot
      * disagree. Only settings the engine really honours are changed: render
@@ -144,8 +214,15 @@ public sealed class PlayerProfile
     public bool Archived { get; set; }
     public string PreferredBuildId { get; set; } = "";
     public string PreferredEngineRuntimeId { get; set; } = "";
-    /* Local host-side sandbox panel; stored per profile and off by default. */
+    /* M0.8.65 / 0.3.6: exchange rates stored per profile. Null means this
+     * profile still uses the legacy global Settings rates. */
+    public ExchangeRates? Exchange { get; set; }
+    /* Legacy switch kept for schema compatibility with older state.json files.
+     * New builds migrate it into EnabledModIds ("mod-menu") on load. */
     public bool SandboxToolkitEnabled { get; set; }
+    /* Mods activated for this profile. The Mod Menu uses BuiltInMods.ModMenuId;
+     * unknown or stale IDs are harmless and never toggle an engine feature. */
+    public HashSet<string> EnabledModIds { get; set; } = [];
     /* M0.8.47: World Keys (Keysplosion 5.3.1) -> [mods] keysplosion. On by
      * default (user request); off = original game. Switching it off never
      * closes worlds already opened: they live in the game's own save. */

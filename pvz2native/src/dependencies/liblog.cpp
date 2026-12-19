@@ -9,6 +9,7 @@
  */
 
 #include <pvz2native/dependencies/libc_internal.h>
+#include <pvz2native/diagnostics/event_log.h>
 
 #include <mutex>
 #include <string>
@@ -52,16 +53,22 @@ void guest_log(GuestCall &c, const char *prio, const std::string &tag, const std
     std::lock_guard<std::mutex> lk(lock);
     if (line == last) {
         /* Every 4096th repeat, show it is still going without printing each one. */
-        if ((++repeat & 0xFFF) == 0)
+        if ((++repeat & 0xFFF) == 0) {
             c.log("[guest] ... last line still repeating (%llu times)", (unsigned long long)repeat);
+            pvz2_event_log_printf("GUEST", "flood", "last line still repeating (%llu times): %s",
+                                  (unsigned long long)repeat, line.c_str());
+        }
         return;
     }
     if (repeat > 0) {
         c.log("[guest] (previous line repeated %llu times)", (unsigned long long)repeat);
+        pvz2_event_log_printf("GUEST", "repeat", "previous line repeated %llu times",
+                              (unsigned long long)repeat);
         repeat = 0;
     }
     last = line;
     c.log("%s", line.c_str());
+    pvz2_event_log_write("GUEST", "line", line.c_str());
 }
 
 /* int __android_log_write(int prio, const char *tag, const char *text) */

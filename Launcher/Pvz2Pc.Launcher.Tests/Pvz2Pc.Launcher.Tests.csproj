@@ -15,5 +15,7 @@
     <Compile Include="..\Pvz2Pc.Launcher\SaveExchange.cs" Link="SaveExchange.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\VersionCatalog.cs" Link="VersionCatalog.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\PlaySessionRecorder.cs" Link="PlaySessionRecorder.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\ModManifestInventory.cs" Link="ModManifestInventory.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\LauncherSelfUpdate.cs" Link="LauncherSelfUpdate.cs" />
   </ItemGroup>
 </Project>

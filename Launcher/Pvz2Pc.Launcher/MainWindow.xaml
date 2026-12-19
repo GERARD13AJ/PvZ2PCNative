@@ -1,9 +1,14 @@
 <Window x:Class="Pvz2Pc.Launcher.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Pvz2Pc.Launcher"
         Title="PvZ 2 · PC Native" Height="800" Width="1220"
         MinHeight="700" MinWidth="1000" WindowStartupLocation="CenterScreen"
         Background="{StaticResource BackgroundBrush}" Foreground="{StaticResource TextBrush}" FontFamily="Segoe UI">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+        <local:InverseBooleanToVisibilityConverter x:Key="InverseBoolToVis"/>
+    </Window.Resources>
     <Grid Margin="22,18,22,16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -125,6 +130,12 @@
                                 <StackPanel>
                                     <TextBlock Text="📄  Último registro" FontSize="17" FontWeight="SemiBold"/>
                                     <TextBlock Text="Para informar de fallos" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Style="{StaticResource TileButton}" Click="UpdateLauncher_Click">
+                                <StackPanel>
+                                    <TextBlock Text="🔄  Actualizar" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Buscar nueva versión" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
                                 </StackPanel>
                             </Button>
                         </UniformGrid>
@@ -273,21 +284,105 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <TextBlock Text="Carpeta de mods" FontSize="22" FontWeight="SemiBold"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Mods" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock x:Name="ModsCountText" Foreground="{StaticResource MutedBrush}" FontSize="12"
+                                   VerticalAlignment="Bottom" Margin="12,0,0,4"/>
+                    </StackPanel>
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,12">
                         <Button Content="Abrir carpeta Mods" Click="OpenMods_Click"/>
                         <Button Content="Actualizar lista" Click="RefreshMods_Click" Style="{StaticResource SecondaryButton}"/>
                     </StackPanel>
                     <Border Grid.Row="2" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="14">
                         <DockPanel>
-                            <TextBlock DockPanel.Dock="Top" Text="Manifiestos de mods detectados" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <TextBlock DockPanel.Dock="Top" Text="Tarjetas de mods" FontWeight="SemiBold" Margin="0,0,0,10"/>
                             <Grid>
-                                <ListBox x:Name="ModsList"/>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel>
+                                        <ItemsControl x:Name="ModsCardsList">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="394" MinHeight="120" Margin="0,0,10,10"
+                                                            Background="{StaticResource PanelAltBrush}" CornerRadius="12"
+                                                            Padding="10" BorderBrush="{StaticResource BorderBrushSoft}"
+                                                            BorderThickness="1">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="86"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Width="84" Height="84" CornerRadius="10"
+                                                                    Background="#0F1B14" ClipToBounds="True"
+                                                                    VerticalAlignment="Top"
+                                                                    BorderBrush="{StaticResource BorderBrushSoft}"
+                                                                    BorderThickness="1">
+                                                                <Grid>
+                                                                    <Image Source="{Binding PreviewImage}" Stretch="UniformToFill"/>
+                                                                    <TextBlock Text="SIN IMAGEN" FontSize="9" FontWeight="Bold"
+                                                                               Foreground="{StaticResource MutedBrush}"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                               Visibility="{Binding HasImage, Converter={StaticResource InverseBoolToVis}}"/>
+                                                                </Grid>
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1" Margin="10,0,0,0">
+                                                                <DockPanel>
+                                                                    <Border DockPanel.Dock="Right" Background="#22F7C844"
+                                                                            CornerRadius="6" Padding="6,1" Margin="6,0,0,0"
+                                                                            VerticalAlignment="Top">
+                                                                        <TextBlock Text="{Binding Version}" FontSize="10" FontWeight="Bold"
+                                                                                   Foreground="{StaticResource AccentBrush}"/>
+                                                                    </Border>
+                                                                    <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold"
+                                                                               TextTrimming="CharacterEllipsis"/>
+                                                                </DockPanel>
+                                                                <TextBlock Text="{Binding Description}" FontSize="11.5"
+                                                                           Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                                                           MaxHeight="46" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                                                                <TextBlock Text="{Binding ImageError}" FontSize="10.5"
+                                                                           Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                                <Grid Margin="0,8,0,0">
+                                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                        <Border Background="#226CC24A" CornerRadius="6" Padding="6,2">
+                                                                            <TextBlock Text="{Binding KindText}" FontSize="9.5" FontWeight="Bold"
+                                                                                       Foreground="{StaticResource LeafBrush}"/>
+                                                                        </Border>
+                                                                        <TextBlock Text="{Binding DetailText}" FontSize="10"
+                                                                                   Foreground="{StaticResource MutedBrush}"
+                                                                                   VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                                    </StackPanel>
+                                                                    <CheckBox Content="Activar" HorizontalAlignment="Right"
+                                                                              VerticalAlignment="Center" FontWeight="SemiBold"
+                                                                              Foreground="{StaticResource TextBrush}"
+                                                                              Visibility="{Binding CanToggle, Converter={StaticResource BoolToVis}}"
+                                                                              IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                                                              Tag="{Binding Id}" Click="ModToggle_Click"/>
+                                                                </Grid>
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <ItemsControl x:Name="ModsIssuesList" Margin="0,2,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" Foreground="{StaticResource WarnBrush}"
+                                                               FontSize="11.5" TextWrapping="Wrap" Margin="2,2,2,2"/>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
                                 <!-- M0.8.46: what to do when there are none yet. -->
                                 <StackPanel x:Name="ModsEmptyPanel" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="560">
-                                    <TextBlock Text="Todavía no tienes mods" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                    <TextBlock Text="Todavía no hay mods" FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                                     <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"
-                                               Text="Los manifiestos se detectan en subcarpetas de «Mods». Para montar recursos, importa un overlay validado abajo. El Sandbox Toolkit integrado se activa por perfil en Ajustes."/>
+                                               Text="El Mod Menu integrado se copia solo en la carpeta «Mods». Para recursos externos, importa un overlay validado abajo."/>
                                 </StackPanel>
                             </Grid>
                         </DockPanel>
@@ -303,7 +398,7 @@
                         <TextBlock x:Name="ResourceOverlayStatusText" Text="Sin overlay importado." TextWrapping="Wrap"
                                    Foreground="{StaticResource MutedBrush}" Margin="0,5,0,0"/>
                     </StackPanel>
-                    <TextBlock Grid.Row="4" Text="Cada importación queda bajo el perfil y la versión seleccionados. Se comprueban rutas y SHA-256 al importar y antes de cada arranque. No se modifican el OBB ni las partidas." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"/>
+                    <TextBlock Grid.Row="4" Text="Cada mod tiene su tarjeta con imagen; el Mod Menu se activa por perfil con su interruptor. Los overlays externos quedan bajo el perfil y la versión seleccionados; se comprueban rutas y SHA-256 al importar y antes de cada arranque. No se modifican el OBB ni las partidas." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"/>
                 </Grid>
             </TabItem>
 
@@ -376,9 +471,13 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
+                    <!-- Left column: game settings first, then the exchange card. Both are
+                         children of one StackPanel so they stack instead of overlapping in
+                         the same grid cell (M0.8.61). -->
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
                     <!-- M0.8.46: real settings, written to config.ini every time JUGAR is pressed. -->
-                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,0,12,0"
-                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" VerticalAlignment="Top">
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Juego" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
                             <TextBlock Text="Se aplican la próxima vez que pulses JUGAR." Foreground="{StaticResource MutedBrush}" Margin="0,2,0,10"/>
@@ -437,28 +536,33 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- M0.8.48: local currency exchange. Sits below the game settings in the
+                         left column (M0.8.61). -->
                     <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,12,0,0"
                             BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
                         <StackPanel>
                             <TextBlock Text="Intercambio local de monedas y gemas" FontSize="18" FontWeight="SemiBold"/>
                             <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"
-                                       Text="Tasas de los botones de la pantalla de inicio. Vender las gemas devuelve menos monedas de las que costó comprarlas, así que repetir el cambio nunca multiplica recursos."/>
+                                       Text="Tasas de los botones de la pantalla de inicio, guardadas por perfil. Cada campo admite un número entero entre 1 y 2.147.483.647 y se guarda al salir del campo."/>
                             <WrapPanel Margin="0,10,0,0">
                                 <TextBlock Text="Comprar gemas:" VerticalAlignment="Center"/>
-                                <TextBox x:Name="ExchangeCoinCostBox" Width="74" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBox x:Name="ExchangeCoinCostBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Monedas que se entregan (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
                                 <TextBlock Text="monedas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox x:Name="ExchangeGemGainBox" Width="60" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBox x:Name="ExchangeGemGainBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Gemas que se reciben (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
                                 <TextBlock Text="gemas" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </WrapPanel>
                             <WrapPanel Margin="0,8,0,0">
                                 <TextBlock Text="Vender gemas:" VerticalAlignment="Center"/>
-                                <TextBox x:Name="ExchangeGemCostBox" Width="60" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBox x:Name="ExchangeGemCostBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Gemas que se entregan (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
                                 <TextBlock Text="gemas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox x:Name="ExchangeCoinGainBox" Width="74" Margin="6,0,0,0" LostFocus="ExchangeSettings_Changed"/>
+                                <TextBox x:Name="ExchangeCoinGainBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Monedas que se reciben (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
                                 <TextBlock Text="monedas" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </WrapPanel>
+                            <TextBlock x:Name="ExchangeCycleHint" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"
+                                       Text="Con las tasas actuales se muestra aquí si el ciclo completo de compra y venta gana o pierde monedas."/>
                         </StackPanel>
                     </Border>
+                    </StackPanel>
 
                     <StackPanel Grid.Column="1">
                         <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
@@ -477,12 +581,8 @@
                                         <TextBlock Text="Apunta cada toque y el pulso de cada frame en «Último registro». Útil para informar de un fallo; el registro crece mucho." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
                                     </StackPanel>
                                 </CheckBox>
-                                <CheckBox x:Name="SandboxToolkitSwitch" Style="{StaticResource SwitchCheckBox}" Click="SandboxToolkit_Changed" Margin="0,10,0,0">
-                                    <StackPanel>
-                                        <TextBlock Text="PvZ2 Sandbox Toolkit (perfil actual)" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Activa el panel local de diagnóstico y capturas dentro del juego con F8. Los controles de recursos y gameplay siguen desactivados hasta que existan hooks verificados para esta versión." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                    </StackPanel>
-                                </CheckBox>
+                                <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,0"
+                                           Text="El Mod Menu y los demás mods se activan por perfil en la pestaña Mods, no aquí. Dentro del juego, el Mod Menu se abre con F8."/>
                             </StackPanel>
                         </Border>
 

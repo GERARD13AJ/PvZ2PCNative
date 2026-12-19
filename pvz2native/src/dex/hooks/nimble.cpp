@@ -22,6 +22,7 @@
 
 #include <pvz2native/dex/dex.h>
 #include <pvz2native/config.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/elf32/elf32_loader.h>
 
 #include <fstream>
@@ -161,7 +162,14 @@ void persist_load_locked() {
     if (g_persist_loaded) return;
     g_persist_loaded = true;
     std::ifstream in(persist_path(), std::ios::binary);
-    if (!in) return;
+    if (!in) {
+        /* M0.8.62: new account (no persistence file yet) -> the game must ask
+         * for the age once and save it in this file. */
+        pvz2_event_log_printf("VERIFY", "age_persist",
+                              "file=\"%s\" components=0 has_birthdate=0 result=ASK_ONCE",
+                              persist_path().c_str());
+        return;
+    }
     std::stringstream ss;
     ss << in.rdbuf();
     const std::string s = ss.str();
@@ -192,6 +200,19 @@ void persist_load_locked() {
             ++i;
         }
     }
+    /* M0.8.62: leave the age state in log.log so a session proves whether this
+     * account already remembered its birthdate or still has to ask once. The
+     * date itself is never logged. */
+    int age_birthdate = 0;
+    auto age = g_persist.find("com.ea.nimble.cpp.agecomplianceservice");
+    if (age != g_persist.end()) {
+        auto b = age->second.find("birthdate");
+        if (b != age->second.end() && !b->second.empty()) age_birthdate = 1;
+    }
+    pvz2_event_log_printf("VERIFY", "age_persist",
+                          "file=\"%s\" components=%zu has_birthdate=%d result=%s",
+                          persist_path().c_str(), g_persist.size(), age_birthdate,
+                          age_birthdate ? "REMEMBERED" : "ASK_ONCE");
 }
 
 void persist_save_locked() {
@@ -211,6 +232,17 @@ void persist_save_locked() {
         out << "\n  }";
     }
     out << "\n}\n";
+    out.flush();
+    int age_birthdate = 0;
+    auto age = g_persist.find("com.ea.nimble.cpp.agecomplianceservice");
+    if (age != g_persist.end()) {
+        auto b = age->second.find("birthdate");
+        if (b != age->second.end() && !b->second.empty()) age_birthdate = 1;
+    }
+    pvz2_event_log_printf("SAVE", "write_nimble",
+                          "path=\"%s\" components=%zu age_birthdate=%d result=%s",
+                          persist_path().c_str(), g_persist.size(), age_birthdate,
+                          out ? "OK" : "FAIL");
 }
 
 std::uint32_t persistence_for(DexCall &d, const std::string &component) {
@@ -242,6 +274,9 @@ void persist_set_value(DexCall &d) {
         g_persist[comp][key] = value;
         persist_save_locked();
     }
+    if (key == "birthdate")
+        pvz2_event_log_printf("VERIFY", "age_saved",
+                              "component=\"%s\" value=stored result=OK", comp.c_str());
     d.c.log("[nimble] persistence %s.setValue(\"%s\")", comp.c_str(), key.c_str());
     d.ret(0);
 }

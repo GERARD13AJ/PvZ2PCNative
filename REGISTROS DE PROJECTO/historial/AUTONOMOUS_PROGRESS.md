@@ -1,8 +1,17 @@
 # AUTONOMOUS_PROGRESS — PVZ2 PC Native
 
-Actualizado: 2026-12-14
+Actualizado: 2026-12-17
 Proyecto: `D:\PVZ2PC\pvz 2 = pc`
 Estado: activo. Sandbox Toolkit completo integrado y verificado dentro del juego; F8 resuelto. El Launcher registra el motor y JUGAR lo inicia (probado con un perfil temporal aislado). D: diagnosticada sin reparación destructiva. World Keys y Mummy Memory siguen bloqueados por falta de datos históricos verificables.
+
+## 2026-12-17 (noche) — M0.8.55: log.log avanzado y herramientas de investigación
+
+- Motor M0.8.55 compilado (sha256 `313d646c…`), probado en copias desechables e instalado en `JUGAR` y `JUGAR_8.8.1` (backups `.pre-m0855.bak`).
+- `log.log`: modos `normal/detailed/deep/specialized`, listas blanca/negra, `event_log_max_mb`, `seq`/`cid`, cabecera de sesión/identidad, rotación `log.prev.log`, pie `# end` con eventos/filtrados/bytes/rotaciones/errores/coste, y `SAVE`/`RESOURCE`/`STORE` instrumentados. Probados cierre limpio y fallo inducido (`PVZ2_TEST_CRASH=1`).
+- Herramientas: `tools/log_format.py`, `tools/log_inspect.py`, `tools/log_compare.py`, `tools/worldkeys_save_diff.py`; tests `tools/tests/test_log_tools.py`; suite total 40 passed.
+- Comparación de arranque 13.5.2 vs 8.8.1 generada en `REGISTROS DE PROJECTO/COMPARATIVA_LOGS_ARRANQUE_13.5.2_VS_8.8.1_M0.8.55.md`.
+- **Siguiente**: (1) localizar el contador real de World Keys de 8.8.1 (copia de perfil antes/después de gastar una llave; requiere jugar/observar en copia, no hay aún trazado nativo interno); (2) integrar contador/botón/diálogo de World Keys en el mapa original de 13.5.2 cuando se conozcan estructuras y hooks; (3) instrumentar MUMMY, PLANTS, ZOMBIES, ANIM, PROGRESS y SCREEN con eventos reales (no afirmar lo no instrumentado); (4) usar `log_inspect.py`/`log_compare.py` para comparar sesiones de juego reales entre versiones.
+- Límites actuales: el log no observa funciones internas de 8.8.1 ni traza instrucciones/memoria; `IMPORT`/`TRACE` solo con `[log] trace = 1`; el coste medido es tiempo de escritura del log. El perfil real de 8.8.1 no se tocó; la GUI del Launcher no se abrió en esta sesión.
 
 ## 2026-12-14 — Toolkit completo, causa real de F8 y motor registrado
 
@@ -479,3 +488,39 @@ Estado: activo. Sandbox Toolkit completo integrado y verificado dentro del juego
 - `Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs`: la ficha de catalogo muestra «World Keys: <etapa>» cuando existe y «VersionCode: no verificado» cuando es 0.
 - Pruebas: `Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj` compila tambien `VersionCatalog.cs`; nuevas comprobaciones de catalogo (version 13.5.2 primera, las cuatro prioritarias una vez y no compatibles/descargables, fuente HTTPS de archivo, estaciones A/B/C y dias 8/6, versiones unicas). `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release` -> 0 errores/0 warnings; `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` -> ALL PASS.
 - Limites: no se descargo ningun paquete historico, no se probo ningun motor para esas versiones y no se abrio la GUI del Launcher; el catalogo solo refleja disponibilidad honesta e importacion local.
+
+## 2026-12-17 (noche) — M0.8.54: log.log en tiempo real (ns) + World Keys originales de 8.8.1 en el Launcher
+
+- **log.log** (`pvz2native/src/diagnostics/event_log.cpp`, `include/pvz2native/diagnostics/event_log.h`): archivo junto al ejecutable, rotacion a `log.prev.log`, `[log] event_log = 1` por defecto. Lineas con hora UTC en ns, segundos desde apertura, frame, tid, categoria, evento y detalles. Instrumentados sesion, ventana, entrada (SDL + cola de toques), funciones nativas por llamada (offset/resultado/ms/imports/jni/ticks), metodos Java, mensajes del juego, imports (solo con `trace=1`), World Keys, HTTP, snapshot, mods y crash. Volcado cada 200 ms/256 lineas y en fallo/salida.
+- **World Keys 8.8.1** (analisis estatico): `CollectableWorldKey` vtable 0x1b44db0 (0xc56000 comprueba features 26 y 79 mediante 0xdb2ca8), `WorldMap_WorldKeyBank` vtable 0x1aca8d0, `UIWorldMapWorldKeyBank`, `UseKeyButton`, stats `NumWorldKeys`/`ReceivedWorldKey` (ref 0x4c9cac), `GrantWorldKeysSubsystem`/`WorldKeyGiftDialog`. pp.dat 8.8.1: `wmed` mundo 1 evento 6 y `gf` con 26 y 79; contador exacto PENDIENTE (el premio seguia pendiente).
+- **Launcher**: la pestana World Keys detecta 8.8.1 (versionCode 563) y muestra un panel del sistema original en vez del interruptor/contador de la reconstruccion de 13.5.2. `dotnet build` Release 0 errores/0 avisos; pruebas ALL PASS. Publicado en `PRUEBAS_USUARIO_PVZ2PC/Launcher_0.2.5`; no se sustituyo `Launcher/App` porque el Launcher estaba abierto.
+- Pruebas in-game en copias desechables `LOG_20261217` (13.5.2, 55 s, frame 1405, 60,1 FPS, log.log 1,08 MB) y `LOG_881_20261217` (8.8.1, 32 s, frame 584, log.log 0,79 MB). Detalle en TEST_REPORT T-M0.8.54. Instalado en `JUGAR` y `JUGAR_8.8.1` con copias `.pre-m0854.bak` y VERSION.txt M0.8.54.
+
+
+## 2026-12-18 (noche) — M0.8.62 / 0.3.3 Alfa: edad una vez por cuenta, log v3 y verificador
+
+- Edad por cuenta comprobada en copias desechables (`EDAD_M0862_20261218`): perfil real → menú directo (`VERIFY age_persist … REMEMBERED`); copia sin `nimble_persistence.json` → «Dinos tu edad.» → 17 → `VERIFY age_saved` → segundo arranque menú directo. La causa de re-preguntar era el motor antiguo M0.8.51.
+- Log v3 (`event_log` formato 3): sello SHA-256 en pie final y en cada parte rotada, `VERIFY` (rutas/config, inventario de guardados con SHA-256 al inicio/cierre, estado de edad), `age_birthdate` en `write_nimble`; `tools/log_verify.py` PASS en logs reales y rotados (1 MB) y FAIL en manipulado/truncado; suite Python 72 passed; Launcher 45 PASS.
+- Publicado `PUBLICAR\PvZ2PCNative_0.3.3-alfa(.zip)` e `Instalar_PvZ2PCNative_0.3.3-alfa.exe`; instalación desatendida/reinstalación y captura del Launcher instalado «v0.3.3 Alfa» OK; motor M0.8.62 (`64cf2ae1…`) en `JUGAR` y `JUGAR_8.8.1` (backups `.pre-m0862.bak`). Límites: solo 8.8.1 in-game, sin jugar nivel, sin otro PC; `Launcher\App` sin sustituir (PID 33500 abierto).
+
+
+## 2026-12-18 — M0.8.63 / 0.3.4 Alfa: tienda: plantas premium con 100 gemas por el flujo original
+
+- Causa: en 8.8.1 la pestaña Plantas deriva el precio del sufijo del SKU (`.g100` = 100 gemas; `.t5`/sin sufijo = dinero real); `SoftCurrency`/`SoftCost`/`MaxPurchase` solos no cambian las `.t5`.
+- Arreglo local en memoria (`store_catalog.cpp`, `guest_zlib.cpp`): para plantas `Category="Plants"` con SKU `*.nonconsume*`: `SoftCurrency=gems`, `SoftCost=100`, `MaxPurchase=0` y sufijo del SKU a `.g100` (`.t5`/`.tN`/`.m100`/sin sufijo y el error `nonconsumet5` de Hongo); el crecimiento se compensa acortando `Comment` propios o prestando bytes de `Comment` sin usar; RTON 160948→160948 B, `growth_skipped=0`, 38 claves de planta. Sin tocar facturación, verificación de compras, servicios de EA ni OBB.
+- Probado en copias desechables 8.8.1: precio 100 gemas en todas las cartas, confirmación y entrega originales, 219.992→219.892 gemas, `pp.dat` 0xD65→0xD67, persiste tras reiniciar; con binario limpio se compró Jalapeño. 13.5.2 arranca/renderiza con el mismo binario (tienda no navegada). `pytest` 72 passed; Launcher tests ALL PASS.
+- Publicado `PUBLICAR\PvZ2PCNative_0.3.4-alfa(.zip)` e `Instalar_PvZ2PCNative_0.3.4-alfa.exe` (zip `2a051fed…`, instalador `36890221…`); instalación desatendida/reinstalación/captura «v0.3.4 Alfa» OK; motor M0.8.63 (`3b48b8b0…`) en `JUGAR` y `JUGAR_8.8.1` (backups `.pre-m0863.bak`); `Launcher\App` 0.3.4 (anterior `App.pre-0.3.4`). Límites: solo 2 compras reales en copia; mentas `.m100` sin probar en UI; 13.5.2 tienda sin navegar; perfil real intacto.
+
+
+## 2026-12-18 (noche) — M0.8.64 / 0.3.5 Alfa: mods con imagen y Mod Menu como mod integrado
+
+- Mods: `ModManifestInventory` con tarjetas e imagen (`image` o fallback `icon.png`/`image.png`/`cover.png`/`preview.png`, ≤4 MiB, ruta relativa segura); `BuiltInMods` extrae `mods/mod-menu` (icono propio 256×256) a `Mods\mod-menu`; `PlayerProfile.EnabledModIds` con migración desde `SandboxToolkitEnabled`; pestaña Mods con tarjetas y casilla «Activar» solo para el Mod Menu; Ajustes sin interruptor Sandbox Toolkit; config `[mods] mod_menu = 1/0` con alias `sandbox_toolkit`.
+- Motor M0.8.64: `mod_menu_resources` encola monedas/gemas 99.999.999 en `mod_menu_requests.ini` y las aplica al inicio a `pp.dat` (claves RTON `c`/`g`, copia `pp.dat.bak-modmenu-*`, reemplazo atómico, verificación, borra la petición solo si OK). Panel F8 «PVZ2 MOD MENU»: RECURSOS con saldos reales, botones de monedas/gemas, cancelar y filas PENDIENTE; GAMEPLAY con filas PENDIENTE (sin hooks verificados, sin simular éxito).
+- Probado: motor compila (`6ef0a3a0…`), Launcher 0.3.5 compila, Launcher tests ALL PASS, pytest 76 passed, arnés de recursos 16 PASS, copia 8.8.1 aplicó 230.272/219.992 → 99.999.999/99.999.999 con copia y log `SAVE write_pp source="mod_menu"`, capturas del panel y de la tarjeta con icono. Publicado `PvZ2PCNative_0.3.5-alfa.zip` (`1f163b10…`) e `Instalar_PvZ2PCNative_0.3.5-alfa.exe` (`c5248a76…`); instalación desatendida OK; motor en `JUGAR` y `JUGAR_8.8.1` (backups `.pre-m0864.bak`). `Launcher\App` sin sustituir (PID 41788 abierto): 0.3.5 en `Launcher\App_0.3.5` + `Actualizar_Launcher_0.3.5.cmd`. Límites: cheats de gameplay pendientes; sin probar 13.5.2 ni otro PC; perfil real/OBB intactos.
+
+
+## 2026-12-19 — Hotfix 0.3.5: intercambio local y reparación de saldos
+
+- Causa: `SaveExchange` no leía el tag RTON `0x20` (int32) y permitía tasas/saldos > 2.147.483.647; el juego mostraba las gemas negativas como 0. Corregido en `SaveExchange.cs` y `Models.cs` (límite int32, rechazo de saldos negativos y de resultados fuera de rango).
+- Nuevo `tools/repair_pp_balances.py`; perfil real «Jugador 1» reparado: `c=1.345.477.139`, `g=99.999.999`, copia `pp.dat.bak-repair-20261219-005005`.
+- Launcher tests ALL PASS; build 0 errores/0 avisos; `App_0.3.5` y paquete 0.3.5 regenerados (zip `ec3b2116…`, instalador `4078234c…`); instalación desatendida OK. `Launcher\App` local sustituido por la 0.3.5 corregida (DLL `471c258d…`, copia `App.pre-0.3.5`).

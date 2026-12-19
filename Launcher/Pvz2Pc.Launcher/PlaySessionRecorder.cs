@@ -150,7 +150,7 @@ internal sealed class PlaySessionRecorder : IDisposable
     private static readonly HashSet<string> DiaryCategories = new(StringComparer.Ordinal)
     {
         "SESSION", "GAME", "INPUT", "SAVE", "WORLDKEYS", "PROGRESS", "SCREEN", "STORE",
-        "MOD", "CRASH", "ERROR", "PERF"
+        "MOD", "CRASH", "ERROR", "PERF", "VERIFY"
     };
 
     public static string? WriteGameDiary(string sessionDirectory)

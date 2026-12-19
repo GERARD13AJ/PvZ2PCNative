@@ -126,6 +126,36 @@ const Setting kSettings[] = {
      "heartbeat stops, the engine hung inside onDrawFrame; if it keeps ticking,\n"
      "the event arrived and the engine chose to ignore it.",
      "0", nullptr},
+    {"log", "event_log", nullptr, Kind::kBool, offsetof(pvz2_config_t, event_log), 0,
+     "M0.8.54 real-time event log in log.log next to the executable (previous run\n"
+     "kept as log.prev.log). One line per event with UTC wall clock in nanoseconds,\n"
+     "seconds since open, frame and thread: window/lifecycle events, every input,\n"
+     "the game's own log lines, Java/JNI calls, native lifecycle calls, each frame,\n"
+     "World Keys and mod actions. On by default; 0 disables it.",
+     "1", nullptr},
+    {"log", "event_log_mode", nullptr, Kind::kLower, offsetof(pvz2_config_t, event_log_mode),
+     sizeof(g_config.event_log_mode),
+     "M0.8.55 detail level for log.log:\n"
+     "  normal      = sessions, windows, World Keys, saves, store, progress, HTTP, crash\n"
+     "  detailed    = + input, Java calls, guest lines, native calls, resources (default)\n"
+     "  deep        = + per-call arguments and IMPORT traces (with [log] trace = 1);\n"
+     "                prints a warning because it costs more\n"
+     "  specialized = World Keys, saves, resources, store, progress and domains such as\n"
+     "                MUMMY/PLANTS/ZOMBIES when instrumented; no engine/Java noise",
+     "detailed", nullptr},
+    {"log", "event_log_categories", nullptr, Kind::kString,
+     offsetof(pvz2_config_t, event_log_categories), sizeof(g_config.event_log_categories),
+     "Optional comma list of categories to keep in log.log (for example\n"
+     "\"WORLDKEYS,SAVE,INPUT\"). Empty = every category allowed by event_log_mode.",
+     "", nullptr},
+    {"log", "event_log_exclude", nullptr, Kind::kString, offsetof(pvz2_config_t, event_log_exclude),
+     sizeof(g_config.event_log_exclude),
+     "Optional comma list of categories to drop from log.log (for example\n"
+     "\"JAVA,GUEST\"). CRASH is never dropped.", "", nullptr},
+    {"log", "event_log_max_mb", nullptr, Kind::kUInt, offsetof(pvz2_config_t, event_log_max_mb), 0,
+     "Size limit of log.log in MiB. When reached, log.log is rotated to\n"
+     "log.prev.log and a new file starts (the session continues).\n"
+     "0 = rotate only on the next start. Default 64.", "64", nullptr},
 
     {"runtime", "no_page_table", nullptr, Kind::kBool, offsetof(pvz2_config_t, no_page_table), 0,
      "Route guest memory through the slow callback path (needed by watchpoints).", "0", nullptr},
@@ -214,11 +244,13 @@ const Setting kSettings[] = {
      "never arrive. The billing/store integration is disabled in this port.",
      "none", nullptr},
 
-    {"mods", "sandbox_toolkit", nullptr, Kind::kBool,
-     offsetof(pvz2_config_t, sandbox_toolkit), 0,
-     "Enable the profile-local Sandbox Toolkit host overlay (F8). In this build\n"
-     "it provides diagnostics and frame capture; gameplay/resource controls are\n"
-     "unavailable until version-verified game hooks exist.", "0", nullptr},
+    {"mods", "mod_menu", "sandbox_toolkit", Kind::kBool,
+     offsetof(pvz2_config_t, mod_menu), 0,
+     "Enable the built-in Mod Menu mod (host overlay, F8), enabled per profile\n"
+     "from the Launcher's Mods tab. It provides queued huge coins/gems, World Keys\n"
+     "(13.5.2), capture, CSV and diagnostics. Other cheats are shown as pending\n"
+     "until verified game hooks exist; old key name sandbox_toolkit is an alias.",
+     "0", nullptr},
     {"mods", "keysplosion", nullptr, Kind::kBool,
      offsetof(pvz2_config_t, worldkeys_keysplosion), 0,
      "Keysplosion 5.3.1 World Keys reconstruction (host-side, per profile).\n"

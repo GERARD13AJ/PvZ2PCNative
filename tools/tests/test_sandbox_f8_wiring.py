@@ -14,9 +14,14 @@ TOOLKIT_SOURCE = (
 class SandboxF8WiringTests(unittest.TestCase):
     def test_init_and_render_are_connected_to_runtime(self):
         self.assertIn(
-            "pvz2_sandbox_toolkit_init(cfg->sandbox_toolkit, cfg->sandbox_data_dir)",
+            "pvz2_sandbox_toolkit_init(cfg->mod_menu, cfg->sandbox_data_dir)",
             MAIN_SOURCE,
         )
+        self.assertIn("pvz2_sandbox_toolkit_set_userdata(cfg->userdata_dir)", MAIN_SOURCE)
+        self.assertIn("pvz2_mod_menu_apply_pending(cfg->mod_menu, cfg->userdata_dir)", MAIN_SOURCE)
+        apply_call = MAIN_SOURCE.index("pvz2_mod_menu_apply_pending(")
+        session_start = MAIN_SOURCE.index("pvz2_session_start(")
+        self.assertLess(apply_call, session_start)
         render = MAIN_SOURCE.index("pvz2_sandbox_toolkit_render(window,")
         swap = MAIN_SOURCE.index("SDL_GL_SwapWindow(window);", render)
         self.assertLess(render, swap)
@@ -74,16 +79,27 @@ class SandboxF8WiringTests(unittest.TestCase):
         self.assertIn("pvz2_worldkeys_is_unlocked(worlds[i].id)", TOOLKIT_SOURCE)
         self.assertIn("pvz2_worldkeys_open_world(worlds[i].id)", TOOLKIT_SOURCE)
         self.assertIn("ABRIR (1 LLAVE)", TOOLKIT_SOURCE)
-        self.assertIn("RECURSOS DE PRUEBA", TOOLKIT_SOURCE)
-        self.assertIn("PRUEBAS DE GAMEPLAY", TOOLKIT_SOURCE)
+        self.assertIn("RECURSOS DEL MOD MENU", TOOLKIT_SOURCE)
+        self.assertIn("GAMEPLAY", TOOLKIT_SOURCE)
+        self.assertIn("PVZ2 MOD MENU", TOOLKIT_SOURCE)
         self.assertIn("HERRAMIENTAS LOCALES", TOOLKIT_SOURCE)
         self.assertIn("DIAGNOSTICO DEL FRAME", TOOLKIT_SOURCE)
         self.assertIn("FUNCIONES INDEPENDIENTES", TOOLKIT_SOURCE)
 
     def test_unverified_gameplay_is_labeled_not_faked(self):
-        self.assertIn("NO VINCULADO AL JUEGO", TOOLKIT_SOURCE)
-        self.assertIn("NO DISPONIBLE", TOOLKIT_SOURCE)
-        self.assertIn("Falta un hook de saldo verificado para 13.5.2.", TOOLKIT_SOURCE)
+        for label in (
+            "PENDIENTE",
+            "SOLES INFINITOS",
+            "PLANTAS INSTANTANEAS",
+            "CERO SOLES DE COSTE",
+            "SALTAR NIVEL",
+            "PASAR DE UN GOLPE",
+            "no se simula",
+        ):
+            self.assertIn(label, TOOLKIT_SOURCE)
+        self.assertIn("pvz2_mod_menu_queue_resources", TOOLKIT_SOURCE)
+        self.assertIn("PVZ2_MOD_MENU_RESOURCE_AMOUNT", TOOLKIT_SOURCE)
+        self.assertIn("no es un infinito automatico", TOOLKIT_SOURCE)
         self.assertNotIn("SOL ILIMITADO", TOOLKIT_SOURCE)
         self.assertNotIn("regalar", TOOLKIT_SOURCE.lower())
 

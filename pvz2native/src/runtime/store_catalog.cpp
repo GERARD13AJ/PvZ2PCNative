@@ -2,36 +2,50 @@
 /* Local store catalog for the original PvZ 2 store.
  *
  * The engine reads MARKET_SCHEDULE.RTON from the read-only OBB (RSG package
- * group 414). That RTON already defines one SoftCurrency + SoftCost per
+ * group 456 on 8.8.1). That RTON defines one SoftCurrency + SoftCost per
  * scheduled product, and the original store UI and purchase path use those
- * values directly for coins/gems. This module lets a profile override those
- * two fields per product without touching the OBB or the original saves:
+ * values for coins/gems and consumable offers. This module lets a profile
+ * override those two fields per product without touching the OBB or the
+ * original saves:
  *
  *   1. The engine decompresses the RSG group through libz.so. Our zlib hooks
- *      call maybe_patch_market_schedule() with the decompressed guest buffer.
- *   2. We locate the original MARKET_SCHEDULE RTON inside that buffer, parse
- *      only enough of it to locate each ScheduledProducts entry's SoftCurrency
- *      and SoftCost token byte ranges, and apply the profile catalog.
+ *      call maybe_patch_market_schedule() (contiguous output) or
+ *      maybe_patch_market_schedule_in_memory() (large chunked output) with
+ *      the decompressed guest memory.
+ *   2. We locate the original MARKET_SCHEDULE RTON, parse only enough of it
+ *      to locate each ScheduledProducts entry's SoftCurrency, SoftCost,
+ *      MaxPurchase, Sku and Comment token byte ranges, and apply the catalog.
  *   3. The rewritten RTON is written back over the same in-memory file slot;
  *      the engine parses it normally. No hook changes store navigation, layout,
  *      art, or the purchase rules.
  *
+ * Plants-tab direct unlocks (Category "Plants", SKU *.nonconsume*) are the
+ * one deliberate exception: 8.8.1 ships every plant unlock with an empty
+ * currency and SoftCost -1, and the Plants tab derives the soft price from
+ * the SKU suffix (.g100 = 100 gems, .m100 = mints, .t5 = real-money tier).
+ * Those unlocks get a local gem price (default 100 gems): SoftCurrency,
+ * SoftCost and MaxPurchase become gems/100/0, and the SKU suffix becomes
+ * .g100. The original store then shows the gem badge, asks for the normal
+ * confirmation and delivers the plant through its own flow, paying with the
+ * profile's gems. Real-money bundles, currency packs, costumes and every
+ * other real-money product stay refused.
+ *
  * Safety invariants:
- *   - Only entries whose original SoftCurrency is coins/gems and SoftCost > 0
- *     are eligible. Premium / real-money / ad-watch entries are never changed.
+ *   - Original soft entries are eligible only when SoftCurrency is coins/gems
+ *     and SoftCost > 0. Unlisted premium entries are never changed.
  *   - A catalog line has exactly one currency and one positive price.
  *   - Existing original prices stay byte-for-byte unchanged unless a catalog
  *     line explicitly gives a different currency or price for that market ID.
  *   - When [store] catalog is empty, <userdata>/store_catalog.ini is used and
  *     generated from the original OBB products if it does not exist yet.
- *   - SoftCurrency tokens that append to RTON's shared string table (0x90) are
- *     never rewritten, because removing/replacing the appended string would
- *     invalidate later table references.
- *   - Original strings are addressed through existing table references or a
- *     plain 0x81 string, so shared string tables keep their indices.
+ *   - SoftCurrency tokens use existing table references (0x91/0x93) valid at
+ *     that stream position. When an override grows the RTON, the developer
+ *     Comment strings are shortened (never added/removed) so shared string
+ *     table indices and the original file size stay valid.
  */
 
 #include <pvz2native/config.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/runtime/store_catalog.h>
 
 #include <algorithm>
@@ -82,6 +96,35 @@ bool is_coins_or_gems(const std::string &currency) {
     return currency == "coins" || currency == "gems";
 }
 
+bool valid_availability(const std::string &value) {
+    return value == "active" || value == "always" || value == "seasonal" ||
+           value == "legacy" || value == "disabled";
+}
+
+bool valid_exchange(const std::string &value) {
+    return value == "none" || value == "coins_to_gems" || value == "gems_to_coins";
+}
+
+bool valid_type(const std::string &value) {
+    if (value.empty()) return false;
+    for (char c : value) {
+        if (!(std::islower(static_cast<unsigned char>(c)) ||
+              std::isdigit(static_cast<unsigned char>(c)) || c == '_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool convertible_real_money_category(const std::string &category) {
+    return category == "Plants" || category == "Upgrades" || category == "Pinatas" ||
+           category == "Coins" || category == "Gems" || category == "QuickCoins" ||
+           category == "QuickGems" || category == "QuickSprouts" ||
+           category == "QuickGauntlets" || category == "QuickFuel" || category == "Tickets" ||
+           category == "Tutorial" || category == "Tutorial50MB";
+}
+
+
 void put_varint(std::vector<std::uint8_t> &out, std::uint64_t value) {
     while (value >= 0x80) {
         out.push_back(static_cast<std::uint8_t>((value & 0x7Fu) | 0x80u));
@@ -98,19 +141,29 @@ std::vector<std::uint8_t> make_text_value(const std::string &text, std::uint8_t 
     return out;
 }
 
-std::vector<std::uint8_t> make_plain_text_value(const std::string &text) {
-    return make_text_value(text, 0x81);
-}
-
 struct Rule {
     std::string currency;
     std::int64_t price = 0;
+    /* Optional catalog metadata (M0.8.65). It documents and validates the
+     * product; the store only uses currency and price for the purchase. */
+    std::string category;
+    std::string availability = "active";
+    std::string type = "other";
+    std::string exchange = "none";
 };
 
 using RuleMap = std::unordered_map<std::string, Rule>;
 
+struct SkuToken {
+    std::size_t begin = 0;
+    std::size_t end = 0;
+    std::uint8_t tag = 0;
+    std::string text;
+};
+
 struct ProductData {
     std::vector<std::string> skus;
+    std::vector<SkuToken> sku_tokens;
     std::string category;
     std::string currency;
     std::int64_t cost = 0;
@@ -118,14 +171,26 @@ struct ProductData {
     bool has_cost = false;
     std::size_t currency_begin = 0;
     std::size_t currency_end = 0;
+    /* Shared-table sizes at the SoftCurrency token. RTON string table
+     * references are streaming: a 0x91/0x93 token may only name a string that
+     * was appended earlier in the file. */
+    std::size_t currency_s90_limit = 0;
+    std::size_t currency_s92_limit = 0;
     std::size_t cost_begin = 0;
     std::size_t cost_end = 0;
     std::uint8_t currency_tag = 0;
     std::uint8_t cost_tag = 0;
-    /* Developer-only Comment string. It is shortened only when a price/currency
-     * override would otherwise grow the RTON past the file size known to the
-     * engine; the token tag is preserved so the shared string table count is
-     * unchanged. */
+    /* MaxPurchase: 0 marks an unlimited soft-currency purchase in the
+     * original gemium plant offers; 8.8.1's always-on Plants entry has -1. */
+    bool has_max_purchase = false;
+    std::int64_t max_purchase = 0;
+    std::size_t max_purchase_begin = 0;
+    std::size_t max_purchase_end = 0;
+    /* Developer-only Comment string. It is shortened only when a price,
+     * currency or plant-SKU override would otherwise grow the RTON past the
+     * original file size; the token tag is preserved so the shared string
+     * table count is unchanged. If a short Comment cannot absorb the growth,
+     * bytes are borrowed from an unused Comment of another product. */
     std::string comment;
     bool has_comment = false;
     std::size_t comment_begin = 0;
@@ -140,6 +205,12 @@ struct EntryData {
     bool has_end = false;
     std::vector<ProductData> products;
 };
+
+bool entry_is_active(const EntryData &entry, std::int64_t now) {
+    if (!entry.has_start || !entry.has_end) return false;
+    if (entry.start == 0 && entry.end == 0) return true;
+    return entry.start <= now && now <= entry.end;
+}
 
 struct KeyInfo {
     bool terminator = false;
@@ -570,24 +641,36 @@ private:
         return true;
     }
 
-    bool parse_string_array(std::vector<std::string> &out) {
+    bool parse_string_array(std::vector<std::string> &out, std::vector<SkuToken> *tokens = nullptr) {
         std::size_t rewind = pos_;
         std::uint8_t tag = 0;
         std::uint8_t marker = 0;
         std::uint64_t count = 0;
         if (u8(tag) && tag == 0x86 && u8(marker) && marker == 0xFD && varint(count)) {
             for (std::uint64_t i = 0; i < count; ++i) {
+                const std::size_t begin = pos_;
+                const std::uint8_t value_tag = pos_ < size_ ? data_[pos_] : 0;
                 ValueInfo value;
                 if (!parse_value(&value, 1)) return false;
-                if (value.type == ValueInfo::Type::String) out.push_back(std::move(value.text));
+                if (value.type == ValueInfo::Type::String) {
+                    if (tokens != nullptr) {
+                        tokens->push_back(SkuToken{begin, pos_, value_tag, value.text});
+                    }
+                    out.push_back(std::move(value.text));
+                }
             }
             if (!u8(marker) || marker != 0xFE) return false;
             return true;
         }
         pos_ = rewind;
+        const std::size_t begin = pos_;
+        const std::uint8_t value_tag = pos_ < size_ ? data_[pos_] : 0;
         ValueInfo value;
         if (!parse_value(&value, 1)) return false;
-        if (value.type == ValueInfo::Type::String) out.push_back(std::move(value.text));
+        if (value.type == ValueInfo::Type::String) {
+            if (tokens != nullptr) tokens->push_back(SkuToken{begin, pos_, value_tag, value.text});
+            out.push_back(std::move(value.text));
+        }
         return true;
     }
 
@@ -611,6 +694,8 @@ private:
                     if (value.type == ValueInfo::Type::String) product.category = std::move(value.text);
                 } else if (key.text == "SoftCurrency") {
                     const std::size_t begin = pos_;
+                    const std::size_t s90_limit = strings90_.size();
+                    const std::size_t s92_limit = strings92_.size();
                     ValueInfo value;
                     if (!parse_value(&value, 1)) return false;
                     if (value.type == ValueInfo::Type::String) {
@@ -619,6 +704,8 @@ private:
                         product.currency_begin = begin;
                         product.currency_end = pos_;
                         product.currency_tag = data_[begin];
+                        product.currency_s90_limit = s90_limit;
+                        product.currency_s92_limit = s92_limit;
                     }
                 } else if (key.text == "SoftCost") {
                     const std::size_t begin = pos_;
@@ -630,6 +717,16 @@ private:
                         product.cost_begin = begin;
                         product.cost_end = pos_;
                         product.cost_tag = data_[begin];
+                    }
+                } else if (key.text == "MaxPurchase") {
+                    const std::size_t begin = pos_;
+                    ValueInfo value;
+                    if (!parse_value(&value, 1)) return false;
+                    if (value.type == ValueInfo::Type::Int) {
+                        product.max_purchase = value.integer;
+                        product.has_max_purchase = true;
+                        product.max_purchase_begin = begin;
+                        product.max_purchase_end = pos_;
                     }
                 } else if (key.text == "Comment") {
                     const std::size_t begin = pos_;
@@ -646,7 +743,7 @@ private:
                         }
                     }
                 } else if (key.text == "Sku") {
-                    if (!parse_string_array(product.skus)) return false;
+                    if (!parse_string_array(product.skus, &product.sku_tokens)) return false;
                 } else if (!parse_value(nullptr, 1)) {
                     return false;
                 }
@@ -671,6 +768,22 @@ std::string canonical_sku(const std::vector<std::string> &skus) {
 bool eligible_soft_product(const ProductData &product) {
     return product.has_currency && product.has_cost && is_coins_or_gems(product.currency) &&
            product.cost > 0;
+}
+
+/* The original "Plants" tab sells direct plant unlocks (SKU *.nonconsume*).
+ * On 8.8.1 the OBB schedule stores all of them with an empty currency and
+ * SoftCost -1, which sends them to Google Play billing. Giving those entries
+ * a local coin/gem price keeps the original store UI, purchase path and
+ * plant delivery, using only the game's own currency. Consumable bundles,
+ * currency packs and every other real-money product stay refused. */
+constexpr std::int64_t kPlantUnlockDefaultGems = 100;
+
+bool is_plant_unlock_product(const ProductData &product) {
+    if (product.category != "Plants") return false;
+    for (const std::string &sku : product.skus) {
+        if (sku.find(".nonconsume") != std::string::npos) return true;
+    }
+    return false;
 }
 
 /* The original gem packs are real-money products (SoftCurrency "none",
@@ -749,10 +862,12 @@ bool find_rule_for_product(const ProductData &product, const RuleMap &rules, std
 }
 
 bool make_currency_bytes(const std::string &currency, const std::vector<std::string> &s90,
-                         const std::vector<std::string> &s92, std::vector<std::uint8_t> &out) {
+                         std::size_t s90_limit, const std::vector<std::string> &s92,
+                         std::size_t s92_limit, std::vector<std::uint8_t> &out) {
     out.clear();
     std::vector<std::uint8_t> best;
-    for (std::size_t i = 0; i < s90.size(); ++i) {
+    const std::size_t s90_end = std::min(s90_limit, s90.size());
+    for (std::size_t i = 0; i < s90_end; ++i) {
         if (s90[i] != currency) continue;
         std::vector<std::uint8_t> candidate;
         candidate.push_back(0x91);
@@ -760,7 +875,8 @@ bool make_currency_bytes(const std::string &currency, const std::vector<std::str
         best = std::move(candidate);
         break;
     }
-    for (std::size_t i = 0; i < s92.size(); ++i) {
+    const std::size_t s92_end = std::min(s92_limit, s92.size());
+    for (std::size_t i = 0; i < s92_end; ++i) {
         if (s92[i] != currency) continue;
         std::vector<std::uint8_t> candidate;
         candidate.push_back(0x93);
@@ -768,8 +884,11 @@ bool make_currency_bytes(const std::string &currency, const std::vector<std::str
         if (best.empty() || candidate.size() < best.size()) best = std::move(candidate);
         break;
     }
-    const std::vector<std::uint8_t> plain = make_plain_text_value(currency);
-    if (best.empty() || plain.size() < best.size()) best = plain;
+    /* The 8.8.1 RTON writer never emits plain-string value tokens (0x81): every
+     * SoftCurrency value is a shared-table reference (0x91/0x93) or an append
+     * token (0x90). Only use a reference to a string that already exists in
+     * the table at this point of the stream. Products before the "gems" entry
+     * simply keep their original value. */
     out = std::move(best);
     return !out.empty();
 }
@@ -787,19 +906,24 @@ bool parse_catalog_file(const std::filesystem::path &path, RuleMap &rules, std::
     rules.clear();
     invalid_lines = 0;
     std::string line;
-    std::size_t line_count = 0;
     while (std::getline(in, line)) {
-        ++line_count;
         std::string text = trim(line);
         if (text.empty() || text[0] == ';' || text[0] == '#') continue;
         if (text.front() == '[' && text.back() == ']') continue;
-        const std::size_t eq = text.find('=');
+        std::string value_part = text;
+        std::string meta_part;
+        const std::size_t semi = text.find(';');
+        if (semi != std::string::npos) {
+            value_part = trim(std::string_view(text).substr(0, semi));
+            meta_part = text.substr(semi + 1);
+        }
+        const std::size_t eq = value_part.find('=');
         if (eq == std::string::npos) {
             ++invalid_lines;
             continue;
         }
-        std::string key = trim(std::string_view(text).substr(0, eq));
-        std::string value = trim(std::string_view(text).substr(eq + 1));
+        std::string key = trim(std::string_view(value_part).substr(0, eq));
+        std::string value = trim(std::string_view(value_part).substr(eq + 1));
         if (key.empty() || value.empty() || value.find('+') != std::string::npos ||
             value.find(',') != std::string::npos) {
             ++invalid_lines;
@@ -851,7 +975,69 @@ bool parse_catalog_file(const std::filesystem::path &path, RuleMap &rules, std::
             ++invalid_lines;
             continue;
         }
-        rules[key] = Rule{currency, static_cast<std::int64_t>(price)};
+        Rule rule;
+        rule.currency = currency;
+        rule.price = static_cast<std::int64_t>(price);
+        bool meta_ok = true;
+        std::size_t meta_begin = 0;
+        while (meta_begin <= meta_part.size()) {
+            const std::size_t meta_end = meta_part.find(';', meta_begin);
+            const std::string segment = trim(std::string_view(meta_part).substr(
+                meta_begin, meta_end == std::string::npos ? std::string::npos : meta_end - meta_begin));
+            if (!segment.empty()) {
+                const std::size_t meq = segment.find('=');
+                if (meq == std::string::npos) {
+                    meta_ok = false;
+                    break;
+                }
+                const std::string meta_key = lower(trim(std::string_view(segment).substr(0, meq)));
+                const std::string meta_value = trim(std::string_view(segment).substr(meq + 1));
+                if (meta_key == "category") {
+                    if (meta_value.empty()) {
+                        meta_ok = false;
+                        break;
+                    }
+                    for (char c : meta_value) {
+                        if (static_cast<unsigned char>(c) < 0x20) {
+                            meta_ok = false;
+                            break;
+                        }
+                    }
+                    rule.category = meta_value;
+                } else if (meta_key == "availability") {
+                    const std::string lowered = lower(meta_value);
+                    if (!valid_availability(lowered)) {
+                        meta_ok = false;
+                        break;
+                    }
+                    rule.availability = lowered;
+                } else if (meta_key == "type") {
+                    const std::string lowered = lower(meta_value);
+                    if (!valid_type(lowered)) {
+                        meta_ok = false;
+                        break;
+                    }
+                    rule.type = lowered;
+                } else if (meta_key == "exchange") {
+                    const std::string lowered = lower(meta_value);
+                    if (!valid_exchange(lowered)) {
+                        meta_ok = false;
+                        break;
+                    }
+                    rule.exchange = lowered;
+                } else {
+                    meta_ok = false;
+                    break;
+                }
+            }
+            if (meta_end == std::string::npos) break;
+            meta_begin = meta_end + 1;
+        }
+        if (!meta_ok) {
+            ++invalid_lines;
+            continue;
+        }
+        rules[key] = rule;
     }
     return true;
 }
@@ -862,18 +1048,16 @@ struct BalanceCounts {
 
 void add_balance_product(std::map<std::string, std::set<std::string>> &currencies,
                          const ProductData &product, const RuleMap &rules) {
-    if (!eligible_soft_product(product)) return;
     const std::string key = canonical_sku(product.skus);
     if (key.empty()) return;
-    std::string effective = product.currency;
     std::string matched_key;
     const Rule *matched_rule = nullptr;
     int distinct = 0;
-    if (find_rule_for_product(product, rules, &matched_key, &matched_rule, &distinct) &&
-        distinct == 1 && matched_rule != nullptr) {
-        effective = matched_rule->currency;
+    if (find_rule_for_product(product, rules, &matched_key, &matched_rule, &distinct)) {
+        if (distinct == 1 && matched_rule != nullptr) currencies[key].insert(matched_rule->currency);
+        return;
     }
-    currencies[key].insert(effective);
+    if (eligible_soft_product(product)) currencies[key].insert(product.currency);
 }
 
 void count_balance(const std::vector<EntryData> &entries, const RuleMap &rules,
@@ -887,13 +1071,13 @@ void count_balance(const std::vector<EntryData> &entries, const RuleMap &rules,
     std::map<std::string, std::set<std::string>> all;
     std::map<std::string, std::set<std::string>> active;
     for (const EntryData &entry : entries) {
-        const bool entry_active = entry.has_start && entry.has_end && entry.start <= now &&
-                                  now <= entry.end;
+        const bool always_on = entry.has_start && entry.has_end && entry.start == 0 && entry.end == 0;
+        const bool entry_active = always_on ||
+                                  (entry.has_start && entry.has_end && entry.start <= now &&
+                                   now <= entry.end);
         for (const ProductData &product : entry.products) {
             add_balance_product(all, product, rules);
-            if (entry_active && kMainCategories.count(product.category) != 0) {
-                add_balance_product(active, product, rules);
-            }
+            if (entry_active) add_balance_product(active, product, rules);
         }
     }
     all_coins = all_gems = active_coins = active_gems = 0;
@@ -921,32 +1105,265 @@ void log_balance(const std::vector<EntryData> &entries, const RuleMap &rules) {
                 active_coins, active_gems, coin_pct, gem_pct, all_coins, all_gems);
 }
 
+std::uint64_t fnv1a64(const std::string &text) {
+    std::uint64_t hash = 1469598103934665603ull;
+    for (unsigned char c : text) {
+        hash ^= c;
+        hash *= 1099511628211ull;
+    }
+    return hash;
+}
+
+std::string product_type_for_category(const ProductData &product, bool plant_unlock) {
+    if (plant_unlock || product.category == "Plants") return "plant";
+    if (product.category == "Pinatas") return "pinata";
+    if (product.category == "Upgrades") return "upgrade";
+    if (product.category == "Coins" || product.category == "QuickCoins") return "coin_pack";
+    if (product.category == "Gems" || product.category == "QuickGems") return "gem_pack";
+    if (product.category == "QuickSprouts") return "sprout";
+    if (product.category == "QuickGauntlets" || product.category == "Tickets") return "gauntlet";
+    if (product.category == "QuickFuel") return "fuel";
+    if (product.category == "Tutorial" || product.category == "Tutorial50MB") return "tutorial";
+    return "other";
+}
+
+bool split_price_suffix(const std::string &sku, std::string &base, char &kind,
+                        std::int64_t &amount) {
+    const std::size_t dot = sku.rfind('.');
+    if (dot != std::string::npos && dot + 2 < sku.size()) {
+        const char k =
+            static_cast<char>(std::tolower(static_cast<unsigned char>(sku[dot + 1])));
+        if (k == 't' || k == 'g' || k == 'c' || k == 'm') {
+            bool digits = dot + 2 < sku.size();
+            for (std::size_t i = dot + 2; digits && i < sku.size(); ++i) {
+                if (!std::isdigit(static_cast<unsigned char>(sku[i]))) digits = false;
+            }
+            if (digits) {
+                const long long value = std::strtoll(sku.c_str() + dot + 2, nullptr, 10);
+                if (value > 0 && value <= 100000000LL) {
+                    base = sku.substr(0, dot);
+                    kind = k;
+                    amount = static_cast<std::int64_t>(value);
+                    return true;
+                }
+            }
+        }
+    }
+    static const std::string kTypo = "nonconsumet";
+    if (sku.size() > kTypo.size() &&
+        sku.compare(sku.size() - kTypo.size(), kTypo.size(), kTypo) == 0) {
+        const std::size_t begin = sku.size() - kTypo.size();
+        bool digits = begin + kTypo.size() < sku.size();
+        for (std::size_t i = begin + kTypo.size(); digits && i < sku.size(); ++i) {
+            if (!std::isdigit(static_cast<unsigned char>(sku[i]))) digits = false;
+        }
+        if (digits) {
+            const long long value = std::strtoll(sku.c_str() + begin + kTypo.size(), nullptr, 10);
+            if (value > 0) {
+                base = sku.substr(0, begin) + "nonconsume";
+                kind = 't';
+                amount = static_cast<std::int64_t>(value);
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+std::int64_t number_after_marker(const std::string &text, const std::string &marker) {
+    const std::size_t pos = text.find(marker);
+    if (pos == std::string::npos) return 0;
+    const std::size_t begin = pos + marker.size();
+    std::size_t end = begin;
+    while (end < text.size() && std::isdigit(static_cast<unsigned char>(text[end]))) ++end;
+    if (end == begin) return 0;
+    return std::strtoll(text.substr(begin, end - begin).c_str(), nullptr, 10);
+}
+
+std::int64_t tier_from_comment(const std::string &comment) {
+    const std::size_t dollar = comment.find('$');
+    if (dollar == std::string::npos) return 0;
+    const std::size_t begin = dollar + 1;
+    std::size_t end = begin;
+    while (end < comment.size() && std::isdigit(static_cast<unsigned char>(comment[end]))) ++end;
+    if (end == begin) return 0;
+    return std::strtoll(comment.substr(begin, end - begin).c_str(), nullptr, 10);
+}
+
+std::int64_t tier_to_gems(std::int64_t tier) {
+    switch (tier) {
+        case 1: return 20;
+        case 2: return 30;
+        case 5: return 100;
+        case 10: return 200;
+        case 12: return 240;
+        case 15: return 300;
+        case 20: return 400;
+        case 40: return 800;
+        case 50: return 1000;
+        case 100: return 2000;
+        default: return tier > 0 ? tier * 20 : 100;
+    }
+}
+
+std::string catalog_safe_text(const std::string &text) {
+    std::string out = text;
+    for (char &c : out) {
+        if (c == ';' || c == '\n' || c == '\r') c = ' ';
+    }
+    return out;
+}
+
+struct DefaultProduct {
+    std::string category;
+    std::string type;
+    std::string currency;
+    std::int64_t price = 0;
+    std::int64_t tier = 0;
+    std::int64_t units = 0;
+    bool keep = false;
+    bool candidate = false;
+    std::string exchange = "none";
+};
+
 bool generate_default_catalog(const std::filesystem::path &path, const std::vector<EntryData> &entries) {
-    std::map<std::string, std::pair<std::string, std::int64_t>> defaults;
+    const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
+    std::map<std::string, DefaultProduct> items;
     std::set<std::string> conflicts;
+    std::size_t mint_skipped = 0;
     for (const EntryData &entry : entries) {
+        if (!entry_is_active(entry, now)) continue;
         for (const ProductData &product : entry.products) {
-            if (!eligible_soft_product(product)) continue;
             const std::string key = canonical_sku(product.skus);
-            if (key.empty()) continue;
-            const std::pair<std::string, std::int64_t> value{product.currency, product.cost};
-            auto it = defaults.find(key);
-            if (it == defaults.end()) {
-                defaults.emplace(key, value);
-            } else if (it->second != value) {
+            if (key.empty() || key == "easquared_coin_store") continue;
+            const bool soft = eligible_soft_product(product);
+            const bool plant = is_plant_unlock_product(product);
+            if (!soft && !plant && !convertible_real_money_category(product.category)) continue;
+            DefaultProduct d;
+            d.category = catalog_safe_text(product.category);
+            d.type = product_type_for_category(product, plant);
+            std::string base;
+            char kind = 0;
+            std::int64_t amount = 0;
+            const bool has_suffix = split_price_suffix(key, base, kind, amount);
+            d.tier = has_suffix && kind == 't' ? amount : 0;
+            if (d.tier == 0) d.tier = tier_from_comment(product.comment);
+            if (d.type == "coin_pack") d.units = number_after_marker(key, ".coins.");
+            else if (d.type == "gem_pack") d.units = number_after_marker(key, ".gems.");
+            else if (d.type == "sprout") d.units = number_after_marker(key, ".sprout.");
+            if (soft) {
+                d.currency = product.currency;
+                d.price = product.cost;
+                d.keep = true;
+                if (d.type == "gem_pack" && d.currency == "coins") d.exchange = "coins_to_gems";
+                else if (d.type == "coin_pack" && d.currency == "gems") d.exchange = "gems_to_coins";
+            } else if (plant) {
+                if (has_suffix && kind == 'g' && amount > 0) {
+                    d.currency = "gems";
+                    d.price = amount;
+                    d.keep = true;
+                } else if (has_suffix && kind == 'm') {
+                    ++mint_skipped;
+                    continue;
+                } else {
+                    d.candidate = true;
+                }
+            } else {
+                if (has_suffix && kind == 'g' && amount > 0) {
+                    d.currency = "gems";
+                    d.price = amount;
+                    d.keep = true;
+                } else if (has_suffix && kind == 'c' && amount > 0) {
+                    d.currency = "coins";
+                    d.price = amount;
+                    d.keep = true;
+                } else if (has_suffix && kind == 'm') {
+                    ++mint_skipped;
+                    continue;
+                } else {
+                    d.candidate = true;
+                }
+            }
+            auto it = items.find(key);
+            if (it == items.end()) {
+                items.emplace(key, d);
+                continue;
+            }
+            DefaultProduct &existing = it->second;
+            if (existing.keep && d.keep) {
+                if (existing.currency != d.currency || existing.price != d.price) conflicts.insert(key);
+            } else if (existing.candidate && d.candidate) {
+                if (existing.tier == 0 && d.tier > 0) existing.tier = d.tier;
+                if (existing.units == 0 && d.units > 0) existing.units = d.units;
+            } else {
                 conflicts.insert(key);
             }
         }
     }
-    for (const std::string &key : conflicts) defaults.erase(key);
+    for (const std::string &key : conflicts) items.erase(key);
 
-    int all_coins = 0, all_gems = 0, active_coins = 0, active_gems = 0;
-    count_balance(entries, RuleMap{}, static_cast<std::int64_t>(std::time(nullptr)), all_coins,
-                  all_gems, active_coins, active_gems);
-    int coins = 0, gems = 0;
-    for (const auto &kv : defaults) {
-        if (kv.second.first == "coins") ++coins;
-        else if (kv.second.first == "gems") ++gems;
+    std::vector<std::string> candidates;
+    for (const auto &kv : items) {
+        if (kv.second.candidate) candidates.push_back(kv.first);
+    }
+    std::sort(candidates.begin(), candidates.end());
+    std::size_t alternate = 0;
+    for (const std::string &key : candidates) {
+        DefaultProduct &d = items[key];
+        if (d.type == "coin_pack") {
+            std::int64_t gems_price = 40;
+            if (d.tier >= 100) gems_price = 800;
+            else if (d.tier >= 50) gems_price = 400;
+            else if (d.tier >= 20) gems_price = 160;
+            else if (d.tier >= 10) gems_price = 80;
+            else if (d.tier >= 5) gems_price = 40;
+            else if (d.tier >= 2) gems_price = 20;
+            d.currency = "gems";
+            d.price = gems_price;
+            d.exchange = "gems_to_coins";
+        } else if (d.type == "gem_pack") {
+            const std::int64_t gems_amount = d.units > 0 ? d.units : 50;
+            d.currency = "coins";
+            d.price = gems_amount * 100;
+            d.exchange = "coins_to_gems";
+        } else {
+            d.currency = (alternate % 2 == 0) ? "coins" : "gems";
+            ++alternate;
+            std::int64_t gems_value = tier_to_gems(d.tier > 0 ? d.tier : 5);
+            if (d.type == "plant") {
+                static const int multipliers[] = {100, 110, 120, 130, 150};
+                gems_value = gems_value * multipliers[fnv1a64(key) % 5] / 100;
+            } else if (d.type == "pinata") {
+                gems_value = gems_value * 120 / 100;
+            } else if (d.type == "sprout") {
+                const std::int64_t units = d.units > 0 ? d.units : 5;
+                gems_value = 20 + units * 3;
+            }
+            if (d.currency == "coins") gems_value *= 100;
+            if (gems_value <= 0) gems_value = 100;
+            if (gems_value > static_cast<std::int64_t>(kMaxPrice)) {
+                gems_value = static_cast<std::int64_t>(kMaxPrice);
+            }
+            d.price = gems_value;
+        }
+        d.keep = false;
+    }
+
+    int coins = 0, gems = 0, kept = 0, converted = 0, converted_coins = 0, converted_gems = 0;
+    int exchanges_coins_to_gems = 0, exchanges_gems_to_coins = 0;
+    for (const auto &kv : items) {
+        const DefaultProduct &d = kv.second;
+        if (d.currency == "coins") ++coins;
+        else if (d.currency == "gems") ++gems;
+        if (d.keep) {
+            ++kept;
+        } else {
+            ++converted;
+            if (d.currency == "coins") ++converted_coins;
+            else if (d.currency == "gems") ++converted_gems;
+        }
+        if (d.exchange == "coins_to_gems") ++exchanges_coins_to_gems;
+        else if (d.exchange == "gems_to_coins") ++exchanges_gems_to_coins;
     }
 
     std::error_code ec;
@@ -959,24 +1376,26 @@ bool generate_default_catalog(const std::filesystem::path &path, const std::vect
             std::printf("pvz2: [store] cannot create default catalog '%s'\n", path.string().c_str());
             return false;
         }
-        out << "; PvZ 2 PC Native - original store local catalog\n"
-            << "; Generated from the read-only OBB MARKET_SCHEDULE.RTON.\n"
-            << "; Format: <market_id> = <coins|gems> <price>\n"
-            << "; Each product uses exactly one currency. Original prices of original\n"
-            << "; coin/gem products are preserved. Premium/real-money products are not\n"
-            << "; listed and are refused even if added here.\n"
-            << "; Active main-tab soft products: " << active_coins << " coins / " << active_gems
-            << " gems (" << (active_coins + active_gems > 0
-                                 ? 100.0 * active_coins / (active_coins + active_gems)
-                                 : 0.0)
-            << "% / " << (active_coins + active_gems > 0
-                              ? 100.0 * active_gems / (active_coins + active_gems)
-                              : 0.0)
-            << "%).\n"
-            << "; Catalog: " << coins << " coins / " << gems << " gems. Multi-price products "
-            << "preserved outside this file: " << conflicts.size() << ".\n\n";
-        for (const auto &kv : defaults) {
-            out << kv.first << " = " << kv.second.first << ' ' << kv.second.second << '\n';
+        out << "; PvZ 2 PC Native - original store local catalog (v2)\n"
+            << "; catalog-version=2\n"
+            << "; Generated from the read-only OBB MARKET_SCHEDULE.RTON active schedule entries.\n"
+            << "; Format: <market_id> = <coins|gems> <price> [; category=<name>; availability=<active|always|seasonal|legacy|disabled>; type=<type>; exchange=<none|coins_to_gems|gems_to_coins>]\n"
+            << "; Each product uses exactly one currency. Original coin/gem products keep\n"
+            << "; their exact price. Active real-money products get one local virtual price;\n"
+            << "; the default conversion is balanced between coins and gems and varies by\n"
+            << "; original tier and product type. Mint-priced seasonal products (" << mint_skipped
+            << " keys) keep their original mint price and are not listed here.\n"
+            << "; Catalog: " << items.size() << " products (" << coins << " coins / " << gems
+            << " gems); kept native=" << kept << "; converted=" << converted << " ("
+            << converted_coins << " coins / " << converted_gems << " gems); exchanges coins_to_gems="
+            << exchanges_coins_to_gems << " gems_to_coins=" << exchanges_gems_to_coins
+            << "; conflicts=" << conflicts.size() << ".\n\n";
+        for (const auto &kv : items) {
+            const DefaultProduct &d = kv.second;
+            out << kv.first << " = " << d.currency << ' ' << d.price
+                << " ; category=" << (d.category.empty() ? "unknown" : d.category)
+                << "; availability=active; type=" << d.type << "; exchange=" << d.exchange
+                << '\n';
         }
         if (!out.good()) {
             out.close();
@@ -996,10 +1415,12 @@ bool generate_default_catalog(const std::filesystem::path &path, const std::vect
         std::printf("pvz2: [store] cannot install default catalog '%s'\n", path.string().c_str());
         return false;
     }
-    std::printf("pvz2: [store] generated default catalog '%s' (%d products: %d coins / %d gems; "
-                "%zu multi-price preserved; active main tabs %d coins / %d gems)\n",
-                path.string().c_str(), coins + gems, coins, gems, conflicts.size(), active_coins,
-                active_gems);
+    std::printf("pvz2: [store] generated default catalog '%s' (%zu products: %d coins / %d gems; "
+                "kept=%d; converted=%d [%d coins / %d gems]; exchanges coins_to_gems=%d "
+                "gems_to_coins=%d; mint-priced skipped=%zu; conflicts=%zu)\n",
+                path.string().c_str(), items.size(), coins, gems, kept, converted, converted_coins,
+                converted_gems, exchanges_coins_to_gems, exchanges_gems_to_coins, mint_skipped,
+                conflicts.size());
     return true;
 }
 
@@ -1008,6 +1429,46 @@ struct Replacement {
     std::size_t end = 0;
     std::vector<std::uint8_t> bytes;
 };
+
+/* 8.8.1 derives the soft price and currency of native store products from the
+ * SKU suffix (.g100 = 100 gems, .c5000 = 5000 coins, .m100 = mints,
+ * .t5 = real-money tier). A converted product keeps its original delivery when
+ * the suffix is rewritten to .g<price> or .c<price>. */
+std::string sku_for_rule(const std::string &sku, const std::string &currency, std::int64_t price) {
+    const char code = currency == "coins" ? 'c' : 'g';
+    const std::string suffix = std::string(".") + code + std::to_string(static_cast<long long>(price));
+    std::string base;
+    char kind = 0;
+    std::int64_t amount = 0;
+    if (split_price_suffix(sku, base, kind, amount)) return base + suffix;
+    static const std::string kNonconsume = ".nonconsume";
+    const std::size_t np = sku.rfind(kNonconsume);
+    if (np != std::string::npos) {
+        const std::size_t end = np + kNonconsume.size();
+        if (end == sku.size()) return sku + suffix;
+        return std::string();
+    }
+    static const std::string kConsume = ".consume";
+    const std::size_t cp = sku.rfind(kConsume);
+    if (cp != std::string::npos) {
+        const std::size_t end = cp + kConsume.size();
+        if (end == sku.size()) return sku + suffix;
+        if (sku.compare(end, 9, ".tutorial") == 0) return sku.substr(0, end) + suffix;
+    }
+    return std::string();
+}
+
+bool sku_matches_rule_price(const std::vector<std::string> &skus, const std::string &currency,
+                            std::int64_t price) {
+    const std::string key = canonical_sku(skus);
+    std::string base;
+    char kind = 0;
+    std::int64_t amount = 0;
+    if (!split_price_suffix(key, base, kind, amount)) return false;
+    if (currency == "gems" && kind == 'g' && amount == price) return true;
+    if (currency == "coins" && kind == 'c' && amount == price) return true;
+    return false;
+}
 
 bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
                    const std::vector<std::string> &s90, const std::vector<std::string> &s92,
@@ -1022,8 +1483,33 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
     std::size_t conflict_occurrences = 0;
     std::size_t premium_occurrences = 0;
     std::size_t table_guard_skips = 0;
+    std::size_t kept_occurrences = 0;
+    std::map<std::string, std::string> converted_currencies;
 
+    struct CommentDonor {
+        std::size_t begin = 0;
+        std::size_t end = 0;
+        std::string text;
+        bool used = false;
+    };
+    std::vector<CommentDonor> donors;
     for (const EntryData &entry : entries) {
+        for (const ProductData &product : entry.products) {
+            if (is_plant_unlock_product(product) || is_gem_exchange_product(product)) continue;
+            if (!product.has_comment || product.comment_tag != 0x90 || product.comment.empty()) continue;
+            if (find_rule_for_product(product, rules, nullptr, nullptr, nullptr)) continue;
+            donors.push_back(CommentDonor{product.comment_begin, product.comment_end, product.comment, false});
+        }
+    }
+    std::sort(donors.begin(), donors.end(), [](const CommentDonor &a, const CommentDonor &b) {
+        return a.text.size() > b.text.size();
+    });
+
+    const std::int64_t now = static_cast<std::int64_t>(std::time(nullptr));
+    for (const EntryData &entry : entries) {
+        /* M0.8.65: rules only touch live store entries (always-on or in date).
+         * Historical seasonal entries keep their original schedule bytes. */
+        if (!entry_is_active(entry, now)) continue;
         for (const ProductData &product : entry.products) {
             std::string matched_key;
             const Rule *rule = nullptr;
@@ -1039,12 +1525,10 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
             }
             if (!matched) continue;
             seen_keys.insert(matched_key);
-            if (!eligible_soft_product(product) && !gem_exchange) {
-                ++premium_occurrences;
-                refused_premium_keys.insert(matched_key);
-                continue;
-            }
-            if (gem_exchange && (rule == nullptr || rule->currency != "coins")) {
+            const bool plant_unlock = is_plant_unlock_product(product);
+            const bool soft_product = eligible_soft_product(product);
+            const bool convertible_category = convertible_real_money_category(product.category);
+            if (!soft_product && !gem_exchange && !plant_unlock && !convertible_category) {
                 ++premium_occurrences;
                 refused_premium_keys.insert(matched_key);
                 continue;
@@ -1054,32 +1538,110 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
                 conflict_keys.insert(matched_key);
                 continue;
             }
+            const std::string effective_type = (rule->type.empty() || rule->type == "other")
+                ? product_type_for_category(product, plant_unlock) : rule->type;
+            if (gem_exchange && rule->currency != "coins") {
+                ++conflict_occurrences;
+                conflict_keys.insert(matched_key);
+                continue;
+            }
+            if (effective_type == "gem_pack" && rule->currency != "coins") {
+                ++conflict_occurrences;
+                conflict_keys.insert(matched_key);
+                continue;
+            }
+            if (effective_type == "coin_pack" && rule->currency != "gems") {
+                ++conflict_occurrences;
+                conflict_keys.insert(matched_key);
+                continue;
+            }
+            if (rule->exchange != "none" && !rule->exchange.empty()) {
+                const bool valid_exchange_pair =
+                    (effective_type == "coin_pack" && rule->exchange == "gems_to_coins" &&
+                     rule->currency == "gems") ||
+                    (effective_type == "gem_pack" && rule->exchange == "coins_to_gems" &&
+                     rule->currency == "coins");
+                if (!valid_exchange_pair) {
+                    ++conflict_occurrences;
+                    conflict_keys.insert(matched_key);
+                    continue;
+                }
+            }
             ++applied_occurrences;
             const bool currency_changes = rule->currency != product.currency;
             const bool price_changes = rule->price != product.cost;
-            if (!currency_changes && !price_changes) continue;
-            std::vector<std::uint8_t> currency_bytes;
-            if (currency_changes &&
-                !make_currency_bytes(rule->currency, s90, s92, currency_bytes)) {
+            const bool sku_already_matches =
+                sku_matches_rule_price(product.skus, rule->currency, rule->price);
+            std::string native_base;
+            char native_kind = 0;
+            std::int64_t native_amount = 0;
+            const bool has_native_suffix = split_price_suffix(
+                canonical_sku(product.skus), native_base, native_kind, native_amount);
+            const bool native_suffix_priced = has_native_suffix &&
+                (native_kind == 'g' || native_kind == 'c');
+            /* Native suffix-priced products already sell for exactly their
+             * original coin/gem price; leave every byte untouched. */
+            if (sku_already_matches && product.currency.empty() && product.cost < 0) {
+                ++kept_occurrences;
                 continue;
             }
+            const bool premium_converted = !soft_product;
+            const bool real_money_conversion = !soft_product && !native_suffix_priced;
+            std::vector<Replacement> sku_replacements;
+            std::int64_t sku_growth = 0;
+            for (const SkuToken &token : product.sku_tokens) {
+                if (token.tag != 0x90) continue;
+                const std::string rewritten = sku_for_rule(token.text, rule->currency, rule->price);
+                if (rewritten.empty() || rewritten == token.text) continue;
+                std::vector<std::uint8_t> bytes = make_text_value(rewritten, 0x90);
+                sku_growth += static_cast<std::int64_t>(bytes.size()) -
+                              static_cast<std::int64_t>(token.end - token.begin);
+                sku_replacements.push_back(
+                    Replacement{token.begin, token.end, std::move(bytes)});
+            }
+            if (!currency_changes && !price_changes && sku_replacements.empty()) {
+                ++kept_occurrences;
+                continue;
+            }
+            if (premium_converted && sku_replacements.empty() && !sku_already_matches) {
+                ++conflict_occurrences;
+                conflict_keys.insert(matched_key);
+                continue;
+            }
+            std::vector<std::uint8_t> currency_bytes;
+            bool apply_currency_change = currency_changes;
+            if (currency_changes) {
+                if (!make_currency_bytes(rule->currency, s90, product.currency_s90_limit, s92,
+                                         product.currency_s92_limit, currency_bytes)) {
+                    if (rule->currency == "coins" && product.currency.empty()) {
+                        /* The RTON string table has no "coins" entry yet at this
+                         * stream position. Keep SoftCurrency empty and let the
+                         * SKU suffix (.c<price>) and SoftCost carry the local
+                         * coin price. */
+                        apply_currency_change = false;
+                    } else {
+                        ++table_guard_skips;
+                        std::printf("pvz2: [store] catalog: currency change skipped for '%s' "
+                                    "(no shared-string reference available)\n",
+                                    matched_key.c_str());
+                        continue;
+                    }
+                }
+            }
             /* A 0x90 token appends to the shared string table. Replacing it
-             * with a plain string would shift later table references, so only
-             * a table reference (0x91/0x93) is safe. Gem packs start as
-             * "none" and usually have a "coins" table entry available. */
-            if (currency_changes && product.currency_tag == 0x90 &&
-                (!gem_exchange || currency_bytes.empty() || currency_bytes[0] == 0x81)) {
+             * with a reference would shift later table references. */
+            if (apply_currency_change && product.currency_tag == 0x90) {
                 ++table_guard_skips;
                 std::printf("pvz2: [store] catalog: currency change skipped for '%s' "
-                            "(SoftCurrency is an RTON string table token)\n",
+                            "(SoftCurrency is an RTON string append token)\n",
                             matched_key.c_str());
                 continue;
             }
             std::vector<std::uint8_t> cost_bytes;
             if (price_changes) cost_bytes = make_price_bytes(rule->price);
 
-            std::int64_t growth = 0;
-            if (currency_changes) {
+            std::int64_t growth = sku_growth;
+            if (apply_currency_change) {
                 growth += static_cast<std::int64_t>(currency_bytes.size()) -
                           static_cast<std::int64_t>(product.currency_end - product.currency_begin);
             }
@@ -1089,6 +1651,7 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
             }
 
             std::vector<std::uint8_t> comment_bytes;
+            std::vector<Replacement> donor_replacements;
             if (growth > 0) {
                 const std::size_t old_token = product.comment_end - product.comment_begin;
                 bool fits = false;
@@ -1105,12 +1668,48 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
                     }
                 }
                 if (!fits) {
+                    /* The product's own developer Comment is too short. Borrow
+                     * the missing bytes from the unused Comment of another
+                     * (non-plant, unruled) product: shortening keeps every
+                     * shared-table entry in place. */
+                    std::int64_t saved = 0;
+                    if (product.has_comment && !product.comment.empty()) {
+                        comment_bytes = make_text_value("", product.comment_tag);
+                        saved = static_cast<std::int64_t>(old_token) -
+                                static_cast<std::int64_t>(comment_bytes.size());
+                    }
+                    std::int64_t need = growth - saved;
+                    for (CommentDonor &donor : donors) {
+                        if (need <= 0) break;
+                        if (donor.used) continue;
+                        const std::size_t old_donor_token = donor.end - donor.begin;
+                        std::size_t save_here = static_cast<std::size_t>(need);
+                        if (save_here > donor.text.size()) save_here = donor.text.size();
+                        std::vector<std::uint8_t> shorter = make_text_value(
+                            donor.text.substr(0, donor.text.size() - save_here), 0x90);
+                        const std::int64_t real_save = static_cast<std::int64_t>(old_donor_token) -
+                                                      static_cast<std::int64_t>(shorter.size());
+                        if (real_save <= 0) continue;
+                        donor.used = true;
+                        donor_replacements.push_back(
+                            Replacement{donor.begin, donor.end, std::move(shorter)});
+                        need -= real_save;
+                    }
+                    if (need <= 0) fits = true;
+                }
+                if (!fits) {
                     growth_skipped_keys.insert(matched_key);
                     continue;
                 }
             }
 
-            if (currency_changes) {
+            for (Replacement &replacement : donor_replacements) {
+                replacements.push_back(std::move(replacement));
+            }
+            for (Replacement &replacement : sku_replacements) {
+                replacements.push_back(std::move(replacement));
+            }
+            if (apply_currency_change) {
                 replacements.push_back(Replacement{product.currency_begin, product.currency_end,
                                                    std::move(currency_bytes)});
             }
@@ -1118,10 +1717,18 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
                 replacements.push_back(Replacement{product.cost_begin, product.cost_end,
                                                    std::move(cost_bytes)});
             }
+            std::vector<std::uint8_t> max_purchase_bytes;
+            if (premium_converted && product.has_max_purchase && product.max_purchase < 0) {
+                max_purchase_bytes = {0x24, 0x00};
+                replacements.push_back(Replacement{product.max_purchase_begin,
+                                                   product.max_purchase_end,
+                                                   std::move(max_purchase_bytes)});
+            }
             if (!comment_bytes.empty()) {
                 replacements.push_back(Replacement{product.comment_begin, product.comment_end,
                                                    std::move(comment_bytes)});
             }
+            if (real_money_conversion) converted_currencies[matched_key] = rule->currency;
             ++changed_occurrences;
         }
     }
@@ -1131,15 +1738,33 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
         if (seen_keys.count(kv.first) == 0) unknown_keys.insert(kv.first);
     }
     if (log_details) {
-        std::printf("pvz2: [store] catalog: rules=%zu applied=%zu changed=%zu premium_refused=%zu "
-                    "conflicts=%zu table_guard=%zu growth_skipped=%zu unknown=%zu\n",
-                    rules.size(), applied_occurrences, changed_occurrences,
+        std::size_t converted_coins = 0, converted_gems = 0;
+        for (const auto &kv : converted_currencies) {
+            if (kv.second == "coins") ++converted_coins;
+            else if (kv.second == "gems") ++converted_gems;
+        }
+        const double converted_total = static_cast<double>(converted_coins + converted_gems);
+        std::printf("pvz2: [store] catalog: rules=%zu applied=%zu changed=%zu kept=%zu "
+                    "premium_refused=%zu conflicts=%zu table_guard=%zu growth_skipped=%zu "
+                    "unknown=%zu\n",
+                    rules.size(), applied_occurrences, changed_occurrences, kept_occurrences,
                     refused_premium_keys.size(), conflict_keys.size(), table_guard_skips,
                     growth_skipped_keys.size(), unknown_keys.size());
         if (premium_occurrences > 0) {
             std::printf("pvz2: [store] catalog: original premium/real-money products were left "
                         "locked (%zu occurrence(s), %zu key(s))\n",
                         premium_occurrences, refused_premium_keys.size());
+        }
+        if (!converted_currencies.empty()) {
+            std::printf("pvz2: [store] catalog: %zu real-money key(s) converted to local "
+                        "currency (coins=%zu gems=%zu; %.1f%% / %.1f%%)\n",
+                        converted_currencies.size(), converted_coins, converted_gems,
+                        converted_total > 0 ? 100.0 * converted_coins / converted_total : 0.0,
+                        converted_total > 0 ? 100.0 * converted_gems / converted_total : 0.0);
+        }
+        if (kept_occurrences > 0) {
+            std::printf("pvz2: [store] catalog: %zu product occurrence(s) already priced in "
+                        "coins/gems kept unchanged\n", kept_occurrences);
         }
         if (table_guard_skips > 0) {
             std::printf("pvz2: [store] catalog: %zu change(s) skipped to preserve the RTON "
@@ -1154,6 +1779,17 @@ bool apply_catalog(const std::vector<EntryData> &entries, const RuleMap &rules,
         std::fflush(stdout);
     }
     return !replacements.empty();
+}
+
+bool catalog_has_version(const std::filesystem::path &path, int version) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    char buffer[4096];
+    in.read(buffer, sizeof(buffer));
+    const std::streamsize count = in.gcount();
+    if (count <= 0) return false;
+    const std::string marker = "; catalog-version=" + std::to_string(version);
+    return std::search(buffer, buffer + count, marker.begin(), marker.end()) != buffer + count;
 }
 
 bool patch_schedule_bytes(const std::uint8_t *data, std::size_t size, std::size_t *patched_size,
@@ -1200,6 +1836,40 @@ bool patch_schedule_bytes(const std::uint8_t *data, std::size_t size, std::size_
         return false;
     }
 
+    /* M0.8.65: read-only audit of the original schedule before any catalog rule
+     * is applied. PVZ2_STORE_AUDIT=1 prints every product occurrence;
+     * PVZ2_STORE_DUMP_RTON=<path> saves the unmodified RTON for offline study. */
+    const char *audit_env = std::getenv("PVZ2_STORE_AUDIT");
+    if (audit_env != nullptr && std::strcmp(audit_env, "1") == 0) {
+        for (const EntryData &entry : parser.entries()) {
+            for (const ProductData &product : entry.products) {
+                std::string skus;
+                for (const std::string &sku : product.skus) {
+                    if (!skus.empty()) skus.push_back('|');
+                    skus += sku;
+                }
+                std::printf("pvz2: [store-audit] start=%lld end=%lld category=%s currency=%s cost=%lld "
+                            "max=%lld skus=%s\n",
+                            static_cast<long long>(entry.start), static_cast<long long>(entry.end),
+                            product.category.c_str(), product.currency.c_str(),
+                            static_cast<long long>(product.cost),
+                            static_cast<long long>(product.max_purchase), skus.c_str());
+            }
+        }
+        std::fflush(stdout);
+    }
+    const char *dump_env = std::getenv("PVZ2_STORE_DUMP_RTON");
+    if (dump_env != nullptr && dump_env[0] != '\0') {
+        if (FILE *dump_file = std::fopen(dump_env, "wb")) {
+            const std::size_t written =
+                std::fwrite(begin + rton_start, 1, original_len, dump_file);
+            std::fclose(dump_file);
+            std::printf("pvz2: [store] original MARKET_SCHEDULE.RTON saved to '%s' (%zu/%zu bytes)\n",
+                        dump_env, written, original_len);
+            std::fflush(stdout);
+        }
+    }
+
     std::string configured = pvz2_config()->store_catalog_path;
     std::filesystem::path catalog_path;
     if (!configured.empty()) {
@@ -1211,6 +1881,28 @@ bool patch_schedule_bytes(const std::uint8_t *data, std::size_t size, std::size_
     }
     std::error_code ec;
     bool exists = std::filesystem::is_regular_file(catalog_path, ec) && !ec;
+    if (exists && !catalog_has_version(catalog_path, 2)) {
+        /* Legacy v1 catalogs priced every plant at 100 gems and did not keep
+         * native prices consistently. Back up the old file once and generate
+         * the corrected v2 default catalog. */
+        std::filesystem::path backup = catalog_path;
+        backup += ".pre-v2.bak";
+        std::error_code copy_ec;
+        if (!std::filesystem::exists(backup, copy_ec)) {
+            std::filesystem::copy_file(catalog_path, backup, copy_ec);
+        }
+        const bool migrated = generate_default_catalog(catalog_path, parser.entries());
+        if (log_details) {
+            std::printf("pvz2: [store] legacy catalog migrated to v2: %s (backup: %s)\n",
+                        migrated ? "OK" : "FAILED", backup.string().c_str());
+        }
+        if (!migrated) {
+            std::error_code restore_ec;
+            std::filesystem::copy_file(backup, catalog_path,
+                                       std::filesystem::copy_options::overwrite_existing,
+                                       restore_ec);
+        }
+    }
 
     RuleMap rules;
     std::size_t invalid_lines = 0;
@@ -1224,7 +1916,14 @@ bool patch_schedule_bytes(const std::uint8_t *data, std::size_t size, std::size_
                 std::printf("pvz2: [store] cannot read catalog '%s'\n",
                             catalog_path.string().c_str());
             }
+            pvz2_event_log_printf("STORE", "catalog_read", "path=\"%s\" result=FAIL",
+                                  catalog_path.string().c_str());
             return false;
+        }
+        if (log_details) {
+            pvz2_event_log_printf("STORE", "catalog_read",
+                                  "path=\"%s\" rules=%zu invalid_lines=%zu result=OK",
+                                  catalog_path.string().c_str(), rules.size(), invalid_lines);
         }
     }
 
@@ -1296,6 +1995,9 @@ bool patch_schedule_bytes(const std::uint8_t *data, std::size_t size, std::size_
     *patched_size = output.size();
     std::printf("pvz2: [store] patched MARKET_SCHEDULE.RTON in memory: %zu -> %zu bytes (slot %zu)\n",
                 original_len, output.size(), slot_len);
+    pvz2_event_log_printf("STORE", "market_patched",
+                          "original_bytes=%zu patched_bytes=%zu slot=%zu replacements=%zu result=OK",
+                          original_len, output.size(), slot_len, replacements.size());
     std::fflush(stdout);
     return true;
 }
@@ -1306,7 +2008,11 @@ bool maybe_patch_market_schedule(std::uint8_t *buffer, std::size_t size) {
     if (buffer == nullptr || size < kMinScheduleBuffer) return false;
     std::lock_guard<std::mutex> lock(g_store_mutex);
     std::size_t patched_size = 0;
-    return patch_schedule_bytes(buffer, size, &patched_size, true);
+    const bool patched = patch_schedule_bytes(buffer, size, &patched_size, true);
+    pvz2_event_log_printf("STORE", "market_schedule",
+                          "group_bytes=%zu patched=%d patched_bytes=%zu", size, patched ? 1 : 0,
+                          patched_size);
+    return patched;
 }
 
 bool maybe_patch_market_schedule_in_memory(std::uint8_t *memory, std::size_t size) {
@@ -1333,13 +2039,18 @@ bool maybe_patch_market_schedule_in_memory(std::uint8_t *memory, std::size_t siz
         }
         if (rton_start != static_cast<std::size_t>(-1)) {
             std::size_t patched_size = 0;
-            if (patch_schedule_bytes(memory + rton_start, size - rton_start, &patched_size,
-                                     !logged_copy)) {
+            const bool patched = patch_schedule_bytes(memory + rton_start, size - rton_start,
+                                                      &patched_size, !logged_copy);
+            if (patched) {
                 patched_any = true;
             }
             logged_copy = true;
         }
         cursor = needle_pos + 1;
+    }
+    if (patched_any || logged_copy) {
+        pvz2_event_log_printf("STORE", "market_schedule_memory", "bytes=%zu patched=%d", size,
+                              patched_any ? 1 : 0);
     }
     return patched_any;
 }

@@ -2,16 +2,70 @@
 #include <pvz2native/runtime/guest_zlib.h>
 #include <pvz2native/runtime/store_catalog.h>
 
+#include <algorithm>
 #include <cstring>
+#include <string>
 
 #include <zlib.h>
 
 namespace pvz2native {
 
+namespace {
+
+constexpr const char kMarketNeedle[] = "MarketScheduleEntries";
+constexpr std::size_t kMarketNeedleLen = sizeof(kMarketNeedle) - 1;
+
+/* Watches the bytes written by one inflate() call for the MARKET_SCHEDULE
+ * marker. Large RSG groups are inflated through small output windows that the
+ * engine copies elsewhere, so a memory scan is only worth scheduling for the
+ * stream that actually carried the marker. */
+struct OutputWatcher {
+    bool suspect = false;
+    std::string tail;
+
+    void note(const std::uint8_t *data, std::size_t len) {
+        if (suspect || len == 0) return;
+        const std::uint8_t *needle_begin = reinterpret_cast<const std::uint8_t *>(kMarketNeedle);
+        if (!tail.empty()) {
+            std::string cross = tail;
+            const std::size_t probe = std::min(len, kMarketNeedleLen - 1);
+            cross.append(reinterpret_cast<const char *>(data), probe);
+            if (cross.find(kMarketNeedle) != std::string::npos) {
+                suspect = true;
+                return;
+            }
+        }
+        auto hit = std::search(data, data + len, needle_begin, needle_begin + kMarketNeedleLen);
+        if (hit != data + len) {
+            suspect = true;
+            return;
+        }
+        if (len >= kMarketNeedleLen - 1) {
+            tail.assign(reinterpret_cast<const char *>(data + len - (kMarketNeedleLen - 1)),
+                        kMarketNeedleLen - 1);
+        } else {
+            tail.append(reinterpret_cast<const char *>(data), len);
+            if (tail.size() > kMarketNeedleLen - 1) {
+                tail.erase(0, tail.size() - (kMarketNeedleLen - 1));
+            }
+        }
+    }
+
+    void clear() {
+        suspect = false;
+        tail.clear();
+    }
+};
+
+}  // namespace
+
 struct GuestZlib::Stream {
     z_stream z{};
     bool open = false;
     bool pending_memory_scan = false;
+    bool first_output_seen = false;
+    uint32_t first_output_addr = 0;
+    OutputWatcher market_watch;
 };
 
 namespace {
@@ -111,25 +165,53 @@ int GuestZlib::inflate_run(uint8_t *mem, uint32_t mem_size, uint32_t strm, int f
     std::lock_guard<std::mutex> lk(lock_);
     auto it = inflaters_.find(strm);
     if (it == inflaters_.end()) return Z_STREAM_ERROR;
-    if (it->second->pending_memory_scan) {
-        it->second->pending_memory_scan = false;
+    Stream &svc = *it->second;
+    if (svc.pending_memory_scan) {
+        svc.pending_memory_scan = false;
+        svc.first_output_seen = false;
+        svc.market_watch.clear();
         store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
     }
-    if (!load_windows(it->second->z, mem, mem_size, strm)) return Z_STREAM_ERROR;
-    int rc = inflate(&it->second->z, flush);
-    if (rc == Z_STREAM_END && it->second->z.total_out >= 2u * 1024u * 1024u) {
+    if (!load_windows(svc.z, mem, mem_size, strm)) return Z_STREAM_ERROR;
+    const uint32_t out_addr_before = (uint32_t)(svc.z.next_out - mem);
+    const uLong total_before = svc.z.total_out;
+    const uInt avail_before = svc.z.avail_out;
+    if (!svc.first_output_seen && svc.z.total_out == 0 && svc.z.next_out != nullptr &&
+        svc.z.avail_out > 0) {
+        svc.first_output_seen = true;
+        svc.first_output_addr = out_addr_before;
+    }
+    int rc = inflate(&svc.z, flush);
+    const uLong written = svc.z.total_out - total_before;
+    if (written > 0 && written <= avail_before) {
+        svc.market_watch.note(mem + out_addr_before, static_cast<std::size_t>(written));
+    }
+    if (rc == Z_STREAM_END && svc.z.total_out >= 2u * 1024u * 1024u) {
         /* One z_stream normally inflates one RSG payload into a contiguous
-         * output buffer; recover its base from the final cursor and counter.
-         * Very large groups can be inflated in chunks, so the output cursor
-         * alone does not identify the final buffer; defer a guest-memory scan
-         * until the engine has copied the last chunk (next call or end). */
-        const std::size_t produced = static_cast<std::size_t>(it->second->z.total_out);
-        const std::uint8_t *base = it->second->z.next_out - produced;
-        if (base >= mem && base <= mem + mem_size && produced <= mem_size) {
-            store_catalog::maybe_patch_market_schedule(
-                const_cast<std::uint8_t *>(base), produced);
-        } else {
-            it->second->pending_memory_scan = true;
+         * output buffer. The engine also inflates very large groups through
+         * small output windows that it copies elsewhere; in that case the
+         * final cursor minus total_out is not the buffer base. Only use the
+         * shortcut when the first output window and final cursor prove the
+         * whole payload stayed contiguous. Otherwise scan guest memory on the
+         * next zlib call (after the engine has copied the last chunk), and
+         * only when this stream carried the MARKET_SCHEDULE marker. */
+        const std::size_t produced = static_cast<std::size_t>(svc.z.total_out);
+        const uint32_t next_out_addr = (uint32_t)(svc.z.next_out - mem);
+        const bool contiguous = svc.first_output_seen && produced <= mem_size &&
+                                svc.first_output_addr <= mem_size &&
+                                produced <= (std::size_t)(mem_size - svc.first_output_addr) &&
+                                next_out_addr == svc.first_output_addr + produced;
+        if (contiguous) {
+            store_catalog::maybe_patch_market_schedule(mem + svc.first_output_addr, produced);
+        } else if (svc.market_watch.suspect) {
+            /* The engine copies each inflated chunk into its group buffer and
+             * may parse the group as soon as inflate returns Z_STREAM_END, so
+             * try to patch guest memory right now. The RTON lives well before
+             * the last chunk; if this copy cannot be patched yet, retry on the
+             * next zlib call after the engine has copied the final chunk. */
+            if (!store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size)) {
+                svc.pending_memory_scan = true;
+            }
         }
     }
     store_windows(it->second->z, mem, strm);
@@ -145,6 +227,9 @@ int GuestZlib::inflate_reset(uint8_t *mem, uint32_t mem_size, uint32_t strm) {
         store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
     }
     int rc = inflateReset(&it->second->z);
+    it->second->first_output_seen = false;
+    it->second->first_output_addr = 0;
+    it->second->market_watch.clear();
     if (window_ok(mem_size, strm, kStreamSize)) {
         wr(mem, strm + kTotalIn, 0);
         wr(mem, strm + kTotalOut, 0);

@@ -190,6 +190,74 @@ class ModManagerTests(unittest.TestCase):
         with self.assertRaisesRegex(ModManagerError, "Falta la dependencia"):
             self.manager.resolve_profile("test_profile")
 
+    def test_builtin_mod_menu_manifest_without_files_and_with_image(self) -> None:
+        mod_dir = self.manager.mods_dir / "mod-menu"
+        mod_dir.mkdir(parents=True, exist_ok=True)
+        (mod_dir / "icon.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
+        manifest = {
+            "manifest_version": 1,
+            "id": "mod-menu",
+            "name": "PVZ2 Mod Menu",
+            "version": "1.0.0",
+            "description": "Mod integrado.",
+            "builtin": "mod_menu",
+            "image": "icon.png",
+            "files": [],
+        }
+        (mod_dir / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+        mod = self.manager.load_mod("mod-menu")
+        self.assertEqual(mod.builtin, "mod_menu")
+        self.assertEqual(mod.image, "icon.png")
+        self.assertEqual(mod.files, ())
+
+    def test_external_mod_accepts_declared_image(self) -> None:
+        self.create_mod("pict.mod")
+        mod_dir = self.manager.mods_dir / "pict.mod"
+        (mod_dir / "art").mkdir()
+        (mod_dir / "art" / "cover.jpg").write_bytes(b"jpgdata")
+        manifest_path = mod_dir / "mod.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["image"] = "art/cover.jpg"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        self.assertEqual(self.manager.load_mod("pict.mod").image, "art/cover.jpg")
+
+    def test_image_traversal_missing_and_bad_extension_are_rejected(self) -> None:
+        for index, (image, pattern) in enumerate(
+            [
+                ("../outside.png", "no segura"),
+                ("missing.png", "Falta la imagen"),
+                ("files/data.txt", "Formato de imagen"),
+            ]
+        ):
+            mod_id = f"img{index}.mod"
+            self.create_mod(mod_id)
+            manifest_path = self.manager.mods_dir / mod_id / "mod.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["image"] = image
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(ModManagerError, pattern):
+                self.manager.load_mod(mod_id)
+
+    def test_unknown_builtin_and_wrong_builtin_id_are_rejected(self) -> None:
+        mod_dir = self.manager.mods_dir / "other.mod"
+        mod_dir.mkdir(parents=True)
+        manifest = {
+            "manifest_version": 1,
+            "id": "other.mod",
+            "name": "Other",
+            "version": "1.0.0",
+            "builtin": "mod_menu",
+            "files": [],
+        }
+        (mod_dir / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ModManagerError, "mod-menu"):
+            self.manager.load_mod("other.mod")
+        manifest["id"] = "other.mod"
+        manifest["builtin"] = "unknown"
+        (mod_dir / "mod.json").write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ModManagerError, "builtin no reconocido"):
+            self.manager.load_mod("other.mod")
+
 
 if __name__ == "__main__":
     unittest.main()

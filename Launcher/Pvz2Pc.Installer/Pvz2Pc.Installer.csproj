@@ -11,8 +11,8 @@
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>Instalar PvZ2 PC Native</AssemblyName>
     <RootNamespace>Pvz2Pc.Installer</RootNamespace>
-    <Version>0.3.2</Version>
-    <InformationalVersion>0.3.2-alfa</InformationalVersion>
+    <Version>0.3.6</Version>
+    <InformationalVersion>0.3.6-alfa</InformationalVersion>
     <PayloadZip Condition="'$(PayloadZip)' == ''">payload.zip</PayloadZip>
   </PropertyGroup>
   <ItemGroup>

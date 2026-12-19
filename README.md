@@ -1,5 +1,7 @@
 # PvZ 2: RE
 
+> **Current public release: PvZ2 PC Native 0.3.6-alfa** (engine M0.8.66, launcher 0.3.6). Download the installer or the zip from the [Releases](https://github.com/GERARD13AJ/PvZ-2-RE/releases) page.
+
 📖 [Español](readme_spanish.md) · **English**
 
 **PvZ 2: RE (`PvZ-2-RE` v0.0.1)** runs the real native libraries of *Plants vs. Zombies 2* and **PvZ 2 Reflourished** for Android (`libPVZ2.so`, `libRFLib.so`, both **ARM32 & ARM64 / AArch64**) natively on PC.
@@ -8,6 +10,26 @@ Only the **ARM / AArch64 CPU** is emulated via Dynarmic JIT translation to x86_6
 
 > [!WARNING]
 > Experimental project (v0.0.1) under active development. Supports dual 32-bit (ARMv7) and 64-bit (AArch64) native game libraries, including Reflourished extra dependencies (`libRFLib.so` / `libRFLib64.so`). **Game assets and binaries are not included**: you must supply your own legally obtained `.so` and `.obb` files.
+
+---
+
+## 🆕 What's new in 0.3.6-alfa
+
+- **Launcher 0.3.6 / engine M0.8.66.** Self-contained single-file launcher; no .NET 10 install required.
+- **Mods tab with image cards.** Each mod shows a card with its image (`image` in `mod.json`, or `icon.png`/`image.png`/`cover.png`/`preview.png`).
+- **Built-in Mod Menu** (folder `Mods\mod-menu`, created automatically). Toggle it per profile from its card; open it in-game with **F8**.
+- **Mod Menu RESOURCES:** request coins/gems in a huge amount (99,999,999). Applied on next game start with a backup of `pp.dat`. It is a large spendable amount, not automatic infinity.
+- **Gameplay cheats** (infinite sun, instant plants, zero cost, skip level, one-hit) are listed as PENDING: no verified hooks yet, no fake success.
+- **External resource mods** can be imported with "Importar overlay local" and mounted per profile and game version; the OBB and save files are not modified.
+- **Store (Plants tab):** buy plants (including premium) for 100 gems each, using the game's original confirmation and delivery; gems are deducted from the profile.
+- **Logging v3:** SHA-256 seal in the footer and in each rotated part, VERIFY events, and `tools/log_verify.py`.
+- **Launcher update dialog redesigned:** removed the web/GitHub search option; remaining options renumbered; fastest search runs automatically; background search asks via notification; if all fail, asks to use a third-party file with a virus warning subtitle.
+- **Installer:** single-file installer, everything stays in the chosen folder under `Datos`; reinstall keeps data; no Windows registry entry.
+
+### Known limits
+- Arena, Battlez, events, real-money purchases and cloud save do not work (no EA servers).
+- Tested games: 8.8.1 and 13.5.2.
+- Not yet tested on other PCs.
 
 ---
 

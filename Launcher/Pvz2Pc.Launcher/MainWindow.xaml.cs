@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 
 namespace Pvz2Pc.Launcher;
 
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private bool _refreshingRuntimes;
     private bool _refreshingOverlayControls;
     private bool _recoveryBootstrapStarted;
+    private string _builtInModsError = "";
 
     /* M0.8.46: set by "--captura" (App.RunCapture): no modal dialogs, they
      * would block a window nobody is looking at. */
@@ -51,6 +53,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        /* M0.8.59: public package version (AppInfo.cs). */
+        Title = "PvZ 2 · PC Native " + AppInfo.DisplayVersion;
+        AppVersionText.Text = "v" + AppInfo.DisplayVersion;
         Closed += (_, _) =>
         {
             StopDownloadWatcher();
@@ -117,8 +122,10 @@ public partial class MainWindow : Window
         {
             IsEnabled = false;
             SetStatus("Verificando la copia aislada de M0.8.46g y sus dependencias…");
-            RecoveryInstallResult result = await Task.Run(() =>
-                RecoveryInstaller.TryInstall(_store, _state, AppContext.BaseDirectory));
+            /* M0.8.59: a public package (paquete.json) never uses the development recovery copy. */
+            RecoveryInstallResult result = PublicPackage.Current != null
+                ? new RecoveryInstallResult(false, "Paquete " + AppInfo.DisplayVersion + ".")
+                : await Task.Run(() => RecoveryInstaller.TryInstall(_store, _state, AppContext.BaseDirectory));
             /* M0.8.47: also register the tested engine in D:\PVZ2PC\JUGAR. */
             string? jugarStatus = await Task.Run(() =>
                 JugarRuntimeRegistrar.TryRegister(_store, _state, AppContext.BaseDirectory));
@@ -166,10 +173,15 @@ public partial class MainWindow : Window
             (build == null || x.SupportedBuildIds.Contains(build.Id, StringComparer.Ordinal)));
         // A newly imported development build must never become the implicit engine
         // for a profile. It is selectable explicitly after its package is verified.
-        selected ??= usableRuntimes.FirstOrDefault(x =>
-            build != null &&
-            !string.Equals(x.Status, "Development", StringComparison.OrdinalIgnoreCase) &&
-            x.SupportedBuildIds.Contains(build.Id, StringComparer.Ordinal));
+        /* M0.8.58: the newest registered engine, not the first by name -- sorting by
+         * DisplayName picked "JUGAR · M0.8.51" over M0.8.57 for 8.8.1 on 2026-12-18. */
+        selected ??= usableRuntimes
+            .Where(x =>
+                build != null &&
+                !string.Equals(x.Status, "Development", StringComparison.OrdinalIgnoreCase) &&
+                x.SupportedBuildIds.Contains(build.Id, StringComparer.Ordinal))
+            .OrderByDescending(x => x.RegisteredUtc)
+            .FirstOrDefault();
 
         _refreshingRuntimes = true;
         EngineRuntimeCombo.SelectedItem = selected;
@@ -185,6 +197,17 @@ public partial class MainWindow : Window
     }
 
     private EngineRuntime? SelectedRuntime => EngineRuntimeCombo.SelectedItem as EngineRuntime;
+
+    /* M0.8.59: a game installed or downloaded while the launcher is open is
+     * added to the bundled engine at once (JugarRuntimeRegistrar matches it by
+     * versionCode), instead of showing "motor no disponible" until a restart. */
+    private void RegisterJugarForNewBuild()
+    {
+        string? status = JugarRuntimeRegistrar.TryRegister(_store, _state, AppContext.BaseDirectory);
+        if (!string.IsNullOrWhiteSpace(status))
+            SetStatus(status);
+        RefreshEngineRuntimes();
+    }
 
     private void EngineRuntimeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -286,14 +309,14 @@ public partial class MainWindow : Window
             OwnCursorSwitch.IsChecked = s.OwnCursor;
             FastModeSwitch.IsChecked = s.FastMode;
             DetailedLogSwitch.IsChecked = s.DetailedLog;
-            SandboxToolkitSwitch.IsChecked = ActiveProfile?.SandboxToolkitEnabled == true;
             RefreshWorldKeys();
             SelectComboByTag(FpsCombo, s.FpsLimit.ToString());
             SelectComboByTag(LanguageCombo, s.Language);
-            ExchangeCoinCostBox.Text = s.ExchangeCoinCost.ToString();
-            ExchangeGemGainBox.Text = s.ExchangeGemGain.ToString();
-            ExchangeGemCostBox.Text = s.ExchangeGemCost.ToString();
-            ExchangeCoinGainBox.Text = s.ExchangeCoinGain.ToString();
+            ExchangeRates rates = CurrentExchangeRates();
+            ExchangeCoinCostBox.Text = rates.CoinCost.ToString();
+            ExchangeGemGainBox.Text = rates.GemGain.ToString();
+            ExchangeGemCostBox.Text = rates.GemCost.ToString();
+            ExchangeCoinGainBox.Text = rates.CoinGain.ToString();
             UpdateExchangeLabels();
         }
         finally
@@ -306,21 +329,47 @@ public partial class MainWindow : Window
      * Each button reads the saved rates, asks for confirmation and rewrites
      * only the two balances of pp.dat (backup first, atomic replace). */
 
-    private (long CoinCost, long GemGain, long GemCost, long CoinGain) CurrentExchangeRates()
+    /* M0.8.65 / 0.3.6: rates are stored per profile. A profile without stored
+     * rates inherits the legacy global Settings rates saved by older builds. */
+    private ExchangeRates CurrentExchangeRates()
     {
         _state.Settings ??= new GameSettings();
         _state.Settings.Normalize();
-        GameSettings s = _state.Settings;
-        return (s.ExchangeCoinCost, s.ExchangeGemGain, s.ExchangeGemCost, s.ExchangeCoinGain);
+        PlayerProfile? profile = ActiveProfile;
+        ExchangeRates rates;
+        if (profile?.Exchange != null)
+        {
+            rates = profile.Exchange.Clone();
+        }
+        else
+        {
+            GameSettings s = _state.Settings;
+            rates = new ExchangeRates
+            {
+                CoinCost = s.ExchangeCoinCost,
+                GemGain = s.ExchangeGemGain,
+                GemCost = s.ExchangeGemCost,
+                CoinGain = s.ExchangeCoinGain
+            };
+        }
+        rates.Normalize();
+        return rates;
     }
 
     private void UpdateExchangeLabels()
     {
         if (HomeExchangeHint == null || HomeSellHint == null)
             return;
-        var (coinCost, gemGain, gemCost, coinGain) = CurrentExchangeRates();
-        HomeExchangeHint.Text = $"{coinCost} monedas = {gemGain} gemas · cierra el juego antes de cambiar";
-        HomeSellHint.Text = $"{gemCost} gemas = {coinGain} monedas · cierra el juego antes de cambiar";
+        ExchangeRates rates = CurrentExchangeRates();
+        ExchangeCycleInfo cycle = rates.AnalyzeCycle();
+        string warning = cycle.IsProfitable ? " · AVISO: ciclo rentable" : "";
+        HomeExchangeHint.Text = $"{rates.CoinCost:N0} monedas = {rates.GemGain:N0} gemas · cierra el juego antes de cambiar{warning}";
+        HomeSellHint.Text = $"{rates.GemCost:N0} gemas = {rates.CoinGain:N0} monedas · cierra el juego antes de cambiar{warning}";
+        if (ExchangeCycleHint != null)
+        {
+            ExchangeCycleHint.Text = cycle.Summary;
+            ExchangeCycleHint.Foreground = (System.Windows.Media.Brush)FindResource(cycle.IsProfitable ? "WarnBrush" : "MutedBrush");
+        }
     }
 
     private string? PrepareExchange()
@@ -350,23 +399,67 @@ public partial class MainWindow : Window
         return pp;
     }
 
+    /* M0.8.65 / 0.3.6: important exchange changes are appended to a small log
+     * beside state.json. A log failure never hides or undoes the exchange. */
+    private void AppendExchangeLog(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(_store.LauncherDirectory);
+            string path = Path.Combine(_store.LauncherDirectory, "exchange.log");
+            File.AppendAllText(path,
+                DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " " + message + Environment.NewLine,
+                new UTF8Encoding(false));
+        }
+        catch (Exception)
+        {
+            /* The exchange already succeeded and was verified. */
+        }
+    }
+
     private void ExchangeSettings_Changed(object sender, RoutedEventArgs e)
     {
         if (!_ready)
             return;
-        GameSettings s = _state.Settings;
-        if (long.TryParse(ExchangeCoinCostBox.Text, out long coinCost)) s.ExchangeCoinCost = coinCost;
-        if (long.TryParse(ExchangeGemGainBox.Text, out long gemGain)) s.ExchangeGemGain = gemGain;
-        if (long.TryParse(ExchangeGemCostBox.Text, out long gemCost)) s.ExchangeGemCost = gemCost;
-        if (long.TryParse(ExchangeCoinGainBox.Text, out long coinGain)) s.ExchangeCoinGain = coinGain;
-        s.Normalize();
-        ExchangeCoinCostBox.Text = s.ExchangeCoinCost.ToString();
-        ExchangeGemGainBox.Text = s.ExchangeGemGain.ToString();
-        ExchangeGemCostBox.Text = s.ExchangeGemCost.ToString();
-        ExchangeCoinGainBox.Text = s.ExchangeCoinGain.ToString();
+        /* M0.8.65: strict validation. Empty text, zero, negatives, decimals,
+         * letters and values above 2,147,483,647 are rejected. A rejected field
+         * keeps its previous value; the other valid fields still save. Rates are
+         * stored for the active profile so every profile keeps its own. */
+        ExchangeRates rates = CurrentExchangeRates();
+        bool allValid = true;
+        string badField = "";
+        if (ExchangeRates.TryParseAmount(ExchangeCoinCostBox.Text, out long coinCost)) rates.CoinCost = coinCost;
+        else { allValid = false; if (badField.Length == 0) badField = "monedas que se entregan al comprar gemas"; }
+        if (ExchangeRates.TryParseAmount(ExchangeGemGainBox.Text, out long gemGain)) rates.GemGain = gemGain;
+        else { allValid = false; if (badField.Length == 0) badField = "gemas que se reciben al comprar gemas"; }
+        if (ExchangeRates.TryParseAmount(ExchangeGemCostBox.Text, out long gemCost)) rates.GemCost = gemCost;
+        else { allValid = false; if (badField.Length == 0) badField = "gemas que se entregan al vender gemas"; }
+        if (ExchangeRates.TryParseAmount(ExchangeCoinGainBox.Text, out long coinGain)) rates.CoinGain = coinGain;
+        else { allValid = false; if (badField.Length == 0) badField = "monedas que se reciben al vender gemas"; }
+        rates.Normalize();
+        PlayerProfile? profile = ActiveProfile;
+        if (profile != null)
+        {
+            profile.Exchange = rates.Clone();
+        }
+        else
+        {
+            GameSettings s = _state.Settings;
+            s.ExchangeCoinCost = rates.CoinCost;
+            s.ExchangeGemGain = rates.GemGain;
+            s.ExchangeGemCost = rates.GemCost;
+            s.ExchangeCoinGain = rates.CoinGain;
+        }
+        ExchangeCoinCostBox.Text = rates.CoinCost.ToString();
+        ExchangeGemGainBox.Text = rates.GemGain.ToString();
+        ExchangeGemCostBox.Text = rates.GemCost.ToString();
+        ExchangeCoinGainBox.Text = rates.CoinGain.ToString();
         UpdateExchangeLabels();
         SaveState();
-        SetStatus("Tasas de intercambio guardadas. Se aplican en los botones de la pantalla de inicio.");
+        ExchangeCycleInfo cycle = rates.AnalyzeCycle();
+        SetStatus(allValid
+            ? "Tasas guardadas para «" + (profile?.Name ?? "perfil") + "». " + cycle.Summary
+            : "Valor no válido en " + badField + ": usa un entero entre 1 y 2.147.483.647, sin decimales ni texto. Ese campo conserva su valor anterior.");
     }
 
     private static void SelectComboByTag(ComboBox combo, string tag)
@@ -453,27 +546,41 @@ public partial class MainWindow : Window
         SetStatus("Ajustes guardados. Se aplican la próxima vez que pulses JUGAR.");
     }
 
-    private void SandboxToolkit_Changed(object sender, RoutedEventArgs e)
-    {
-        if (!_ready || ActiveProfile is not PlayerProfile profile)
-            return;
-        profile.SandboxToolkitEnabled = SandboxToolkitSwitch.IsChecked == true;
-        SaveState();
-        SetStatus(profile.SandboxToolkitEnabled
-            ? "Sandbox Toolkit activado solo para «" + profile.Name + "». Incluye diagnóstico y capturas; las opciones de gameplay no están disponibles aún."
-            : "Sandbox Toolkit desactivado para «" + profile.Name + "». Sus archivos locales se conservan.");
-    }
-
     /* ---- M0.8.47: World Keys (Keysplosion 5.3.1) ------------------------------ */
 
     private sealed record WorldKeyCard(string Id, string Name, string StatusText, string ButtonText, bool CanOpen,
                                        System.Windows.Media.Brush BorderBrush);
+
+    /* M0.8.54: 8.8.1 ya trae World Keys originales en el motor. El módulo
+     * inyectado (worldkeys.cpp) solo actúa en 13.5.2-row-arm32, así que en
+     * 8.8.1 el interruptor y el contador de la reconstrucción serían engañosos. */
+    private static bool UsesOriginalWorldKeys(GameBuild? build)
+    {
+        if (build == null)
+            return false;
+        if (build.VersionCode == 563)
+            return true;
+        return build.PackageName == "com.ea.game.pvz2_row" &&
+               (build.VersionName.StartsWith("8.8", StringComparison.Ordinal) ||
+                build.DisplayName.Contains("8.8.1", StringComparison.Ordinal));
+    }
 
     private void RefreshWorldKeys()
     {
         if (WorldKeysSwitch == null)
             return;
         var profile = ActiveProfile;
+        bool originalKeys = UsesOriginalWorldKeys(BuildList.SelectedItem as GameBuild);
+        WorldKeysOriginalPanel.Visibility = originalKeys ? Visibility.Visible : Visibility.Collapsed;
+        WorldKeysSummaryPanel.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
+        WorldKeysWorldsList.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
+        WorldKeysSwitch.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
+        WorldKeysSwitch.IsEnabled = !originalKeys;
+        if (originalKeys)
+        {
+            WorldKeysWorldsList.ItemsSource = Array.Empty<WorldKeyCard>();
+            return;
+        }
         WorldKeysSwitch.IsChecked = profile?.WorldKeysEnabled == true;
         string? userdata = CurrentGameDataDirectory();
         WorldKeysState? state = null;
@@ -642,19 +749,23 @@ public partial class MainWindow : Window
      * the two pp.dat balances and never touches the store or the OBB. */
     private void HomeExchange_Click(object sender, RoutedEventArgs e)
     {
-        var (coinCost, gemGain, _, _) = CurrentExchangeRates();
+        ExchangeRates rates = CurrentExchangeRates();
+        ExchangeCycleInfo cycle = rates.AnalyzeCycle();
         string? pp = PrepareExchange();
         if (pp == null)
             return;
+        string warning = cycle.IsProfitable ? "\n\nATENCIÓN · " + cycle.Summary : "";
         MessageBoxResult answer = MessageBox.Show(
-            $"¿Cambiar {coinCost} monedas por {gemGain} gemas?\n\nSe guarda en pp.dat y se crea una copia de seguridad.",
+            $"¿Cambiar {rates.CoinCost:N0} monedas por {rates.GemGain:N0} gemas?\n\nSe guarda en pp.dat y se crea una copia de seguridad.{warning}",
             "PvZ 2 · PC Native", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes)
             return;
         try
         {
-            (long coins, long gems) = SaveExchange.Exchange(pp, coinCost, gemGain);
-            MessageBox.Show("Cambio hecho.\n\nMonedas: " + coins + "\nGemas: " + gems,
+            ExchangeResult result = SaveExchange.ExchangeWithDetails(pp, rates.CoinCost, rates.GemGain);
+            AppendExchangeLog($"profile=\"{ActiveProfile?.Name}\" id={ActiveProfile?.Id} action=coins_to_gems rates={rates.CoinCost}->{rates.GemGain} coins={result.OldCoins}->{result.Coins} gems={result.OldGems}->{result.Gems} backup=\"{result.BackupPath}\" cycle_profitable={cycle.IsProfitable}");
+            SetStatus("Cambio hecho: monedas " + result.OldCoins.ToString("N0") + " → " + result.Coins.ToString("N0") + ", gemas " + result.OldGems.ToString("N0") + " → " + result.Gems.ToString("N0") + ".");
+            MessageBox.Show("Cambio hecho y verificado.\n\nMonedas: " + result.Coins + "\nGemas: " + result.Gems + "\n\nCopia: " + result.BackupPath,
                 "PvZ 2 · PC Native", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -667,19 +778,23 @@ public partial class MainWindow : Window
     /* Object 2: local gem -> coin exchange (the reverse direction). */
     private void HomeSellGems_Click(object sender, RoutedEventArgs e)
     {
-        var (_, _, gemCost, coinGain) = CurrentExchangeRates();
+        ExchangeRates rates = CurrentExchangeRates();
+        ExchangeCycleInfo cycle = rates.AnalyzeCycle();
         string? pp = PrepareExchange();
         if (pp == null)
             return;
+        string warning = cycle.IsProfitable ? "\n\nATENCIÓN · " + cycle.Summary : "";
         MessageBoxResult answer = MessageBox.Show(
-            $"¿Cambiar {gemCost} gemas por {coinGain} monedas?\n\nSe guarda en pp.dat y se crea una copia de seguridad.",
+            $"¿Cambiar {rates.GemCost:N0} gemas por {rates.CoinGain:N0} monedas?\n\nSe guarda en pp.dat y se crea una copia de seguridad.{warning}",
             "PvZ 2 · PC Native", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes)
             return;
         try
         {
-            (long coins, long gems) = SaveExchange.ExchangeGemsForCoins(pp, gemCost, coinGain);
-            MessageBox.Show("Cambio hecho.\n\nMonedas: " + coins + "\nGemas: " + gems,
+            ExchangeResult result = SaveExchange.ExchangeGemsForCoinsWithDetails(pp, rates.GemCost, rates.CoinGain);
+            AppendExchangeLog($"profile=\"{ActiveProfile?.Name}\" id={ActiveProfile?.Id} action=gems_to_coins rates={rates.GemCost}->{rates.CoinGain} coins={result.OldCoins}->{result.Coins} gems={result.OldGems}->{result.Gems} backup=\"{result.BackupPath}\" cycle_profitable={cycle.IsProfitable}");
+            SetStatus("Cambio hecho: monedas " + result.OldCoins.ToString("N0") + " → " + result.Coins.ToString("N0") + ", gemas " + result.OldGems.ToString("N0") + " → " + result.Gems.ToString("N0") + ".");
+            MessageBox.Show("Cambio hecho y verificado.\n\nMonedas: " + result.Coins + "\nGemas: " + result.Gems + "\n\nCopia: " + result.BackupPath,
                 "PvZ 2 · PC Native", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -713,6 +828,12 @@ public partial class MainWindow : Window
             return;
         }
         Process.Start(new ProcessStartInfo { FileName = "notepad.exe", ArgumentList = { log }, UseShellExecute = false });
+    }
+
+    private void UpdateLauncher_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new UpdateDialog(_store) { Owner = this };
+        dlg.ShowDialog();
     }
 
     /* A saved game is the game's own No_Backup folder (pp.dat, local_profiles,
@@ -823,22 +944,50 @@ public partial class MainWindow : Window
         }
     }
 
-    /* The Mods folder is created on first use, with a short guide inside. */
+    /* The Mods folder is created on first use with a short guide, and the
+     * built-in Mod Menu mod is copied into Mods\mod-menu when missing. */
     private void EnsureModsFolder()
     {
         Directory.CreateDirectory(_store.ModsDirectory);
+        _builtInModsError = "";
+        try
+        {
+            BuiltInMods.Ensure(_store.ModsDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            _builtInModsError = ex.Message;
+        }
         string readme = Path.Combine(_store.ModsDirectory, "LEEME.txt");
-        if (!File.Exists(readme))
+        bool writeReadme = !File.Exists(readme);
+        if (!writeReadme)
+        {
+            try
+            {
+                /* Replace only the old Launcher-generated guide from 0.3.4 and earlier. */
+                writeReadme = File.ReadAllText(readme).Contains("Sandbox Toolkit integrado", StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                writeReadme = false;
+            }
+        }
+        if (writeReadme)
         {
             File.WriteAllText(readme,
                 "Carpeta de mods de PvZ 2 · PC Native\r\n" +
                 "=====================================\r\n\r\n" +
-                "Cada mod va en su propia subcarpeta dentro de esta carpeta.\r\n" +
-                "Los mods externos aún se muestran como carpetas, pero el motor no los monta.\r\n" +
-                "El Sandbox Toolkit integrado se activa por perfil en Ajustes y solo ofrece diagnóstico\r\n" +
-                "y capturas en esta versión; los cambios de gameplay aún no están disponibles.\r\n\r\n" +
-                "Importante: no compartas archivos originales del juego (APK, OBB, .so); los mods deben\r\n" +
-                "contener solo vuestros propios cambios.\r\n",
+                "Cada mod va en su propia subcarpeta con mod.json y, si quieres, una imagen\r\n" +
+                "(\"image\": \"icon.png\", PNG/JPG/BMP/GIF de hasta 4 MiB). Si no indicas image,\r\n" +
+                "se busca icon.png o image.png en la carpeta del mod.\r\n\r\n" +
+                "El Mod Menu es un mod integrado: su carpeta mod-menu se crea sola y se activa\r\n" +
+                "por perfil con el interruptor de su tarjeta, en la pestaña Mods. Dentro del\r\n" +
+                "juego se abre con F8.\r\n\r\n" +
+                "Los mods de recursos externos se montan con \"Importar overlay local\" en la\r\n" +
+                "pestaña Mods (o con tools/mod_manager.py); cada perfil y versión guarda su\r\n" +
+                "propio overlay.\r\n\r\n" +
+                "Importante: no compartas archivos originales del juego (APK, OBB, .so); los mods\r\n" +
+                "deben contener solo vuestros propios cambios.\r\n",
                 new UTF8Encoding(false));
         }
     }
@@ -882,10 +1031,81 @@ public partial class MainWindow : Window
     {
         EnsureModsFolder();
         ModInventorySnapshot inventory = ModManifestInventory.Scan(_store.ModsDirectory);
-        ModsList.ItemsSource = inventory.DisplayLines;
-        ModsEmptyPanel.Visibility = inventory.DisplayLines.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        List<ModCard> cards = inventory.Mods.ToList();
+        PlayerProfile? profile = ActiveProfile;
+        foreach (ModCard card in cards)
+        {
+            bool builtInMenu = card.Builtin == BuiltInMods.ModMenuBuiltin && card.Id == BuiltInMods.ModMenuId;
+            card.CanToggle = builtInMenu;
+            card.IsEnabled = builtInMenu && profile?.EnabledModIds?.Contains(card.Id) == true;
+            card.PreviewImage = null;
+            if (!string.IsNullOrEmpty(card.ImagePath))
+            {
+                card.PreviewImage = LoadModImage(card.ImagePath, out string imageError);
+                if (imageError.Length > 0 && card.ImageError.Length == 0)
+                    card.ImageError = imageError;
+            }
+        }
+        var issues = new List<string>(inventory.Issues);
+        if (_builtInModsError.Length > 0)
+            issues.Add("mod-menu (integrado) — " + _builtInModsError);
+        ModsCardsList.ItemsSource = cards;
+        ModsIssuesList.ItemsSource = issues;
+        int enabled = cards.Count(card => card.IsEnabled);
+        ModsCountText.Text = cards.Count == 0
+            ? "Sin mods válidos"
+            : cards.Count + (cards.Count == 1 ? " mod · " : " mods · ") + enabled +
+              (enabled == 1 ? " activo" : " activos");
+        ModsEmptyPanel.Visibility = cards.Count == 0 && issues.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RefreshResourceOverlayControls();
         return inventory;
+    }
+
+    private static object? LoadModImage(string path, out string error)
+    {
+        error = "";
+        try
+        {
+            var bitmap = new BitmapImage();
+            bitmap.BeginInit();
+            bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            bitmap.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+            bitmap.UriSource = new Uri(Path.GetFullPath(path), UriKind.Absolute);
+            bitmap.DecodePixelWidth = 192;
+            bitmap.EndInit();
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            error = "No se pudo leer la imagen: " + ex.Message;
+            return null;
+        }
+    }
+
+    private void ModToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || sender is not CheckBox box || ActiveProfile is not PlayerProfile profile)
+            return;
+        string modId = box.Tag as string ?? "";
+        bool enabled = box.IsChecked == true;
+        if (modId != BuiltInMods.ModMenuId)
+        {
+            RefreshMods();
+            return;
+        }
+        profile.EnabledModIds ??= [];
+        if (enabled)
+            profile.EnabledModIds.Add(modId);
+        else
+            profile.EnabledModIds.Remove(modId);
+        /* Keep the legacy bool in sync so older state readers still see it. */
+        profile.SandboxToolkitEnabled = enabled;
+        SaveState();
+        RefreshMods();
+        SetStatus(enabled
+            ? "Mod Menu activado solo para «" + profile.Name + "». Abre el juego y pulsa F8."
+            : "Mod Menu desactivado para «" + profile.Name + "». Sus archivos locales se conservan.");
     }
 
     private void RefreshResourceOverlayControls()
@@ -981,6 +1201,7 @@ public partial class MainWindow : Window
         RefreshBuildSelectionForProfile();
         RefreshEngineRuntimes();
         LoadSettingsIntoControls();
+        RefreshMods();
         RefreshResourceOverlayControls();
         SaveState();
         SetStatus("Perfil activo: " + profile.Name + ". Su versión preferida y sus partidas son independientes.");
@@ -1160,6 +1381,7 @@ public partial class MainWindow : Window
             };
 
             _state.Builds.Add(build);
+            RegisterJugarForNewBuild();
             SaveState();
             RefreshBuilds();
             BuildList.SelectedItem = build;
@@ -1363,7 +1585,9 @@ public partial class MainWindow : Window
             }
             Directory.CreateDirectory(preferences);
             Directory.CreateDirectory(gameData);
-            if (profile.SandboxToolkitEnabled)
+            profile.EnabledModIds ??= [];
+            bool modMenuEnabled = profile.EnabledModIds.Contains(BuiltInMods.ModMenuId);
+            if (modMenuEnabled)
                 Directory.CreateDirectory(sandboxData);
 
             string so = PackageProbe.SafeConfigValue(build.SoPath, "so");
@@ -1408,7 +1632,9 @@ public partial class MainWindow : Window
             config.AppendLine("network = none");
             config.AppendLine();
             config.AppendLine("[mods]");
-            config.AppendLine("sandbox_toolkit = " + (profile.SandboxToolkitEnabled ? "1" : "0"));
+            /* M0.8.64: the built-in Mod Menu is a mod enabled per profile from
+             * the Mods tab; [mods] sandbox_toolkit is still accepted as an alias. */
+            config.AppendLine("mod_menu = " + (modMenuEnabled ? "1" : "0"));
             /* M0.8.47: World Keys (Keysplosion 5.3.1), per profile. */
             config.AppendLine("keysplosion = " + (profile.WorldKeysEnabled ? "1" : "0"));
             if (resourceOverlayPath != null)
@@ -1417,6 +1643,11 @@ public partial class MainWindow : Window
             config.AppendLine("[log]");
             config.AppendLine("verbose = " + (settings.DetailedLog ? "1" : "0"));
             config.AppendLine("input = " + (settings.DetailedLog ? "1" : "0"));
+            /* M0.8.59: log.log always on. normal = game actions, input, saves, PC/FPS,
+             * the game's own messages; detailed adds every Java/native call (heavy on
+             * slow CPUs and HDDs, ~3 MB per minute). */
+            config.AppendLine("event_log = 1");
+            config.AppendLine("event_log_mode = " + (settings.DetailedLog ? "detailed" : "normal"));
             config.AppendLine();
             config.AppendLine("[cpu]");
             config.AppendLine("accuracy = safe");
@@ -1447,7 +1678,8 @@ public partial class MainWindow : Window
             File.AppendAllText(runtimeLogPath,
                 "[launcher] config=" + configPath + "\n" +
                 "[launcher] arguments=--config \"" + configPath + "\"\n" +
-                "[launcher] sandboxToolkit=" + (profile.SandboxToolkitEnabled ? "enabled" : "disabled") + "\n" +
+                "[launcher] modMenu=" + (modMenuEnabled ? "enabled (mod-menu)" : "disabled") + "\n" +
+                "[launcher] enabledMods=" + (profile.EnabledModIds.Count == 0 ? "(none)" : string.Join(", ", profile.EnabledModIds.OrderBy(x => x, StringComparer.Ordinal))) + "\n" +
                 "[launcher] resourceOverlay=" + (overlayValidation?.OverlayId ?? "disabled") + "\n" +
                 "[launcher] sandboxOutput=" + sandboxData + "\n" +
                 "[launcher] automaticInput=disabled; PVZ2_IGNORE_HOST_INPUT and PVZ2_TEST_DRAG removed\n",
@@ -1563,12 +1795,37 @@ public partial class MainWindow : Window
                 outputWriter.WriteLine("[launcher] session metadata update failed: " + recordError.Message);
             }
 
+            /* M0.8.56: copy every save the game rewrites, and keep this session's log.log. */
+            var playRecorder = new PlaySessionRecorder(gameData, sessionDirectory);
+            try
+            {
+                playRecorder.Start();
+            }
+            catch (Exception recorderError)
+            {
+                outputWriter.WriteLine("[launcher] save recorder not started: " + recorderError.Message);
+            }
+            string recorderRuntimeDirectory = Path.GetDirectoryName(runtimePath)!;
+            string recorderSessionDirectory = sessionDirectory;
+            DateTime recorderStartUtc = launchAttemptUtc.ToUniversalTime();
+
             _ = Task.Run(() =>
             {
                 try
                 {
                     startedProcess.WaitForExit();
                     startedProcess.WaitForExit();
+                    playRecorder.Dispose();
+                    string? archivedLog = PlaySessionRecorder.ArchiveEventLog(
+                        recorderRuntimeDirectory, recorderSessionDirectory, recorderStartUtc);
+                    string? gameDiary = archivedLog != null
+                        ? PlaySessionRecorder.WriteGameDiary(recorderSessionDirectory)
+                        : null;
+                    lock (logLock)
+                    {
+                        outputWriter.WriteLine("[launcher] event log archived: " + (archivedLog ?? "(none)"));
+                        outputWriter.WriteLine("[launcher] game diary: " + (gameDiary ?? "(none)"));
+                    }
                     int exitCode = startedProcess.ExitCode;
                     string exitReason = exitCode == 0
                         ? "El motor terminó normalmente con código 0."
@@ -2228,6 +2485,7 @@ public partial class MainWindow : Window
             if (ActiveProfile is PlayerProfile profile)
                 profile.PreferredBuildId = build.Id;
 
+            RegisterJugarForNewBuild();
             SaveState();
             RefreshBuilds();
             BuildList.SelectedItem = build;
@@ -2281,7 +2539,7 @@ public partial class MainWindow : Window
     private void RefreshMods_Click(object sender, RoutedEventArgs e)
     {
         ModInventorySnapshot inventory = RefreshMods();
-        SetStatus($"Mods: {inventory.ReadableManifests} manifiestos parseados, {inventory.MissingManifests} sin mod.json, {inventory.InvalidManifests} con error, {inventory.SkippedLinks} enlaces omitidos. Los overlays se gestionan por perfil y versión.");
+        SetStatus($"Mods: {inventory.ReadableManifests} tarjetas válidas, {inventory.MissingManifests} sin mod.json, {inventory.InvalidManifests} con error, {inventory.SkippedLinks} enlaces omitidos. El Mod Menu se activa en su tarjeta; los overlays externos abajo.");
     }
 
     private void ResourceOverlay_Changed(object sender, RoutedEventArgs e)
