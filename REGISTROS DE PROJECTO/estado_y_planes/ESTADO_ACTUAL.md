@@ -173,3 +173,34 @@
   `onSurfaceCreated` halvan ejecutando datos de `.data.rel.ro`.
 - Los 7.245 frames son no-ops de 5 ticks con 0 imports.
 - Sigue **NO JUGABLE**. Informe: `PRUEBAS_USUARIO_PVZ2PC/Informes/INFORME_M0826_TRAZA_EJECUCION_20261108.md`.
+
+## Revisión 2026-12-19 — qué ha pasado desde el 18 por la tarde (en orden)
+
+Hecho por otra sesión (commit `dd2670a1`, firmado "Freebuff") salvo M0.8.60. Detalle completo en `IMPLEMENTATION_LOG.md` y `TEST_REPORT.md`.
+
+| Orden | Versión | Qué es | De qué está hecho |
+|---|---|---|---|
+| 1 | M0.8.60 | Enganches de juego ampliables sin recompilar (`trace_hooks.txt`, modo «único»), World Keys 8.8.1 en todos los modos (solo cambios), Mummy Memory 13.5.2 | `runtime/guest_trace.cpp` |
+| 2 | M0.8.61 / 0.3.3 | Ajustes del Launcher visibles, tasas de cambio libres | `MainWindow.xaml(.cs)`, `Models.cs` |
+| 3 | M0.8.62 / 0.3.3 | Edad recordada por cuenta; log v3 con sello SHA-256 (`VERIFY`) | `diagnostics/sha256.cpp`, `verify.cpp`, `nimble.cpp` |
+| 4 | M0.8.63 / 0.3.4 | Plantas de la tienda comprables con 100 gemas por el flujo original | `runtime/store_catalog.cpp` |
+| 5 | M0.8.64 / 0.3.5 | Pestaña Mods con imágenes; Mod Menu (F8) como mod integrado; monedas/gemas por `mod_menu_requests.ini` | `mods/mod_menu_resources.cpp`, `BuiltInMods.cs`, `ModManifestInventory.cs` |
+| 6 | Hotfix 0.3.5 | Intercambio de saldos limitado a int32 (gemas negativas en «Jugador 1» reparadas a 99.999.999) | `SaveExchange.cs`, `tools/repair_pp_balances.py` |
+| 7 | M0.8.65 | Catálogo de tienda v2 (152 productos), probado en copia | `store_catalog.cpp` |
+| 8 | FASE 4 | Investigación de soles/cheats: BLOQUEADA en estático, sin direcciones inventadas | — |
+| 9 | M0.8.66 | Escaneo/vigilancia de memoria en marcha (`scan.request`, `watch.request`) | `dynarmic_config.cpp`, `main.c` |
+| 10 | M0.8.67 | Log: eventos repetidos seguidos se agrupan (`LOG repeat`) | `diagnostics/event_log.cpp` |
+| 11 | Launcher 0.3.6 | Ventana de actualización nueva + autoactualización probada A→B | `UpdateDialog.xaml(.cs)`, `LauncherSelfUpdate.cs` |
+| 12 | Paquete 0.3.6 | `PUBLICAR\PvZ2PCNative_0.3.6-alfa(.zip)` + `Instalar_PvZ2PCNative_0.3.6-alfa.exe`; README con créditos | commits `dd2670a1`, `f7489331` |
+
+### Comprobación (2026-12-19, esta sesión)
+- Árbol git limpio; todo lo anterior está en `main`.
+- Motor: compila (cmake VS2022, Release) sin errores; arranque 8.8.1 de 60 s en `GAMELOG_881_20261218`: `world_keys=39 game=2`, 60,1 FPS, 0 excepciones.
+- Launcher: tests `ALL PASS`. Python: `91 passed, 14 subtests` + `test_scan_auto_known_store.py` 1 passed (tarda 82 s; NO se cuelga, contra lo anotado en M0.8.66).
+- Paquete 0.3.6: `paquete.json` 0.3.6/M0.8.66; exe `4c6dd1cb…` = build M0.8.67 (coincide con su VERSION.txt).
+
+### Cosas desordenadas encontradas (no corregidas)
+1. La identidad del motor dice `M0.8.66 (build m0866)` aunque el exe publicado ya incluye M0.8.67 (agrupación de repetidos). Subir a M0.8.67 en `main.c`, `paquete.json` y `VERSION.txt` en la próxima publicación.
+2. En tu PC, `D:\PVZ2PC\JUGAR` y `JUGAR_8.8.1` siguen con M0.8.64 (`6ef0a3a0…`); no se instaló el motor 0.3.6.
+3. El log se llena de líneas `LOG repeat` (≈1990 de 11080 en 60 s de arranque): funciona, pero se podría agrupar mejor.
+4. Siguen PENDIENTES: trucos de juego del Mod Menu (soles infinitos, etc.), compra de planta convertida dentro del juego, descarga web de actualizaciones (sin URL configurada), funciones de sprites/niveles/pantallas para el log (búsqueda parada), ventana en pantallas 1366x768, FPS del portátil (24-57 FPS, `guest_avg` 6-34 ms: el cuello es la CPU traduciendo ARM).
