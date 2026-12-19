@@ -33,6 +33,18 @@ Only the **ARM / AArch64 CPU** is emulated via Dynarmic JIT translation to x86_6
 
 ---
 
+## 🙏 Credits and collaborators
+
+- **SrDicov** — upstream project PvZ-2-RE.
+- **Claude** (Anthropic) — coding assistant.
+- **Freebuff** — coding assistant.
+- **OpenAI / ChatGPT** — coding assistant (credited; OpenAI is an organization, not added as a GitHub collaborator).
+- **Anthropic** — credited.
+
+GitHub collaborators invited: `claude`, `freebuff`, `anthropic`. `openai` could not be invited (organization account); credited here instead.
+
+---
+
 ## 📖 What it is (and what it is NOT)
 
 It is not a port of the game's C++ source code. It is a **compatibility layer and dynamic binary translator**:
