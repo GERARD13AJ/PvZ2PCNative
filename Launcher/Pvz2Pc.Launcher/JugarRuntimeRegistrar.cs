@@ -37,6 +37,7 @@ public static class JugarRuntimeRegistrar
         {
             string version = "";
             var supportedCodes = new HashSet<uint>();
+            var supportedNames = new HashSet<string>(StringComparer.Ordinal);
             string versionFile = Path.Combine(Path.GetDirectoryName(exe)!, "VERSION.txt");
             if (File.Exists(versionFile))
             {
@@ -53,6 +54,28 @@ public static class JugarRuntimeRegistrar
                     foreach (string part in line[key.Length..].Split(',', StringSplitOptions.TrimEntries))
                         if (uint.TryParse(part, out uint code))
                             supportedCodes.Add(code);
+                /* 0.3.6 VERSION.txt: "Versiones de juego compatibles probadas: 8.8.1
+                 * (versionCode 563, ARM32), 13.5.2 (ARM32)" and "Motor: M0.8.67 ...".
+                 * Without this the engine only covered the build installed first. */
+                const string newKey = "Versiones de juego compatibles probadas:";
+                string? newLine = File.ReadLines(versionFile)
+                    .FirstOrDefault(l => l.StartsWith(newKey, StringComparison.OrdinalIgnoreCase));
+                if (newLine != null)
+                {
+                    foreach (System.Text.RegularExpressions.Match m in
+                             System.Text.RegularExpressions.Regex.Matches(newLine, @"versionCode\s+(\d+)"))
+                        supportedCodes.Add(uint.Parse(m.Groups[1].Value));
+                    foreach (System.Text.RegularExpressions.Match m in
+                             System.Text.RegularExpressions.Regex.Matches(newLine[newKey.Length..], @"\b(\d+\.\d+\.\d+)\b"))
+                        supportedNames.Add(m.Groups[1].Value);
+                }
+                if (version.Length == 0)
+                {
+                    string? motor = File.ReadLines(versionFile)
+                        .FirstOrDefault(l => l.StartsWith("Motor:", StringComparison.OrdinalIgnoreCase));
+                    if (motor != null)
+                        version = motor["Motor:".Length..].Trim().Split(' ', 2)[0];
+                }
             }
             string name = NamePrefix + (version.Length > 0 ? version : "motor de JUGAR");
             LocalEngineImportResult result = LocalEngineRuntime.Import(exe, name, store, state);
@@ -83,7 +106,8 @@ public static class JugarRuntimeRegistrar
             int added = 0;
             foreach (GameBuild build in state.Builds)
             {
-                if (supportedCodes.Contains(build.VersionCode) &&
+                if ((supportedCodes.Contains(build.VersionCode) ||
+                     supportedNames.Contains(build.VersionName ?? "")) &&
                     string.Equals(build.Architecture, "ARM32", StringComparison.Ordinal) &&
                     !string.IsNullOrWhiteSpace(build.Id) &&
                     !runtime.SupportedBuildIds.Contains(build.Id, StringComparer.Ordinal))
