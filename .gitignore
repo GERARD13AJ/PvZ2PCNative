@@ -1,0 +1,6 @@
+# Ignore local temporary or OS files only
+Thumbs.db
+desktop.ini
+*.tmp
+*.bak
+*.log

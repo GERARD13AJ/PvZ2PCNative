@@ -1,0 +1,4 @@
+Microsoft Visual C++ 2015-2022 Redistributable (x64), versión 14.44.35112
+msvcp140.dll, vcruntime140.dll y vcruntime140_1.dll se distribuyen junto al motor (JUGAR\) como
+"distributable code" según la licencia de Microsoft Visual Studio (redistribución local de la aplicación).
+Propiedad de Microsoft Corporation. Paquete completo: https://aka.ms/vs/17/release/vc_redist.x64.exe

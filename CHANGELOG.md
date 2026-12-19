@@ -1,0 +1,40 @@
+# Historial de versiones — PvZ2 PC Native
+
+## 0.3.6-alfa (Motor M0.8.67) — 2026-12-19 *(Pre-release)*
+- **Distribución oficial unificada:** migración a repositorio público independiente `GERARD13AJ/PvZ2PCNative` (solo presentación, documentación, licencias y Releases; sin código fuente).
+- **Motor `M0.8.67 (build m0867)`:** recompilado en Release x64 junto con `z.dll` (`zlib 1.3.1.1-motley`).
+  - Deduplicación de eventos consecutivos idénticos en `log.log` (`LOG/repeat` y marcador `LOG/repeat_flood` cada 4096 repeticiones).
+  - Eventos `CRASH` y modo `FORENSIC` nunca se deduplican.
+  - Identidad del motor actualizada en `log.log` a `M0.8.67 (build m0867)`.
+- **Launcher `0.3.6-alfa`:** recompilado como ejecutable único **self-contained `win-x64`** (.NET 10 incluido).
+  - **Actualizador automático desde GitHub Releases** (`GERARD13AJ/PvZ2PCNative`) usando `/releases?per_page=100`.
+  - **Canales `ESTABLE` y `BETA`** seleccionables en *Ajustes* y en el diálogo *Actualizar*.
+  - Comparación de versiones **SemVer** (numérica + precedencia de pre-release).
+  - Seguridad reforzada: solo HTTPS, lista blanca de hosts oficiales, selección exclusiva de `Instalar_PvZ2PCNative_*.exe`, verificación SHA-256 (`digest` + validación cruzada), cancelación de descarga y respaldo de `Launcher\` ante fallos.
+  - Conserva las **3 opciones** en *Actualizar*: 1) Actualizar desde GitHub, 2) Buscar en este PC (con búsqueda en segundo plano cancelable), 3) Seleccionar archivo manualmente (con advertencia y verificación de identidad).
+  - Consulta en segundo plano al abrir el Launcher (sin bloquear si estás sin conexión).
+- **Instalador `Instalar_PvZ2PCNative_0.3.6-alfa.exe`:** actualizado con metadatos de autoría (`GERARD13AJ`) y soporte `--instalar-en <carpeta> --abrir` para actualizaciones automáticas conservando `Datos\`.
+- **Herramientas de diagnóstico incluidas** en `herramientas\`: `log_inspect.py`, `log_compare.py`, `log_verify.py`, `log_format.py`.
+- **Manifiesto de integridad:** `MANIFIESTO_SHA256.json` generado para los 28 archivos de la distribución.
+
+## 0.3.5-alfa (Motor M0.8.64) — 2026-12-18 / 2026-12-19
+- Pestaña **Mods** con tarjetas e imagen (`image` en `mod.json` o `icon.png`/`image.png`/`cover.png`/`preview.png`).
+- **Mod Menu** integrado activable por perfil (`F8` dentro del juego) con sección RECURSOS (99.999.999 monedas/gemas aplicadas al siguiente inicio con respaldo de `pp.dat`).
+- Hotfix del intercambio local para evitar desbordamiento int32 en saldos de `pp.dat`.
+
+## 0.3.4-alfa (Motor M0.8.63) — 2026-12-18
+- Tienda de **Plantas**: las plantas (incluidas las premium) se pueden adquirir por 100 gemas mediante la confirmación y entrega originales del juego en 8.8.1.
+
+## 0.3.3-alfa (Motor M0.8.62) — 2026-12-18
+- Edad recordada por cuenta (`userdata/nimble_persistence.json`).
+- Sistema de logs v3 con sello **SHA-256**, eventos `VERIFY` y `log_verify.py`.
+
+## 0.3.2-alfa (Motor M0.8.59) — 2026-12-18
+- Inclusión de las bibliotecas redistribuibles de Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) junto al motor.
+
+## 0.3.1-alfa (Motor M0.8.59) — 2026-12-18
+- Primer instalador en un solo archivo; todos los datos quedan en `<carpeta>\Datos\`.
+- Modo `NORMAL` de log por defecto (~25 % menos CPU/frame que `DETAILED`).
+
+## 0.3.0-alfa (Motor M0.8.58) — 2026-12-18
+- Primera publicación empaquetada pública con `paquete.json`.
