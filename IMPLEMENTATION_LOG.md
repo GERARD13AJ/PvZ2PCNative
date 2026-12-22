@@ -1948,3 +1948,17 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - World Keys sin reiniciar: `PlayerInfo::UnlockGameFeature(this,id)` = 0x1aa1b2c (vector de features en +0x14c, avisa al
   resto del juego); jugador actual = singleton 0x29fd264, virtual +0xc. Hallado por análisis estático, sin llamar aún.
 - Tienda 13.5.2 en partida y rendimiento del traductor: sin trabajo en esta ronda.
+
+## 2026-12-22 — 0.3.10-alfa: Día 7 de Mummy Memory ganado, paquete e instalador
+### Cambios
+- Mummy Memory Día 7 no se podía ganar: el tutorial del juego añade 7 cartas (3 + 4) y mis oleadas sumaban un número par,
+  así que siempre sobraba una. Primera oleada con un camello menos (52 cartas). El juego cuenta 3, 4 y 6 cartas por
+  camello (0x9559b8, 0x955a28, 0x955a4c); Día 16 = 74 y Día 23 = 108, ya pares.
+- `SuppressFlagZombie: true` en los 3 niveles: ya no entra el zombi abanderado.
+- `main.c`: PNG de capturas con compresión 1 y filtro fijo; `PVZ2_SNAPSHOT_FBO_ONLY` para pruebas (la imagen de la ventana
+  sale negra si está minimizada).
+- `tools/build_release.py` (nuevo): monta el paquete, el manifiesto y el zip, y se niega si hay archivos del juego.
+- Paquete: quitado de `config.ini` el texto antiguo `emulate_iap`; el motor no tiene esa opción.
+- README: los enlaces apuntan a `GERARD13AJ/PvZ2PCNative`.
+### Pendiente
+- Días 16 y 23 sin jugar. El bot vio cartas paradas a medio girar al tocar una tercera muy rápido; no se vio jugando a mano.

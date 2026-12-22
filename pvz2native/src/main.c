@@ -783,15 +783,24 @@ static void maybe_snapshot_backbuffer(SDL_Window *window, unsigned frame, int sa
         SDL_snprintf(path, sizeof(path), "snapshot_frame_%u.png", frame);
     }
     stbi_flip_vertically_on_write(1);
-    const int ok = stbi_write_png(path, w, h, 4, px, w * 4);
+    /* The PNG is written on the frame thread: at stb's default level each one
+     * froze the game for ~0.2 s. A fixed filter and a low level are far cheaper
+     * and only make the file bigger. */
+    stbi_write_png_compression_level = 1;
+    stbi_write_force_png_filter = 0;
+    /* PVZ2_SNAPSHOT_FBO_ONLY=1: scripted tests skip the window picture (it is
+     * black while the window is minimised) and keep only the FBO one. */
+    const char *fbo_env = sandbox_capture ? NULL : getenv("PVZ2_SNAPSHOT_FBO");
+    const int fbo_only = fbo_env != NULL && getenv("PVZ2_SNAPSHOT_FBO_ONLY") != NULL;
+    const int ok = fbo_only ? 1 : stbi_write_png(path, w, h, 4, px, w * 4);
     free(px);
     if (sandbox_capture) pvz2_sandbox_toolkit_capture_result(ok, ok ? path : "PNG write failed");
-    printf("pvz2: [snapshot] frame %u %dx%d -> %s (%s)\n", frame, w, h, path, ok ? "ok" : "FAILED");
-    pvz2_event_log_printf("SNAPSHOT", "png", "frame=%u %dx%d path=\"%s\" ok=%d", frame, w, h, path, ok);
+    if (!fbo_only)
+        printf("pvz2: [snapshot] frame %u %dx%d -> %s (%s)\n", frame, w, h, path, ok ? "ok" : "FAILED");
+    if (!fbo_only) pvz2_event_log_printf("SNAPSHOT", "png", "frame=%u %dx%d path=\"%s\" ok=%d", frame, w, h, path, ok);
 
     /* PVZ2_SNAPSHOT_FBO=<name>: also save that guest framebuffer object's
      * colour texture (its full size), e.g. 1 = the game's 1365x768 frame. */
-    const char *fbo_env = sandbox_capture ? NULL : getenv("PVZ2_SNAPSHOT_FBO");
     if (fbo_env != NULL) {
         const GLuint fbo = (GLuint)strtoul(fbo_env, NULL, 10);
         GLint type = 0, name = 0, tex_binding = 0, fw = 0, fh = 0;

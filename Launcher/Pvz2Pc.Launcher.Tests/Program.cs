@@ -1143,10 +1143,10 @@ foreach (var (label, text, first, second) in new[]
         !digestConflict.Succeeded && digestConflict.Message.Contains("Conflicto"), digestConflict.Message);
 
     Check("downgrade installer is rejected",
-        GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 8, "alfa"), out string dm1) &&
+        GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 9, "alfa"), out string dm1) &&
         dm1.Contains("anterior"), dm1);
     Check("same or newer version is not a downgrade",
-        !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 9, "alfa"), out _) &&
+        !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 10, "alfa"), out _) &&
         !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 4, 0, "alfa"), out _), "versions");
 
     string script = GitHubUpdater.BuildInstallerUpdateScript(@"C:\PvZ 2 PC",
@@ -1215,13 +1215,13 @@ foreach (var (label, text, first, second) in new[]
     }
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
 
-    string newerLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.9-alfa\Launcher\PVZ2 PC Native Launcher.exe";
-    string olderLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.8-alfa\Launcher\PVZ2 PC Native Launcher.exe";
+    string newerLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.10-alfa\Launcher\PVZ2 PC Native Launcher.exe";
+    string olderLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.9-alfa\Launcher\PVZ2 PC Native Launcher.exe";
     if (File.Exists(newerLauncher))
-        Check("current 0.3.9 launcher is accepted as self-update",
+        Check("current 0.3.10 launcher is accepted as self-update",
             LauncherSelfUpdate.IsCompatibleCandidate(newerLauncher, newerLauncher, out string sameReason), sameReason);
     if (File.Exists(olderLauncher))
-        Check("older 0.3.8 launcher is rejected as a downgrade",
+        Check("older 0.3.9 launcher is rejected as a downgrade",
             !LauncherSelfUpdate.IsCompatibleCandidate(olderLauncher, newerLauncher, out string oldReason) &&
             oldReason.Contains("anterior"), oldReason);
 }
@@ -1318,6 +1318,20 @@ foreach (var (label, text, first, second) in new[]
               (string)header["Description"] == "Día EGYPT16" && (long)header["LevelNumber"] == 7 &&
               !header.ContainsKey("SunDropper") && (long)camel["CardTypesUsed"] == 4 &&
               (double)camel["CardNoMatchTime"] == 1.5, "objects=" + objects.Count);
+        /* The game counts 3, 4 and 6 cards per camel (0x9559b8/0x955a28/0x955a4c) and
+         * its tutorial adds 7 more. An odd total leaves a card without a partner: the
+         * level could never be won (Day 7 shipped like that until 2026-12-22). */
+        foreach (string day in new[] { "egypt7", "egypt16", "egypt23" })
+        {
+            var level = (List<object>)Rton.Decode(File.ReadAllBytes(Path.Combine(outDir, "levels", day + ".rton")))["objects"];
+            Dictionary<string, object> Data(int index) => (Dictionary<string, object>)((Dictionary<string, object>)level[index])["objdata"];
+            int cards = (bool)Data(1)["ShowTutorial"] ? 7 : 0;
+            for (int i = 4; i < level.Count; i++)
+                foreach (Dictionary<string, object> zombie in (List<object>)Data(i)["Zombies"])
+                    cards += ((string)zombie["Type"]).Contains("onehump") ? 3 : ((string)zombie["Type"]).Contains("twohump") ? 4 : 6;
+            Check("mummy memory " + day + " deals an even number of cards", cards % 2 == 0, "cards=" + cards);
+            Check("mummy memory " + day + " has no flag zombie", Data(3).GetValueOrDefault("SuppressFlagZombie") is true, "SuppressFlagZombie");
+        }
         Check("mummy memory only reads the OBB", before.AsSpan().SequenceEqual(File.ReadAllBytes(fakeObb)), "unchanged");
 
         string shortObb = Path.Combine(root, "short.obb");

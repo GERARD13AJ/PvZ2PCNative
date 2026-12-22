@@ -1827,3 +1827,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
   las cartas giran, las parejas se destruyen, derrota y REINTENTAR. NO PROBADO: victoria, Días 16 y 23, el interruptor
   del launcher pulsado a mano en un arranque real.
 - Pruebas nativas de event_log/crash: no repetidas tras M0.8.69.
+
+## 2026-12-22 — 0.3.10-alfa (motor M0.8.69, exe SHA-256 8b8645d7cfc68b8226f131ebfa60b3a0c10b9532b4eafb01a4dc50ea4123ab1f)
+- Mummy Memory Día 7 completo, jugado a mano por el usuario en una copia desechable: PASS, `evt=LevelWon`, 52 `ZombieKilled`,
+  vuelta al mapa; 52-60 FPS en este PC. Antes de corregirlo, el nivel corto dejaba siempre 1 carta de 13.
+- `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` (con OBB y referencia): 205 PASS, ALL PASS.
+- `python -m pytest -q tools/tests`: 105 passed. Nativas `event_log_tests` y `crash_handler_tests`: PASS.
+- Instalador `Instalar_PvZ2PCNative_0.3.10-alfa.exe` (203785354 B, 955e340cca03bdec16f469749a361ae8b1c6efa7d99465581a83e29e41a230a5):
+  `--instalar-en` limpio, reinstalación y actualización desde 0.3.7, exit 0; 29 archivos iguales al manifiesto; `Datos` conservado.
+- Launcher instalado, `--captura --pestana "World Keys"` con datos aislados: exit 0, muestra v0.3.10 Alfa.
+- NO PROBADO: Días 16 y 23, el interruptor pulsado a mano en un arranque real, y la actualización real desde GitHub.

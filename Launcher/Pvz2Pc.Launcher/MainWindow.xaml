@@ -468,7 +468,7 @@
                         <CheckBox x:Name="MummyMemorySwitch" Style="{StaticResource SwitchCheckBox}" Click="MummyMemorySwitch_Click">
                             <StackPanel>
                                 <TextBlock Text="Activar Mummy Memory en este perfil (experimental)" FontWeight="SemiBold"/>
-                                <TextBlock Text="Sustituye los Días 7, 16 y 23 de Antiguo Egipto mientras esté activado. Apagado = niveles originales. Probado el Día 7: se juega, pero aún no se ha comprobado que se pueda ganar. Necesita el motor M0.8.69 o posterior." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                <TextBlock Text="Sustituye los Días 7, 16 y 23 de Antiguo Egipto mientras esté activado. Apagado = niveles originales. El Día 7 está jugado y ganado; los Días 16 y 23 aún no se han probado. Necesita el motor M0.8.69 o posterior." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
                             </StackPanel>
                         </CheckBox>
                     </StackPanel>

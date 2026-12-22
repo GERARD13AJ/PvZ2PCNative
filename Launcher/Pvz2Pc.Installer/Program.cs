@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace Pvz2Pc.Installer;
 
-/* Installer for PvZ2 PC Native (0.3.9 Alfa).
+/* Installer for PvZ2 PC Native (0.3.10 Alfa).
  *
  * Everything goes into ONE folder the player picks: Launcher\, JUGAR\ (engine),
  * licences, and Datos\ (downloaded game, profiles, saves, logs -- see
@@ -57,7 +57,7 @@ public static class Program
 public sealed class InstallerWindow : Window
 {
     private const string ProductName = "PvZ 2 PC Native";
-    private const string Version = "0.3.9 Alfa";
+    private const string Version = "0.3.10 Alfa";
     private static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x24, 0x18));
     private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x33, 0x22));
     private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0xF7, 0xC8, 0x44));

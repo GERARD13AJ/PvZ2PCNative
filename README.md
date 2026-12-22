@@ -1,6 +1,6 @@
 # PvZ 2: RE
 
-> **Current public release: PvZ2 PC Native 0.3.6-alfa** (engine M0.8.66, launcher 0.3.6). Download the installer or the zip from the [Releases](https://github.com/GERARD13AJ/PvZ-2-RE/releases) page.
+> **Current release: PvZ2 PC Native 0.3.10-alfa** (engine M0.8.69, launcher 0.3.10). Download the installer from the [Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases) page.
 
 📖 [Español](readme_spanish.md) · **English**
 

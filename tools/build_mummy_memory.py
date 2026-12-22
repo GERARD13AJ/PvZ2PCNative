@@ -36,7 +36,9 @@ LEVELS = {
         "title": "[EGYPT_CHALLENGE_MINIGAME_A_NAME]",
         "tutorial": True,
         "card_types": 3,
-        "waves": [[ONE, ONE], [ONE, ONE], [TWO], [ONE, ONE, TWO], [TWO, TWO], [ONE, TWO, TWO, ONE]],
+        # The game's tutorial adds 7 cards of its own (3 + 4), so these waves must hold an
+        # odd number of cards or the last one has no partner and the level cannot be won.
+        "waves": [[ONE], [ONE, ONE], [TWO], [ONE, ONE, TWO], [TWO, TWO], [ONE, TWO, TWO, ONE]],
     },
     "egypt16": {
         "title": "[EGYPT_CHALLENGE_MINIGAME_B_NAME]",
@@ -96,6 +98,7 @@ def build(name: str, spec: dict, original: dict) -> dict:
         "objclass": "WaveManagerProperties",
         "objdata": {
             "FlagWaveInterval": len(waves) + 1,
+            "SuppressFlagZombie": True,
             "WaveCount": len(waves),
             "Waves": [[f"RTID(Wave{i + 1}@CurrentLevel)"] for i in range(len(waves))],
         },

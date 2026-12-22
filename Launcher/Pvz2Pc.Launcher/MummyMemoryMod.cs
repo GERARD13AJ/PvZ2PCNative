@@ -30,7 +30,7 @@ public static class MummyMemoryMod
 
     private static readonly LevelSpec[] Levels =
     [
-        new("egypt7", true, 3, [[One, One], [One, One], [Two], [One, One, Two], [Two, Two], [One, Two, Two, One]]),
+        new("egypt7", true, 3, [[One], [One, One], [Two], [One, One, Two], [Two, Two], [One, Two, Two, One]]),
         new("egypt16", false, 4, [[Two], [One, One, Two], [Many], [Two, Two], [One, Many, One], [Two, Many, Two], [Many, Many, Two, Two]]),
         new("egypt23", false, 5, [[Two, Two], [Many], [One, Many, One], [Two, Two, Two], [Many, Many], [Two, Many, Two], [Many, One, Many, One], [Many, Many, Many, Two, Two]])
     ];
@@ -110,6 +110,7 @@ public static class MummyMemoryMod
             Object("WaveManagerProps", "WaveManagerProperties", new()
             {
                 ["FlagWaveInterval"] = (long)(spec.Waves.Length + 1),
+                ["SuppressFlagZombie"] = true,
                 ["WaveCount"] = (long)spec.Waves.Length,
                 ["Waves"] = Enumerable.Range(1, spec.Waves.Length)
                     .Select(i => (object)new List<object> { "RTID(Wave" + i + "@CurrentLevel)" }).ToList()
