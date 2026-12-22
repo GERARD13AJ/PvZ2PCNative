@@ -57,6 +57,7 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -2020,11 +2021,12 @@ bool maybe_patch_market_schedule_in_memory(std::uint8_t *memory, std::size_t siz
     std::lock_guard<std::mutex> lock(g_store_mutex);
     const std::uint8_t *needle_begin = reinterpret_cast<const std::uint8_t *>(kScheduleNeedle);
     const std::uint8_t *needle_end = needle_begin + kScheduleNeedleLen;
+    const std::boyer_moore_horspool_searcher searcher(needle_begin, needle_end);
     std::size_t cursor = 0;
     bool patched_any = false;
     bool logged_copy = false;
     while (cursor + kScheduleNeedleLen <= size) {
-        auto hit = std::search(memory + cursor, memory + size, needle_begin, needle_end);
+        auto hit = std::search(memory + cursor, memory + size, searcher);
         if (hit == memory + size) break;
         const std::size_t needle_pos = static_cast<std::size_t>(hit - memory);
         const std::size_t search_from = needle_pos > 65536 ? needle_pos - 65536 : 0;

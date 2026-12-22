@@ -23,8 +23,14 @@ namespace pvz2native {
  *   +44 data_type  +48 adler  +52 reserved
  * next_in/next_out are guest addresses; because guest memory is one flat host
  * buffer, the host zlib can read and write it in place with no copying. */
+class GuestHeap;
+
 class GuestZlib {
 public:
+    /* The heap whose blocks receive inflated data; bounds the store catalogue's
+     * search through guest memory. */
+    void set_heap(GuestHeap *heap) { heap_ = heap; }
+
     /* All of these return the zlib status code to hand back to the guest
      * (Z_OK, Z_STREAM_END, Z_BUF_ERROR, Z_STREAM_ERROR, ...). `mem` is the
      * base of guest memory and `mem_size` its length, used to reject
@@ -50,6 +56,9 @@ private:
     struct Stream; /* wraps a host z_stream; defined in the .cpp so zlib.h
                     * stays out of every translation unit that includes this */
 
+    uint32_t scan_size(uint32_t mem_size) const;
+
+    GuestHeap *heap_ = nullptr;
     std::mutex lock_;
     std::unordered_map<uint32_t, std::unique_ptr<Stream>> inflaters_;
     std::unordered_map<uint32_t, std::unique_ptr<Stream>> deflaters_;

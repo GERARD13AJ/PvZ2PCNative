@@ -1962,3 +1962,10 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - README: los enlaces apuntan a `GERARD13AJ/PvZ2PCNative`.
 ### Pendiente
 - Días 16 y 23 sin jugar. El bot vio cartas paradas a medio girar al tocar una tercera muy rápido; no se vio jugando a mano.
+
+
+## M0.8.70 (2026-12-22): mundos al instante y menos memoria (sin publicar)
+- World Keys: abrir un mundo desde F8 llama entre frames a la funcion del propio juego (`PlayerInfo::UnlockGameFeature`, 13.5.2, VA 0x1aa1b2c) tras comprobar huella, gestor de perfiles y que el jugador cargado coincide con pp.dat. Si algo no cuadra no se llama a nada y se abre en el proximo arranque, como antes. Una llave que no se puede guardar ya no se gasta. Gancho de prueba: `PVZ2_TEST_OPEN_WORLD_FILE`.
+- Memoria: la busqueda del catalogo de la tienda recorria los 1,5 GB del espacio del juego y los dejaba residentes; ahora se limita a la parte del heap usada (`GuestHeap::high_water`).
+- dynarmic: la tabla de accesos fastmem pasa de hash map a bloques compactos (`fastmem_patch_table.h`); al vaciar la cache de codigo se devuelve la memoria y se avisa en el log. Cache del hilo principal: 128 -> 256 MB (`PVZ2_JIT_CACHE_MB` para medir).
+- Compilacion: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `CB52F39DD66924062DE19B3C7B0E92D47C449903BE443A2B79DE4C289A2FC2FE` (despues solo cambio un comentario).

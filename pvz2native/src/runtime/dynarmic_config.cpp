@@ -270,6 +270,16 @@ Dynarmic::A32::UserConfig make_arm_user_config(GuestRuntime *rt, Pvz2Env *env,
      * change here. */
     config.wall_clock_cntpct = true;
 
+    /* The render thread runs nearly all of the game. Booting 13.5.2 alone uses
+     * about 126 of the default 128 MB of translated code, and a full cache is thrown away
+     * whole: everything on screen is then translated again, mid-game. Only the
+     * part in use is committed. PVZ2_JIT_CACHE_MB overrides it for measurements. */
+    if (count_cycles) {
+        const char *mb = std::getenv("PVZ2_JIT_CACHE_MB");
+        const int value = mb != nullptr ? std::atoi(mb) : 0;
+        config.code_cache_size = static_cast<size_t>(value >= 32 && value <= 1024 ? value : 256) << 20;
+    }
+
     return config;
 }
 } // namespace

@@ -29,6 +29,9 @@ void pvz2_worldkeys_session_end(void);
 /* Host API, also used by tests and the in-game overlay (Mod Menu). */
 int pvz2_worldkeys_level_victory(const char *level_id);
 int pvz2_worldkeys_open_world(const char *world_id);
+/* Outcome of the last opened world inside the running game: 1 = the game has
+ * it already, -1 = it opens on the next start, 0 = still pending. */
+int pvz2_worldkeys_live_result(void);
 int pvz2_worldkeys_keys_held(void);
 int pvz2_worldkeys_is_unlocked(const char *world_id);
 /* 1 while the module is active for this session (enabled + supported version). */

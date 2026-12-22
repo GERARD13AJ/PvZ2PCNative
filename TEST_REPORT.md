@@ -1837,3 +1837,20 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
   `--instalar-en` limpio, reinstalación y actualización desde 0.3.7, exit 0; 29 archivos iguales al manifiesto; `Datos` conservado.
 - Launcher instalado, `--captura --pestana "World Keys"` con datos aislados: exit 0, muestra v0.3.10 Alfa.
 - NO PROBADO: Días 16 y 23, el interruptor pulsado a mano en un arranque real, y la actualización real desde GitHub.
+
+
+## T-M0.8.70 - Mundos en vivo, tienda y memoria (2026-12-22, copia desechable, 13.5.2)
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Abrir Mares Piratas, Tiempos Modernos y Salvaje Oeste sin reiniciar | PASS | `opened live by the game's own unlock` (105, 114, 106); animacion y dialogo originales; Tiempos Modernos muestra el Dia 1 |
+| Mapa de mundos ya en pantalla | LIMITACION | El candado sigue hasta salir y volver a entrar |
+| Persistencia tras cerrar y reiniciar | PASS | `keys=7 unlocked=4/11`; pp.dat lo escribio el juego |
+| Botones de F8 con raton para abrir mundos | NOT TESTED | Se uso el gancho de prueba, que llama a la misma funcion |
+| `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
+| Tienda: pestanas | PASS | Las 7 cargan |
+| Tienda: compra con monedas | PASS | 7420 -> 6420; semillas de Bumeran 7 -> 12 |
+| Tienda: producto de dinero real | PASS (rechazado) | Mensaje original "servicio no disponible", sin cierre |
+| Memoria residente tras arrancar | PASS | 2597 MB -> 1009 MB (1 medicion de cada; mismo guardado) |
+| onSurfaceCreated | INFO | 8,0-8,6 s antes, 7,5 s despues (1 medicion) |
+| FPS en el portatil, sesion larga con M0.8.70, 8.8.1 con M0.8.70 | NOT TESTED | |
+| Cierre de la prueba PID 54908 | SIN EXPLICAR | Termino a los 41 s, a la vez que el comando que la lanzo; sin volcado ni registro de Windows. No se repitio en los 2 arranques siguientes |

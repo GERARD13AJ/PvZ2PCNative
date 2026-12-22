@@ -206,6 +206,7 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
             return nullptr;
         }
         s->rt.heap.init(heap.base, heap.size);
+        s->rt.zlib.set_heap(&s->rt.heap);
         rt_::set_session_image(&s->img, &s->rt);
 
         std::printf("pvz2: [jni-probe] running constructors and JNI_OnLoad only; "
@@ -281,6 +282,7 @@ extern "C" pvz2_session_t *pvz2_session_start(const char *so_path) {
         return nullptr;
     }
     s->rt.heap.init(heap.base, heap.size);
+    s->rt.zlib.set_heap(&s->rt.heap);
     /* Lets make_guest_callback() and call_guest_between_frames() reach this
      * session -- the OpenSL layer mints trampolines through both. */
     rt_::set_session_image(&s->img, &s->rt);

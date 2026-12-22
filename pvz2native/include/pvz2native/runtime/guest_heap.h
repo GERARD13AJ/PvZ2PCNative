@@ -72,6 +72,10 @@ public:
 
     uint32_t size_of(uint32_t addr);
 
+    /* End of the highest block ever handed out: guest memory above it has never
+     * been written, so nothing needs to read (and thereby commit) it. */
+    uint32_t high_water();
+
     /* Current and peak bytes handed out, and the heap's total span. Lets a
      * periodic diagnostic show whether usage is climbing toward exhaustion --
      * the failure mode behind a game that runs fine for minutes and then hangs,
@@ -137,6 +141,7 @@ private:
      * difference between "genuinely too small" and "fragmented". */
     uint32_t base_ = 0, total_ = 0;
     uint64_t in_use_ = 0, peak_in_use_ = 0;
+    uint32_t high_water_ = 0;
     int exhausted_reports_ = 0;
 
     /* M0.8.45: small-block bins. A freed block of <= kSmallMax bytes goes on

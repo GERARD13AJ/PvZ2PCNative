@@ -36,8 +36,14 @@ void GuestHeap::usage(uint64_t &in_use, uint64_t &peak, uint64_t &total) {
     total = total_;
 }
 
+uint32_t GuestHeap::high_water() {
+    std::lock_guard<std::mutex> lk(lock_);
+    return high_water_;
+}
+
 void GuestHeap::init(uint32_t base, uint32_t size) {
     base_ = base;
+    high_water_ = base;
     total_ = size;
     in_use_ = peak_in_use_ = 0;
     exhausted_reports_ = 0;
@@ -62,7 +68,7 @@ uint32_t GuestHeap::alloc(uint32_t n, uint32_t lr) {
         if (!bin.empty()) {
             const uint32_t addr = bin.back();
             bin.pop_back();
-            allocated_[addr] = n;
+            allocated_[addr] = n; /* a reused block: below the high-water mark already */
             in_use_ += n;
             if (in_use_ > peak_in_use_) peak_in_use_ = in_use_;
             log_op(alloc_log_, addr, n, lr);
@@ -97,6 +103,7 @@ uint32_t GuestHeap::alloc(uint32_t n, uint32_t lr) {
     }
 
     allocated_[addr] = n;
+    if (addr + n > high_water_) high_water_ = addr + n;
     in_use_ += n;
     if (in_use_ > peak_in_use_) peak_in_use_ = in_use_;
     log_op(alloc_log_, addr, n, lr);
@@ -134,6 +141,7 @@ uint32_t GuestHeap::alloc_aligned(uint32_t n, uint32_t align, uint32_t lr) {
         if (addr > base) insert_free({base, addr - base});
         if (addr + n < end) insert_free({addr + n, end - (addr + n)});
         allocated_[addr] = n;
+        if (addr + n > high_water_) high_water_ = addr + n;
         in_use_ += n;
         if (in_use_ > peak_in_use_) peak_in_use_ = in_use_;
         log_op(alloc_log_, addr, n, lr);

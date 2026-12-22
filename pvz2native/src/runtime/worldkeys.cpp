@@ -29,7 +29,8 @@
  * 10 keys (state file); spending a key on a world adds that world's
  * "<world>_stargate_start" id to pp.dat's gf -- the same thing the game does
  * when it awards a world key -- before the game reads the save. Nothing in
- * the game's code is patched. The feature ids are 13.5.2-specific; on any
+ * the game's code is patched. While the game runs, a world opened from F8 is
+ * granted at once through the game's own unlock function (unlock_live). The feature ids are 13.5.2-specific; on any
  * other game version the module says so and does nothing.
  *
  * Gated by [mods] keysplosion = 1 (default off = original game). Turning it
@@ -39,11 +40,15 @@
 #include <pvz2native/runtime/worldkeys.h>
 
 #include <pvz2native/config.h>
+#include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
 
+#include "runtime_internal.h"
+
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -721,12 +726,135 @@ int api_open_world(const char *world_id, const std::string &dir, State *state) {
     if (idx < 0) return -1;
     if (is_unlocked(*state, idx)) return 1;
     if (state->keys <= 0) return 0;
-    state->keys -= 1;
-    state->opened[idx] = true;
-    save_state(dir, *state);
+    State next = *state;
+    next.keys -= 1;
+    next.opened[idx] = true;
+    /* A key that cannot be written down is not spent. */
+    if (!save_state(dir, next)) return -1;
+    *state = next;
     std::printf("pvz2: [worldkeys] opened world '%s' (keys left: %d)\n", world_id, state->keys);
     pvz2_event_log_printf("WORLDKEYS", "open_world", "world=%s keys_left=%d", world_id, state->keys);
     return 1;
+}
+
+/* --- opening a world while the game runs ---------------------------------
+ *
+ * PlayerInfo::UnlockGameFeature(this, id) is the function the game itself
+ * calls to grant a feature (its reward code and its own debug grants use it).
+ * It ignores a feature the player already has, appends the id to the vector
+ * that is saved as pp.dat "gf", and tells the listeners. The current player
+ * is virtual +0xc of the profile manager, exactly as at 0x1bbc454.
+ *
+ * It runs between frames. Every address is 13.5.2-specific and checked before
+ * use; when any check fails nothing is called and the world opens at the next
+ * start, from the state file, as before. */
+constexpr std::uint32_t kUnlockFeatureVa = 0x1aa1b2c;
+constexpr std::uint32_t kUnlockFeatureWords[] = {
+    0xe92d48f0, 0xe28db010, 0xe24dd020, 0xe59f21f4, 0xe08f2002, 0xe5922000,
+    0xe5922000, 0xe50b2014, 0xe1a02000, 0xe5b2314c, 0xe58d100c, 0xe5926004,
+};
+constexpr std::uint32_t kProfileMgrPtrVa = 0x29fd264;
+constexpr std::uint32_t kFeaturesOffset = 0x14c;
+
+std::vector<int> g_live_queue; /* kWorlds indexes waiting for the frame tick */
+int g_live_result = 0;         /* pvz2_worldkeys_live_result() */
+
+bool guest_read(std::uint32_t addr, void *out, std::uint32_t bytes) {
+    const pvz2_elf_image_t *img = pvz2native::runtime::g_image;
+    if (img == nullptr || addr < 0x1000u || (std::uint64_t)addr + bytes > img->mem_size) return false;
+    std::memcpy(out, static_cast<const std::uint8_t *>(img->mem) + addr, bytes);
+    return true;
+}
+
+bool guest_u32(std::uint32_t addr, std::uint32_t *out) { return (addr & 3u) == 0 && guest_read(addr, out, 4); }
+
+/* The live unlocked-features vector of a PlayerInfo. */
+bool live_features(std::uint32_t player, std::vector<int> *out) {
+    std::uint32_t begin = 0, end = 0;
+    if (!guest_u32(player + kFeaturesOffset, &begin) || !guest_u32(player + kFeaturesOffset + 4, &end)) return false;
+    if (begin == 0 || end < begin || ((end - begin) & 3u) != 0 || end - begin > 4096u) return false;
+    out->resize((end - begin) / 4);
+    return out->empty() || guest_read(begin, out->data(), end - begin);
+}
+
+bool contains(const std::vector<int> &v, int id) {
+    for (int x : v) if (x == id) return true;
+    return false;
+}
+
+/* Returns nullptr on success, or why the world was not opened live. */
+const char *unlock_live(int idx) {
+    const pvz2_elf_image_t *img = pvz2native::runtime::g_image;
+    if (img == nullptr || img->is_64bit) return "no 32-bit game image";
+    const std::uint32_t so = static_cast<std::uint32_t>(img->so_base);
+    std::uint32_t words[sizeof(kUnlockFeatureWords) / 4] = {};
+    if (!guest_read(so + kUnlockFeatureVa, words, sizeof(words)) ||
+        std::memcmp(words, kUnlockFeatureWords, sizeof(words)) != 0) {
+        return "game function fingerprint differs";
+    }
+    std::uint32_t mgr = 0, vtable = 0, getter = 0;
+    if (!guest_u32(so + kProfileMgrPtrVa, &mgr) || mgr == 0) return "no profile manager yet";
+    if (!guest_u32(mgr, &vtable) || !guest_u32(vtable + 0xc, &getter) || getter < so ||
+        getter >= so + img->so_span) {
+        return "profile manager not recognised";
+    }
+    const std::uint32_t player = pvz2native::call_guest_between_frames(getter, mgr, 0);
+    std::vector<int> live;
+    if (player == 0 || !live_features(player, &live)) return "no player loaded";
+
+    /* The object must be the player of this save: everything unlocked on disk
+     * has to be there. */
+    std::vector<std::uint8_t> pp;
+    if (!read_file(g_userdata + "/pp.dat", &pp)) return "no pp.dat yet";
+    const PlayerSave disk = read_player_save(pp);
+    if (!disk.parsed || disk.features.empty()) return "pp.dat has no unlocked features";
+    for (int id : disk.features) {
+        if (!contains(live, id)) return "live player does not match pp.dat";
+    }
+
+    const int id = kStargateFeatureId[idx];
+    if (contains(live, id)) return nullptr;
+    pvz2native::call_guest_between_frames(so + kUnlockFeatureVa, player, (std::uint32_t)id);
+    std::vector<int> after;
+    if (!live_features(player, &after) || !contains(after, id) || after.size() < live.size() + 1) {
+        return "the game did not register the feature";
+    }
+    return nullptr;
+}
+
+void run_live_queue() {
+    std::vector<int> queue;
+    queue.swap(g_live_queue);
+    for (int idx : queue) {
+        const char *why = unlock_live(idx);
+        g_live_result = why == nullptr ? 1 : -1;
+        if (why == nullptr) {
+            std::printf("pvz2: [worldkeys] '%s' opened live by the game's own unlock (feature %d)\n",
+                        kWorlds[idx], kStargateFeatureId[idx]);
+        } else {
+            std::printf("pvz2: [worldkeys] '%s' not opened live (%s); it opens on the next start\n",
+                        kWorlds[idx], why);
+        }
+        std::fflush(stdout);
+        pvz2_event_log_printf("WORLDKEYS", "open_live", "world=%s feature=%d result=%s reason=\"%s\"",
+                              kWorlds[idx], kStargateFeatureId[idx], why == nullptr ? "OK" : "DEFERRED",
+                              why == nullptr ? "" : why);
+    }
+}
+
+/* Test hook, like PVZ2_TEST_TOUCH_FILE: a file holding one world id opens it
+ * as the overlay's button would. */
+void poll_test_open() {
+    static const char *path = std::getenv("PVZ2_TEST_OPEN_WORLD_FILE");
+    if (path == nullptr) return;
+    std::string world;
+    {
+        std::ifstream f(path);
+        if (!f || !(f >> world)) return;
+    }
+    std::remove(path);
+    std::printf("pvz2: [worldkeys] test open '%s' -> %d\n", world.c_str(),
+                pvz2_worldkeys_open_world(world.c_str()));
 }
 
 }  // namespace
@@ -755,11 +883,12 @@ extern "C" int pvz2_worldkeys_session_begin(const char *userdata_dir) {
 
 extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
     if (!g_session_active || !pvz2_config()->worldkeys_keysplosion) return;
+    if (frame_index % 30 == 0) poll_test_open();
+    if (!g_live_queue.empty()) run_live_queue();
     if (frame_index <= 0 || frame_index % 600 != 0) return; /* every ~10 s */
     /* Mid-session: the game rewrites pp.dat after a level. When the first
      * Gargantuar victory appears, claim the keys now (state file only -- pp.dat
-     * belongs to the game while it runs; worlds opened with them are written
-     * into the save at the next start). */
+     * belongs to the game while it runs). */
     State state;
     if (!load_state(g_userdata, &state) || state.claimed) return;
     std::vector<std::uint8_t> pp;
@@ -771,7 +900,7 @@ extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
     if (save_state(g_userdata, state)) {
         g_state = state;
         std::printf("pvz2: [worldkeys] Keysplosion! Egypt Gargantuar (Day 6) defeated: +%d World Keys "
-                    "(choose worlds in the launcher; they open on the next start)\n",
+                    "(open worlds with F8, or in the launcher for the next start)\n",
                     kKeysplosionKeys);
         pvz2_event_log_printf("WORLDKEYS", "keysplosion", "detected in pp.dat during play: +%d keys (total=%d)",
                               kKeysplosionKeys, state.keys);
@@ -781,6 +910,7 @@ extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
 extern "C" void pvz2_worldkeys_session_end(void) {
     if (!g_session_active) return;
     g_session_active = false;
+    g_live_queue.clear();
     /* Nothing is written into the game's save here: the game owns pp.dat
      * while it runs, and opened worlds are applied before the next start. */
 }
@@ -801,11 +931,19 @@ extern "C" int pvz2_worldkeys_open_world(const char *world_id) {
     /* M0.8.55: correlation scope: begin, open_world, state write, end. */
     pvz2_event_log_begin("WORLDKEYS", "open_world_begin", "world=%s keys=%d",
                          world_id != nullptr ? world_id : "?", g_state.keys);
+    const int idx = world_index(world_id);
+    const bool was_open = is_unlocked(g_state, idx);
     const int rc = api_open_world(world_id, g_userdata, &g_state);
+    if (rc == 1 && !was_open) {
+        g_live_result = 0;
+        g_live_queue.push_back(idx);
+    }
     pvz2_event_log_end("WORLDKEYS", "open_world_end", "world=%s result=%d keys_left=%d",
                        world_id != nullptr ? world_id : "?", rc, g_state.keys);
     return rc;
 }
+
+extern "C" int pvz2_worldkeys_live_result(void) { return g_live_result; }
 
 extern "C" int pvz2_worldkeys_keys_held(void) { return g_session_active ? g_state.keys : 0; }
 

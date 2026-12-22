@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include <pvz2native/runtime/guest_zlib.h>
+#include <pvz2native/runtime/guest_heap.h>
 #include <pvz2native/runtime/store_catalog.h>
 
 #include <algorithm>
@@ -142,6 +143,12 @@ GuestZlib::~GuestZlib() {
     }
 }
 
+/* Reading a page of guest memory that was never written makes Windows back it
+ * with real memory: searching all 1.5 GB left the whole range resident. */
+uint32_t GuestZlib::scan_size(uint32_t mem_size) const {
+    return heap_ == nullptr ? mem_size : std::min(mem_size, heap_->high_water());
+}
+
 int GuestZlib::inflate_init(uint8_t *mem, uint32_t mem_size, uint32_t strm) {
     if (!window_ok(mem_size, strm, kStreamSize)) return Z_STREAM_ERROR;
     std::lock_guard<std::mutex> lk(lock_);
@@ -170,7 +177,7 @@ int GuestZlib::inflate_run(uint8_t *mem, uint32_t mem_size, uint32_t strm, int f
         svc.pending_memory_scan = false;
         svc.first_output_seen = false;
         svc.market_watch.clear();
-        store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
+        store_catalog::maybe_patch_market_schedule_in_memory(mem, scan_size(mem_size));
     }
     if (!load_windows(svc.z, mem, mem_size, strm)) return Z_STREAM_ERROR;
     const uint32_t out_addr_before = (uint32_t)(svc.z.next_out - mem);
@@ -209,7 +216,7 @@ int GuestZlib::inflate_run(uint8_t *mem, uint32_t mem_size, uint32_t strm, int f
              * try to patch guest memory right now. The RTON lives well before
              * the last chunk; if this copy cannot be patched yet, retry on the
              * next zlib call after the engine has copied the final chunk. */
-            if (!store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size)) {
+            if (!store_catalog::maybe_patch_market_schedule_in_memory(mem, scan_size(mem_size))) {
                 svc.pending_memory_scan = true;
             }
         }
@@ -224,7 +231,7 @@ int GuestZlib::inflate_reset(uint8_t *mem, uint32_t mem_size, uint32_t strm) {
     if (it == inflaters_.end()) return Z_STREAM_ERROR;
     if (it->second->pending_memory_scan) {
         it->second->pending_memory_scan = false;
-        store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
+        store_catalog::maybe_patch_market_schedule_in_memory(mem, scan_size(mem_size));
     }
     int rc = inflateReset(&it->second->z);
     it->second->first_output_seen = false;
@@ -244,7 +251,7 @@ int GuestZlib::inflate_end(uint8_t *mem, uint32_t mem_size, uint32_t strm) {
     if (it == inflaters_.end()) return Z_STREAM_ERROR;
     if (it->second->pending_memory_scan) {
         it->second->pending_memory_scan = false;
-        store_catalog::maybe_patch_market_schedule_in_memory(mem, mem_size);
+        store_catalog::maybe_patch_market_schedule_in_memory(mem, scan_size(mem_size));
     }
     int rc = inflateEnd(&it->second->z);
     it->second->open = false;

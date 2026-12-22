@@ -318,6 +318,7 @@ if ("x86_64" IN_LIST ARCHITECTURE)
         target_architecture_specific_sources(dynarmic "x86_64"
             backend/x64/a32_emit_x64.cpp
             backend/x64/a32_emit_x64.h
+            backend/x64/fastmem_patch_table.h
             backend/x64/a32_emit_x64_memory.cpp
             backend/x64/a32_interface.cpp
             backend/x64/a32_jitstate.cpp

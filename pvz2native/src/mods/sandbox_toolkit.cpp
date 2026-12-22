@@ -83,6 +83,7 @@ char g_settings_status[128] = "SIN ARCHIVO DE AJUSTES";
 char g_capture_status[256] = "NO CAPTURAS EN ESTA SESION";
 char g_metrics_export_status[256] = "SIN EXPORTACIONES EN ESTA SESION";
 char g_worldkeys_status[200] = "";
+bool g_worldkeys_opened = false; /* status holds the name of a world just opened */
 unsigned g_capture_count = 0;
 char g_last_capture[128] = "";
 
@@ -1154,6 +1155,15 @@ void draw_diagnostics_page(float x, float &y, float width, double fps,
 /* WORLD KEYS page: real controls over the Keysplosion module (worldkeys.cpp).
  * The module owns the state file and the pp.dat/gf write at the next start;
  * this page only asks it to open a world and shows the answer. */
+void draw_world_opened_status(float x, float y, float width, int live) {
+    char line[240];
+    std::snprintf(line, sizeof(line), "Abierto %s. %s", g_worldkeys_status,
+                  live > 0   ? "Ya puedes entrar desde el mapa de mundos."
+                  : live < 0 ? "Se vera en el mapa la proxima vez que inicies el juego."
+                             : "Avisando al juego...");
+    draw_wrapped(x, y, width, px(0.9f), px(15.0f), live > 0 ? kGood : kWarning, line, 2);
+}
+
 void draw_worldkeys_page(float x, float &y, float width) {
     section_title(x, y, "WORLD KEYS - KEYSPLOSION 5.3.1");
     if (!pvz2_worldkeys_available()) {
@@ -1217,13 +1227,14 @@ void draw_worldkeys_page(float x, float &y, float width) {
                 const int opened = pvz2_worldkeys_open_world(worlds[i].id);
                 if (opened == 1) {
                     std::snprintf(g_worldkeys_status, sizeof(g_worldkeys_status),
-                                  "Abierto %s. Se aplica al mapa en el proximo arranque.",
-                                  worlds[i].name);
+                                  "%s", worlds[i].name);
+                    g_worldkeys_opened = true;
                     add_event("WORLD KEYS: abierto %s", worlds[i].id);
                     std::printf("pvz2: [sandbox] worldkeys open %s from overlay\n",
                                 worlds[i].id);
                     std::fflush(stdout);
                 } else {
+                    g_worldkeys_opened = false;
                     std::snprintf(g_worldkeys_status, sizeof(g_worldkeys_status),
                                   "No se pudo abrir %s (sin llaves o modulo inactivo).",
                                   worlds[i].name);
@@ -1232,12 +1243,15 @@ void draw_worldkeys_page(float x, float &y, float width) {
         }
     }
     y += 5 * (cell_h + gap) + px(4.0f);
-    if (g_worldkeys_status[0] != '\0') {
+    if (g_worldkeys_status[0] != '\0' && g_worldkeys_opened) {
+        const int live = pvz2_worldkeys_live_result();
+        draw_world_opened_status(x, y, width, live);
+    } else if (g_worldkeys_status[0] != '\0') {
         draw_wrapped(x, y, width, px(0.9f), px(15.0f), kWarning, g_worldkeys_status, 2);
     } else {
         draw_wrapped(x, y, width, px(0.85f), px(14.0f), kMuted,
-                     "Abrir un mundo gasta una llave y se guarda en worldkeys_state.json; el "
-                     "mapa del juego se actualiza al reiniciar. Egipto ya esta abierto.",
+                     "Abrir un mundo gasta una llave y se abre en el juego al momento. Si el "
+                     "mapa ya estaba en pantalla, sal y vuelve a entrar. Egipto ya esta abierto.",
                      2);
     }
     y += px(34.0f);

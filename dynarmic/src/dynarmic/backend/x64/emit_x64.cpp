@@ -388,8 +388,9 @@ void EmitX64::Unpatch(const IR::LocationDescriptor& target_desc) {
 }
 
 void EmitX64::ClearCache() {
-    block_descriptors.clear();
-    patch_information.clear();
+    // Fresh maps: clear() would keep every bucket of a full code cache allocated.
+    block_descriptors = {};
+    patch_information = {};
 
     PerfMapClear();
 }
