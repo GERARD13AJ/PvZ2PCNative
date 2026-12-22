@@ -1,6 +1,6 @@
 # Historial de versiones — PvZ2 PC Native
 
-## 0.3.10-alfa (Motor M0.8.69) — 2026-12-22 *(Pre-release)*
+## 0.3.10-alfa (Motor M0.8.70) — 2026-12-22 *(Pre-release)*
 
 ### Corregido
 
@@ -9,6 +9,8 @@
 
 ### Nuevo
 
+- **World Keys al momento (13.5.2):** los mundos que abres con llave desde el menú F8 se abren sin reiniciar. Si ya estás en el mapa de mundos, sal y vuelve a entrar para verlo.
+- **Mucha menos memoria:** en nuestra prueba, el juego 13.5.2 recién arrancado pasó de 2,6 GB a 1 GB de RAM.
 - **Mummy Memory (experimental, solo 13.5.2, apagado de serie):** el minijuego clásico de las cartas en los Días 7, 16 y 23 de Antiguo Egipto. Se activa por perfil en la pestaña World Keys.
 - Registro JSONL de cada sesión y visor en el launcher, con filtros y búsqueda.
 - Ajustes con buscador y categorías.
@@ -17,7 +19,6 @@
 
 - Mummy Memory: el Día 7 está jugado y ganado. Los Días 16 y 23 no se han probado todavía.
 - En portátiles modestos el juego puede ir lento.
-- World Keys: un mundo abierto con llave aparece la próxima vez que pulses JUGAR.
 
 No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.
 

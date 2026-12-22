@@ -2,7 +2,7 @@
 
 > **Creado, dirigido y mantenido por [GERARD13AJ](https://github.com/GERARD13AJ).**
 >
-> **Versión actual publicada:** `0.3.10-alfa` *(Pre-release · Motor `M0.8.69` · Launcher `0.3.10-alfa` · Windows x64)*
+> **Versión actual publicada:** `0.3.10-alfa` *(Pre-release · Motor `M0.8.70` · Launcher `0.3.10-alfa` · Windows x64)*
 >
 > ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.10-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.10-alfa)**
 
@@ -74,9 +74,9 @@
 
 El único archivo oficial adjunto a cada Release es el instalador ejecutable:
 
-- **Versión:** `0.3.10-alfa` *(Pre-release · Motor `M0.8.69`)*
+- **Versión:** `0.3.10-alfa` *(Pre-release · Motor `M0.8.70`)*
 - **Archivo:** `Instalar_PvZ2PCNative_0.3.10-alfa.exe`
-- **SHA-256:** `955e340cca03bdec16f469749a361ae8b1c6efa7d99465581a83e29e41a230a5`
+- **SHA-256:** `941168df2078c900cbfbce4732acbaa93a23696c6bab68f173b4b541077f9851`
 - **Descarga:** **[Ir a Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.10-alfa)**
 
 1. Ejecuta `Instalar_PvZ2PCNative_0.3.10-alfa.exe`.
@@ -95,7 +95,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.10-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
-| **0.3.10-alfa** | `M0.8.69` | 2026-12-22 | Sin toques fantasma, Mummy Memory experimental, registro JSONL con visor, ajustes con buscador |
+| **0.3.10-alfa** | `M0.8.70` | 2026-12-22 | Sin toques fantasma, Mummy Memory experimental, registro JSONL con visor, ajustes con buscador |
 | **0.3.6-alfa** | `M0.8.67` | 2026-12-19 | Repositorio oficial independiente, actualizador automático GitHub (`ESTABLE`/`BETA`), deduplicación de logs, manifiesto SHA-256 |
 | **0.3.5-alfa** | `M0.8.64` | 2026-12-18 | Pestaña Mods con tarjetas e imagen, Mod Menu integrado (`F8`), hotfix int32 en intercambio local |
 | **0.3.4-alfa** | `M0.8.63` | 2026-12-18 | Tienda de Plantas (premium por 100 gemas con flujo original en 8.8.1) |

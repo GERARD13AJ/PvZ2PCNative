@@ -9,16 +9,16 @@
         "channel": "beta",
         "prerelease": true,
         "platform": "win-x64",
-        "engine": "M0.8.69 (build m0869)",
+        "engine": "M0.8.70 (build m0870)",
         "launcher": "0.3.10-alfa",
         "installer": {
             "name": "Instalar_PvZ2PCNative_0.3.10-alfa.exe",
             "sizeBytes": 203785354,
-            "sha256": "955e340cca03bdec16f469749a361ae8b1c6efa7d99465581a83e29e41a230a5",
+            "sha256": "941168df2078c900cbfbce4732acbaa93a23696c6bab68f173b4b541077f9851",
             "url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.10-alfa/Instalar_PvZ2PCNative_0.3.10-alfa.exe"
         },
         "components": {
-            "pvz2native_exe_sha256": "8b8645d7cfc68b8226f131ebfa60b3a0c10b9532b4eafb01a4dc50ea4123ab1f",
+            "pvz2native_exe_sha256": "c2a18673d2935eaa84e5c5df4c60654dece7fc3b918666f2cf01e58103f599f7",
             "z_dll_sha256": "be453d05edf451ad29238cd95c06a6a85a3b7a5b3e3f1902fe961b65d153e741",
             "launcher_exe_sha256": "ccf5f535879e751b39132b575a567076a90a77dbcce2bf8b6a3195095c580062",
             "zlib_version": "1.3.1.1-motley",
