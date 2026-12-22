@@ -2008,3 +2008,6 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
   de la pantalla y error de OpenGL).
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
   EXE SHA-256 `899c7694bec5e939f60c7a3c59ae07fae1d7f2336445c37364706904c67a5b1b` (copiado a `PROBAR_0.3.11`, partida intacta).
+
+- `PROBAR_0.3.11` no abría con doble clic (`MISSING IMPORT __cxa_guard_acquire`): el AppData real del usuario no tiene `libNimble.so` ni
+  `libc++_shared.so`; Claude veía otra carpeta. `config.ini` apunta ahora a `D:/PVZ2PC/PVZ2PCNative`. Abierto desde la terminal del usuario: PASS (460/461 imports, 46 FPS).

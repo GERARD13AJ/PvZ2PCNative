@@ -1887,3 +1887,4 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | USAR LLAVE en Cuevas congeladas | PASS | 10 -> 9 llaves, `original unlock played` |
 | `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
 | Tras GANAR un nivel (lo que hizo el usuario), ratón real | NOT TESTED | |
+| `JUGAR_PRUEBA.bat` abierto por el usuario | FAIL antes, PASS ahora | Ruta de AppData -> ruta de D:; comprobado desde la terminal, fuera de la app |
