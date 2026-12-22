@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 /* Real-time event log -- see include/pvz2native/diagnostics/event_log.h.
  *
- * log.log is written next to the executable. The previous run is kept as
- * log.prev.log (at start and when the configured size limit is reached).
+ * A unique, exclusively-created log file is written next to the executable
+ * for each session. Size rotation creates additional exclusive part files.
  * Lines are buffered (256 KiB) and flushed at least every 200 ms or every 256
- * lines, and explicitly on crash/exit, so a hang or a crash still leaves
- * everything that happened up to the last fraction of a second on disk.
+ * lines; CRASH, ERROR and SESSION events flush immediately. This limits the
+ * stdio-buffer loss window without making every event synchronously durable.
  *
  * Format columns are unchanged since M0.8.54. M0.8.55 adds seq=/cid= at the
  * start of the details field, comment lines with session/identity info, and a
@@ -16,10 +16,12 @@
 #include <pvz2native/diagnostics/sha256.h>
 
 #include <atomic>
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <deque>
 #include <mutex>
 #include <string>
 
@@ -31,7 +33,13 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <fcntl.h>
+#include <io.h>
+#include <share.h>
+#include <sys/stat.h>
 #else
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
@@ -54,6 +62,7 @@ struct CategoryList {
 std::mutex g_lock;
 FILE *g_file = nullptr;
 std::atomic<bool> g_open{false};
+std::atomic<bool> g_open_failed{false};
 std::atomic<unsigned> g_frame{0};
 std::atomic<int> g_mode{PVZ2_EVENT_LOG_DETAILED};
 CategoryList g_only;
@@ -68,13 +77,21 @@ unsigned long long g_events = 0;       /* also the seq counter */
 unsigned long long g_filtered = 0;
 unsigned long long g_bytes_total = 0;
 unsigned long long g_rotations = 0;
+unsigned long long g_rotation_index = 0;
 unsigned long long g_write_errors = 0;
+unsigned long long g_lost_events = 0;
+unsigned long long g_snapshot_errors = 0;
+unsigned long long g_pending_events = 0;
 std::uint64_t g_cost_ns = 0;           /* time spent inside the logger */
 std::uint32_t g_next_cid = 0;
 std::uint32_t g_session_id = 0;
 bool g_footer_written = false;
+bool g_rotating = false;
+std::string g_base_path;
 std::string g_path;
-std::string g_prev_path;
+std::string g_jsonl_path;
+FILE *g_jsonl = nullptr;
+char g_jsonl_io_buffer[262144];
 /* Dedup state: consecutive identical events are collapsed. */
 std::string g_last_sig;
 unsigned long long g_repeat_count = 0;
@@ -86,6 +103,11 @@ std::string g_identity_exe;
 std::string g_identity_version;
 std::string g_identity_so;
 char g_io_buffer[262144];
+std::deque<std::string> g_recent;
+constexpr std::size_t kRecentLimit = 512;
+#if defined(PVZ2_EVENT_LOG_TESTING)
+std::atomic<int> g_test_failure{0};
+#endif
 
 thread_local std::uint32_t t_cid = 0;
 thread_local std::uint32_t t_cid_stack[8];
@@ -124,6 +146,37 @@ std::uint64_t realtime_ns() {
     struct timespec ts{};
     clock_gettime(CLOCK_REALTIME, &ts);
     return (std::uint64_t)ts.tv_sec * 1000000000ull + (std::uint64_t)ts.tv_nsec;
+#endif
+}
+
+FILE *open_exclusive(const std::string &path) {
+#ifdef _WIN32
+    int fd = -1;
+    const errno_t open_error =
+        _sopen_s(&fd, path.c_str(), _O_BINARY | _O_CREAT | _O_EXCL | _O_WRONLY,
+                 _SH_DENYNO, _S_IREAD | _S_IWRITE);
+    if (open_error != 0) {
+        errno = open_error;
+        return nullptr;
+    }
+    FILE *f = _fdopen(fd, "wb");
+    if (f == nullptr) _close(fd);
+#else
+    const int fd = open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0666);
+    if (fd < 0) return nullptr;
+    FILE *f = fdopen(fd, "wb");
+    if (f == nullptr) close(fd);
+#endif
+    return f;
+}
+
+bool injected_failure(int point) {
+#if defined(PVZ2_EVENT_LOG_TESTING)
+    int expected = point;
+    return g_test_failure.compare_exchange_strong(expected, 0, std::memory_order_relaxed);
+#else
+    (void)point;
+    return false;
 #endif
 }
 
@@ -175,6 +228,106 @@ void format_wall(std::uint64_t ns, char *out, std::size_t cap) {
         std::snprintf(base, sizeof(base), "%lld", (long long)secs);
     }
     std::snprintf(out, cap, "%s.%09luZ", base, frac);
+}
+
+std::string jsonl_path_for(const std::string &log_path) {
+    std::string p = log_path;
+    const std::size_t slash = p.find_last_of("/\\");
+    const std::size_t dot = p.find_last_of('.');
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash))
+        p.replace(dot, std::string::npos, ".jsonl");
+    else
+        p += ".jsonl";
+    return p;
+}
+
+std::string escape_json(const char *s) {
+    std::string out;
+    if (s == nullptr) return out;
+    for (const char *p = s; *p != '\0'; ++p) {
+        const unsigned char c = (unsigned char)*p;
+        switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (c < 0x20) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", (unsigned)c);
+                    out += buf;
+                } else {
+                    out.push_back((char)c);
+                }
+                break;
+        }
+    }
+    return out;
+}
+
+std::string session_path_for(const std::string &path, std::uint32_t session_id) {
+    std::string stem = path;
+    const std::size_t slash = stem.find_last_of("/\\");
+    const std::size_t dot = stem.find_last_of('.');
+    std::string extension;
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) {
+        extension = stem.substr(dot);
+        stem.resize(dot);
+    }
+    char suffix[24];
+    std::snprintf(suffix, sizeof(suffix), "_%08x", static_cast<unsigned>(session_id));
+    stem += suffix;
+    stem += extension;
+    return stem;
+}
+
+std::string segment_path_for(const std::string &base_path, unsigned long long index) {
+    std::string stem = base_path;
+    const std::size_t slash = stem.find_last_of("/\\");
+    const std::size_t dot = stem.find_last_of('.');
+    std::string extension = ".log";
+    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) {
+        extension = stem.substr(dot);
+        stem.resize(dot);
+    }
+    char tail[64];
+    std::snprintf(tail, sizeof(tail), ".part-%03llu%s",
+                  static_cast<unsigned long long>(index), extension.c_str());
+    stem += tail;
+    return stem;
+}
+
+std::uint32_t make_session_id_seed(std::uint64_t wall, std::uint64_t mono,
+                                   std::uint32_t pid) {
+    std::uint32_t sid = static_cast<std::uint32_t>(wall >> 12) ^
+                        static_cast<std::uint32_t>(wall) ^ (pid << 16) ^
+                        static_cast<std::uint32_t>(mono);
+    return sid != 0 ? sid : (0x5E551000u | (pid & 0xFFFu));
+}
+
+bool open_session_file_locked(const char *requested_path, std::uint32_t seed) {
+    for (unsigned attempt = 0; attempt < 4096; ++attempt) {
+        const std::uint32_t sid = seed + attempt * 0x9E3779B9u;
+        if (sid == 0) continue;
+        std::string candidate = session_path_for(requested_path, sid);
+        FILE *f = open_exclusive(candidate);
+        if (f == nullptr) {
+            if (errno == EEXIST) continue;
+            return false;
+        }
+        g_session_id = sid;
+        g_base_path = candidate;
+        g_path = candidate;
+        g_file = f;
+        g_jsonl_path = jsonl_path_for(candidate);
+        g_jsonl = open_exclusive(g_jsonl_path);
+        if (g_jsonl != nullptr)
+            std::setvbuf(g_jsonl, g_jsonl_io_buffer, _IOFBF, sizeof(g_jsonl_io_buffer));
+        return true;
+    }
+    errno = EEXIST;
+    return false;
 }
 
 const char *mode_name(int mode) {
@@ -230,6 +383,15 @@ int category_level(const char *cat) {
     for (const char *name : kLevel3)
         if (ieq(name, cat)) return 3;
     return 2; /* INPUT JAVA GUEST NATIVE FRAME RESOURCE and unknown categories */
+}
+
+const char *json_severity(const char *cat, const char *event) {
+    if (cat == nullptr) return "info";
+    if (ieq(cat, "CRASH")) return "fatal";
+    if (ieq(cat, "ERROR")) return "error";
+    const char *e = event != nullptr ? event : "";
+    if (std::strstr(e, "warn") != nullptr || std::strstr(e, "Warn") != nullptr) return "warning";
+    return "info";
 }
 
 bool is_domain_category(const char *cat) {
@@ -295,36 +457,113 @@ bool write_header_locked(bool rotated, const char *reason) {
     if (n > 0) g_hash.update(header.data(), n);
     g_file_bytes += n;
     g_footer_written = false;
+    if (n != header.size()) ++g_write_errors;
+    if (g_jsonl != nullptr) {
+        char stamp[48];
+        format_wall(g_start_wall_ns, stamp, sizeof(stamp));
+        std::string jline;
+        jline += "{\"schema_version\":1,\"event_id\":\"session:open\",\"ts_utc\":\"";
+        jline += escape_json(stamp);
+        jline += "\",\"mono_s\":0.0,\"seq\":0,\"session_id\":\"";
+        char sid[16];
+        std::snprintf(sid, sizeof(sid), "%08x", (unsigned)g_session_id);
+        jline += sid;
+        jline += "\",\"thread_id\":null,\"frame\":0,\"category\":\"SESSION\",\"event\":\"session_open\",\"severity\":\"info\",\"game_version\":null,\"adapter_id\":null,\"compatibility\":null,\"details\":\"\",\"fields\":{\"engine\":\"";
+        jline += escape_json(g_identity_engine.c_str());
+        jline += "\",\"exe\":\"";
+        jline += escape_json(g_identity_exe.c_str());
+        jline += "\",\"version\":\"";
+        jline += escape_json(g_identity_version.c_str());
+        jline += "\",\"so\":\"";
+        jline += escape_json(g_identity_so.c_str());
+        jline += "\",\"format\":";
+        jline += std::to_string(PVZ2_EVENT_LOG_FORMAT);
+        jline += ",\"mode\":\"";
+        jline += mode_name(g_mode.load(std::memory_order_relaxed));
+        jline += "\",\"max_bytes\":";
+        jline += std::to_string(g_max_bytes);
+        jline += "},\"unknown\":{}}\n";
+        const std::size_t w = std::fwrite(jline.data(), 1, jline.size(), g_jsonl);
+        if (w != jline.size()) ++g_write_errors;
+    }
     return n == header.size();
 }
 
 void footer_locked(const char *reason);
 
-void rotate_locked(const char *reason) {
-    if (g_file == nullptr) return;
-    /* M0.8.62: close the previous part with its own sealed footer (reason=rotate)
-     * so log.prev.log can be verified too; the next part starts a fresh seal. */
-    footer_locked(reason != nullptr ? reason : "size");
-    std::fflush(g_file);
-    std::fclose(g_file);
-    g_file = nullptr;
-    std::remove(g_prev_path.c_str());
-    std::rename(g_path.c_str(), g_prev_path.c_str());
-    g_file = std::fopen(g_path.c_str(), "wb");
-    if (g_file == nullptr) {
-        ++g_write_errors;
-        g_open.store(false);
-        return;
+bool flush_file_locked(FILE *file, bool account_pending_events) {
+    if (file == nullptr) return true;
+    if (file == g_file && g_jsonl != nullptr) std::fflush(g_jsonl);
+    if (std::fflush(file) == 0) {
+        if (account_pending_events) g_pending_events = 0;
+        return true;
     }
+    ++g_write_errors;
+    if (account_pending_events && g_pending_events != 0) {
+        g_lost_events += g_pending_events;
+        g_pending_events = 0;
+    }
+    std::clearerr(file);
+    return false;
+}
+
+bool rotate_locked(const char *reason) {
+    if (g_file == nullptr) return false;
+    FILE *next = nullptr;
+    std::string next_path;
+    for (unsigned attempt = 0; attempt < 4096; ++attempt) {
+        const unsigned long long index = g_rotation_index + 1;
+        next_path = segment_path_for(g_base_path, index);
+        if (injected_failure(3)) {
+            errno = EIO;
+            break;
+        }
+        next = open_exclusive(next_path);
+        if (next != nullptr) {
+            g_rotation_index = index;
+            break;
+        }
+        if (errno != EEXIST) break;
+        g_rotation_index = index;
+    }
+    if (next == nullptr) {
+        ++g_write_errors;
+        return false;
+    }
+
+    /* Reserve the next file before sealing the current one. A failed rotation
+     * therefore leaves the active log writable and never replaces an older part. */
+    g_rotating = true;
+    footer_locked(reason != nullptr ? reason : "size");
+    flush_file_locked(g_file, true);
+    if (std::fclose(g_file) != 0) ++g_write_errors;
+    if (g_jsonl != nullptr) {
+        std::fflush(g_jsonl);
+        if (std::fclose(g_jsonl) != 0) ++g_write_errors;
+        g_jsonl = nullptr;
+    }
+    g_file = next;
+    g_path = next_path;
+    g_jsonl_path = jsonl_path_for(next_path);
+    g_jsonl = open_exclusive(g_jsonl_path);
+    if (g_jsonl != nullptr)
+        std::setvbuf(g_jsonl, g_jsonl_io_buffer, _IOFBF, sizeof(g_jsonl_io_buffer));
+    g_rotating = false;
     std::setvbuf(g_file, g_io_buffer, _IOFBF, sizeof(g_io_buffer));
     g_file_bytes = 0;
     ++g_rotations;
-    write_header_locked(true, reason);
-    std::fflush(g_file);
+    if (!write_header_locked(true, reason)) {
+        flush_file_locked(g_file, false);
+        return false;
+    }
+    flush_file_locked(g_file, false);
+    return true;
 }
 
 void footer_locked(const char *reason) {
     if (g_file == nullptr || g_footer_written) return;
+    const bool was_rotating = g_rotating;
+    g_rotating = true;
     flush_repeat_locked();
     const std::uint64_t now = mono_ns();
     const std::uint64_t elapsed = now >= g_mono_start_ns ? now - g_mono_start_ns : 0;
@@ -337,18 +576,38 @@ void footer_locked(const char *reason) {
     const int n = std::snprintf(
         line, sizeof(line),
         "# end: reason=%s session=%08x elapsed_s=%.6f events=%llu filtered=%llu bytes=%llu "
-        "rotations=%llu write_errors=%llu cost_ms=%.3f cost_pct=%.4f sha256=%s\n",
+        "rotations=%llu write_errors=%llu lost_events=%llu snapshot_errors=%llu "
+        "cost_ms=%.3f cost_pct=%.4f sha256=%s\n",
         reason != nullptr ? reason : "exit", (unsigned)g_session_id, elapsed_s, g_events, g_filtered,
-        g_bytes_total, g_rotations, g_write_errors, cost_ms, cost_pct, digest);
+        g_bytes_total, g_rotations, g_write_errors, g_lost_events, g_snapshot_errors, cost_ms,
+        cost_pct, digest);
     if (n > 0) {
         const std::size_t len = (std::size_t)n < sizeof(line) ? (std::size_t)n : sizeof(line) - 1;
-        std::fwrite(line, 1, len, g_file);
-        g_file_bytes += len;
+        const std::size_t wrote = std::fwrite(line, 1, len, g_file);
+        if (wrote != len) ++g_write_errors;
+        g_file_bytes += wrote;
     }
-    std::fflush(g_file);
+    if (g_jsonl != nullptr) {
+        char jfoot[1024];
+        const int jn = std::snprintf(jfoot, sizeof(jfoot),
+            "{\"schema_version\":1,\"event_id\":\"session:end\",\"ts_utc\":\"\",\"mono_s\":%.6f,\"seq\":%llu,\"session_id\":\"%08x\",\"thread_id\":null,\"frame\":%u,\"category\":\"SESSION\",\"event\":\"session_end\",\"severity\":\"info\",\"details\":\"reason=%s\",\"fields\":{\"events\":%llu,\"filtered\":%llu,\"bytes\":%llu,\"rotations\":%llu,\"write_errors\":%llu,\"lost_events\":%llu},\"unknown\":{}}\n",
+            (double)(now >= g_mono_start_ns ? now - g_mono_start_ns : 0) / 1e9,
+            (unsigned long long)g_events, (unsigned)g_session_id,
+            g_frame.load(std::memory_order_relaxed),
+            reason != nullptr ? reason : "exit",
+            (unsigned long long)g_events, (unsigned long long)g_filtered,
+            (unsigned long long)g_bytes_total, (unsigned long long)g_rotations,
+            (unsigned long long)g_write_errors, (unsigned long long)g_lost_events);
+        if (jn > 0) {
+            const std::size_t jlen = (std::size_t)jn < sizeof(jfoot) ? (std::size_t)jn : sizeof(jfoot) - 1;
+            std::fwrite(jfoot, 1, jlen, g_jsonl);
+        }
+    }
+    flush_file_locked(g_file, true);
     g_lines_since_flush = 0;
     g_last_flush_ns = now;
     g_footer_written = true;
+    g_rotating = was_rotating;
 }
 
 void write_raw_locked(const char *category, const char *event, const char *details) {
@@ -386,20 +645,66 @@ void write_raw_locked(const char *category, const char *event, const char *detai
     if (n <= 0) return;
     std::size_t len = (std::size_t)n < sizeof(line) ? (std::size_t)n : sizeof(line) - 1;
 
-    if (g_max_bytes > 0 && g_file_bytes > 0 && g_file_bytes + len > g_max_bytes) {
+    g_recent.push_back(std::string(line, len));
+    if (g_recent.size() > kRecentLimit) g_recent.pop_front();
+    if (!g_rotating && g_max_bytes > 0 && g_file_bytes > 0 &&
+        g_file_bytes + len > g_max_bytes)
         rotate_locked("size");
-        if (g_file == nullptr) return;
+    if (g_file == nullptr) {
+        ++g_lost_events;
+        return;
     }
-    const std::size_t wrote = std::fwrite(line, 1, len, g_file);
+    const std::size_t wrote = injected_failure(2) ? 0 : std::fwrite(line, 1, len, g_file);
     if (wrote > 0) g_hash.update(line, wrote);
-    if (wrote != len) ++g_write_errors;
+    if (wrote != len) {
+        ++g_write_errors;
+        ++g_lost_events;
+    } else {
+        ++g_pending_events;
+    }
     g_file_bytes += len;
     g_bytes_total += len;
     ++g_lines_since_flush;
 
+    if (g_jsonl != nullptr) {
+        std::string jline;
+        jline += "{\"schema_version\":1,\"event_id\":\"seq:";
+        jline += std::to_string((unsigned long long)seq);
+        jline += "\",\"ts_utc\":\"";
+        jline += escape_json(stamp);
+        jline += "\",\"mono_s\":";
+        char monobuf[32];
+        std::snprintf(monobuf, sizeof(monobuf), "%.9f", (double)elapsed / 1e9);
+        jline += monobuf;
+        jline += ",\"seq\":";
+        jline += std::to_string((unsigned long long)seq);
+        jline += ",\"session_id\":\"";
+        char sid[16];
+        std::snprintf(sid, sizeof(sid), "%08x", (unsigned)g_session_id);
+        jline += sid;
+        jline += "\",\"thread_id\":";
+        jline += std::to_string((unsigned long)current_tid());
+        jline += ",\"frame\":";
+        jline += std::to_string((unsigned)g_frame.load(std::memory_order_relaxed));
+        jline += ",\"category\":\"";
+        jline += escape_json(cat);
+        jline += "\",\"event\":\"";
+        jline += escape_json(ev);
+        jline += "\",\"severity\":\"";
+        jline += json_severity(cat, ev);
+        jline += "\",\"details\":\"";
+        jline += escape_json(clean);
+        jline += "\",\"fields\":{},\"unknown\":{\"cid\":";
+        if (cid != 0) jline += std::to_string((unsigned)cid);
+        else jline += "null";
+        jline += "}}\n";
+        std::fwrite(jline.data(), 1, jline.size(), g_jsonl);
+    }
+
     const std::uint64_t now = mono_ns();
-    if (g_lines_since_flush >= 256 || now - g_last_flush_ns >= 200000000ull) {
-        std::fflush(g_file);
+    if (ieq(cat, "CRASH") || ieq(cat, "ERROR") || ieq(cat, "SESSION") ||
+        g_lines_since_flush >= 256 || now - g_last_flush_ns >= 200000000ull) {
+        flush_file_locked(g_file, true);
         g_lines_since_flush = 0;
         g_last_flush_ns = now;
     }
@@ -486,52 +791,66 @@ extern "C" void pvz2_event_log_set_options(int mode, const char *categories, con
 }
 
 extern "C" void pvz2_event_log_open(const char *path) {
-    if (path == nullptr || path[0] == '\0') return;
     std::lock_guard<std::mutex> lk(g_lock);
     if (g_file != nullptr) {
-        std::fflush(g_file);
-        std::fclose(g_file);
+        footer_locked("reopen");
+        flush_file_locked(g_file, true);
+        if (std::fclose(g_file) != 0) ++g_write_errors;
         g_file = nullptr;
     }
-    g_path = path;
-    g_prev_path = path;
-    const std::size_t slash = g_prev_path.find_last_of("/\\");
-    const std::size_t dot = g_prev_path.find_last_of('.');
-    if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) g_prev_path.erase(dot);
-    g_prev_path += ".prev.log";
-    if (FILE *old = std::fopen(path, "rb")) {
-        std::fclose(old);
-        std::remove(g_prev_path.c_str());
-        std::rename(path, g_prev_path.c_str());
+    if (g_jsonl != nullptr) {
+        std::fflush(g_jsonl);
+        if (std::fclose(g_jsonl) != 0) ++g_write_errors;
+        g_jsonl = nullptr;
     }
-    g_file = std::fopen(path, "wb");
-    if (g_file == nullptr) {
-        g_open.store(false);
-        return;
-    }
-    std::setvbuf(g_file, g_io_buffer, _IOFBF, sizeof(g_io_buffer));
+    g_open.store(false, std::memory_order_relaxed);
+    g_open_failed.store(false, std::memory_order_relaxed);
+    g_base_path.clear();
+    g_path.clear();
+    g_jsonl_path.clear();
+    g_rotation_index = 0;
+    g_rotating = false;
     g_start_wall_ns = realtime_ns();
     g_mono_start_ns = mono_ns();
     g_last_flush_ns = g_mono_start_ns;
     const std::uint32_t pid = (std::uint32_t)current_pid();
-    std::uint32_t sid = (std::uint32_t)(g_start_wall_ns >> 12) ^ (std::uint32_t)g_start_wall_ns ^
-                        (pid << 16) ^ (std::uint32_t)g_mono_start_ns;
-    if (sid == 0) sid = 0x5E551000u | (pid & 0xFFFu);
-    g_session_id = sid;
+    const std::uint32_t sid = make_session_id_seed(g_start_wall_ns, g_mono_start_ns, pid);
     g_file_bytes = 0;
     g_lines_since_flush = 0;
     g_events = 0;
     g_filtered = 0;
     g_bytes_total = 0;
     g_rotations = 0;
+    g_rotation_index = 0;
     g_write_errors = 0;
+    g_lost_events = 0;
+    g_snapshot_errors = 0;
+    g_pending_events = 0;
     g_cost_ns = 0;
     g_next_cid = 0;
     g_footer_written = false;
     g_last_sig.clear();
     g_repeat_count = 0;
-    write_header_locked(false, nullptr);
-    std::fflush(g_file);
+    g_recent.clear();
+
+    if (path == nullptr || path[0] == '\0' ||
+        injected_failure(1) || !open_session_file_locked(path, sid)) {
+        ++g_write_errors;
+        g_open_failed.store(true, std::memory_order_relaxed);
+        return;
+    }
+    std::setvbuf(g_file, g_io_buffer, _IOFBF, sizeof(g_io_buffer));
+    if (!write_header_locked(false, nullptr) || !flush_file_locked(g_file, false)) {
+        if (std::fclose(g_file) != 0) ++g_write_errors;
+        g_file = nullptr;
+        if (g_jsonl != nullptr) {
+            std::fflush(g_jsonl);
+            if (std::fclose(g_jsonl) != 0) ++g_write_errors;
+            g_jsonl = nullptr;
+        }
+        g_open_failed.store(true, std::memory_order_relaxed);
+        return;
+    }
     g_open.store(true);
 }
 
@@ -555,8 +874,27 @@ extern "C" void pvz2_event_log_identity(const char *engine, const char *exe, con
     out.push_back('\n');
     const std::size_t wrote = std::fwrite(out.data(), 1, out.size(), g_file);
     if (wrote > 0) g_hash.update(out.data(), wrote);
-    if (wrote == out.size()) g_file_bytes += wrote;
-    std::fflush(g_file);
+    g_file_bytes += wrote;
+    if (wrote != out.size()) ++g_write_errors;
+    if (g_jsonl != nullptr) {
+        std::string jline = "{\"schema_version\":1,\"event_id\":\"identity\",\"ts_utc\":\"";
+        jline += escape_json(stamp);
+        jline += "\",\"mono_s\":0.0,\"seq\":0,\"session_id\":\"";
+        char sid[16];
+        std::snprintf(sid, sizeof(sid), "%08x", (unsigned)g_session_id);
+        jline += sid;
+        jline += "\",\"thread_id\":null,\"frame\":0,\"category\":\"SESSION\",\"event\":\"identity\",\"severity\":\"info\",\"details\":\"\",\"fields\":{\"engine\":\"";
+        jline += escape_json(g_identity_engine.c_str());
+        jline += "\",\"exe\":\"";
+        jline += escape_json(g_identity_exe.c_str());
+        jline += "\",\"version\":\"";
+        jline += escape_json(g_identity_version.c_str());
+        jline += "\",\"so\":\"";
+        jline += escape_json(g_identity_so.c_str());
+        jline += "\"},\"unknown\":{}}\n";
+        std::fwrite(jline.data(), 1, jline.size(), g_jsonl);
+    }
+    flush_file_locked(g_file, false);
 }
 
 extern "C" void pvz2_event_log_footer(const char *reason) {
@@ -569,17 +907,30 @@ extern "C" void pvz2_event_log_close(void) {
     std::lock_guard<std::mutex> lk(g_lock);
     if (g_file != nullptr) {
         footer_locked("close");
-        std::fflush(g_file);
-        std::fclose(g_file);
+        flush_file_locked(g_file, true);
+        if (injected_failure(5)) {
+            ++g_write_errors;
+            if (g_pending_events != 0) {
+                g_lost_events += g_pending_events;
+                g_pending_events = 0;
+            }
+        }
+        if (std::fclose(g_file) != 0) ++g_write_errors;
         g_file = nullptr;
     }
+    if (g_jsonl != nullptr) {
+        std::fflush(g_jsonl);
+        if (std::fclose(g_jsonl) != 0) ++g_write_errors;
+        g_jsonl = nullptr;
+    }
     g_open.store(false);
+    g_open_failed.store(false);
 }
 
 extern "C" void pvz2_event_log_flush(void) {
     std::lock_guard<std::mutex> lk(g_lock);
     if (g_file != nullptr) {
-        std::fflush(g_file);
+        flush_file_locked(g_file, true);
         g_lines_since_flush = 0;
         g_last_flush_ns = mono_ns();
     }
@@ -593,21 +944,83 @@ extern "C" int pvz2_event_log_mode(void) {
     return g_mode.load(std::memory_order_relaxed);
 }
 
+extern "C" void pvz2_event_log_get_stats(pvz2_event_log_stats *out) {
+    if (out == nullptr) return;
+    std::lock_guard<std::mutex> lk(g_lock);
+    out->write_errors = g_write_errors;
+    out->lost_events = g_lost_events;
+    out->snapshot_errors = g_snapshot_errors;
+    out->rotations = g_rotations;
+}
+
+#if defined(PVZ2_EVENT_LOG_TESTING)
+extern "C" void pvz2_event_log_test_fail_next(int operation) {
+    g_test_failure.store(operation, std::memory_order_relaxed);
+}
+#endif
+
+extern "C" void pvz2_event_log_path(char *out, size_t cap) {
+    if (out == nullptr || cap == 0) return;
+    out[0] = '\0';
+    std::lock_guard<std::mutex> lk(g_lock);
+    if (!g_path.empty())
+        std::snprintf(out, cap, "%s", g_path.c_str());
+}
+
+extern "C" void pvz2_event_log_snapshot(const char *path) {
+    std::lock_guard<std::mutex> lk(g_lock);
+    if (path == nullptr || path[0] == '\0' || injected_failure(4)) {
+        ++g_snapshot_errors;
+        return;
+    }
+    FILE *f = open_exclusive(path);
+    if (f == nullptr) {
+        ++g_snapshot_errors;
+        return;
+    }
+    char header[256];
+    std::snprintf(header, sizeof(header),
+                  "# PvZ2 PC Native recent-event snapshot\n"
+                  "# session=%08x events=%zu\n",
+                  (unsigned)g_session_id, g_recent.size());
+    bool ok = std::fwrite(header, 1, std::strlen(header), f) == std::strlen(header);
+    for (const std::string &line : g_recent)
+        if (std::fwrite(line.data(), 1, line.size(), f) != line.size()) ok = false;
+    if (std::fflush(f) != 0) ok = false;
+    if (std::fclose(f) != 0) ok = false;
+    if (!ok) ++g_snapshot_errors;
+}
+
 extern "C" void pvz2_event_log_set_frame(unsigned frame) {
     g_frame.store(frame, std::memory_order_relaxed);
 }
 
-extern "C" uint32_t pvz2_event_log_session_id(void) { return g_session_id; }
+extern "C" uint32_t pvz2_event_log_session_id(void) {
+    std::lock_guard<std::mutex> lk(g_lock);
+    return g_session_id;
+}
 
 extern "C" void pvz2_event_log_write(const char *category, const char *event, const char *details) {
-    if (!g_open.load(std::memory_order_relaxed)) return;
+    if (!g_open.load(std::memory_order_relaxed)) {
+        if (g_open_failed.load(std::memory_order_relaxed)) {
+            std::lock_guard<std::mutex> lk(g_lock);
+            ++g_lost_events;
+        }
+        return;
+    }
     std::lock_guard<std::mutex> lk(g_lock);
     if (!g_open.load(std::memory_order_relaxed)) return;
     write_event_locked(category, event, details);
 }
 
 extern "C" void pvz2_event_log_printf(const char *category, const char *event, const char *fmt, ...) {
-    if (!g_open.load(std::memory_order_relaxed)) return;
+    if (!g_open.load(std::memory_order_relaxed)) {
+        if (g_open_failed.load(std::memory_order_relaxed)) {
+            std::lock_guard<std::mutex> lk(g_lock);
+            ++g_lost_events;
+        }
+        return;
+    }
     char details[1536];
     va_list ap;
     va_start(ap, fmt);

@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -125,6 +126,10 @@ def check_part(path: Path, *, is_prev: bool) -> dict:
             fail(f"el log final termina con reason={reason}")
         if meta.get("write_errors") not in ("0", None):
             fail(f"write_errors={meta.get('write_errors')}")
+        if meta.get("lost_events") not in ("0", None):
+            fail(f"lost_events={meta.get('lost_events')}")
+        if meta.get("snapshot_errors") not in ("0", None):
+            fail(f"snapshot_errors={meta.get('snapshot_errors')}")
         seal = meta.get("sha256")
         if seal:
             calculated = hashlib.sha256(data[:offset]).hexdigest()
@@ -185,6 +190,55 @@ def verify_files(main_path: Path, prev_path: Path | None) -> dict:
     return {"ok": ok, "linked_prev": linked_prev, "parts": parts}
 
 
+def session_part_paths(path: Path) -> list[Path]:
+    match = re.fullmatch(r"(log_[0-9a-fA-F]{8})(?:\.part-\d+)?", path.stem)
+    if not match:
+        return []
+    prefix = match.group(1)
+    first = path.with_name(prefix + ".log")
+    if not first.is_file():
+        return []
+    parts = [first]
+    rotated = [
+        candidate for candidate in path.parent.glob(prefix + ".part-*.log")
+        if re.fullmatch(re.escape(prefix) + r"\.part-\d+\.log", candidate.name)
+    ]
+    parts.extend(sorted(rotated, key=lambda candidate: int(candidate.stem.rsplit("-", 1)[1])))
+    return parts
+
+
+def verify_session_parts(paths: list[Path]) -> dict:
+    parts = [
+        check_part(path, is_prev=index < len(paths) - 1)
+        for index, path in enumerate(paths)
+    ]
+    if parts and parts[0]["first_seq"] not in (None, 1):
+        parts[0]["ok"] = False
+        parts[0]["errors"].append(
+            f"primer seq={parts[0]['first_seq']} (se esperaba 1 en el inicio de la sesion)"
+        )
+    expected_id = re.fullmatch(r"log_([0-9a-fA-F]{8})", paths[0].stem)
+    if expected_id and parts and parts[0]["session"].get("id", "").lower() != expected_id.group(1).lower():
+        parts[0]["ok"] = False
+        parts[0]["errors"].append("el identificador de sesion no coincide con el nombre del archivo")
+    for index in range(1, len(parts)):
+        previous, current = parts[index - 1], parts[index]
+        previous_session = previous["session"].get("id")
+        current_session = current["session"].get("id")
+        if previous_session is None or previous_session != current_session:
+            current["ok"] = False
+            current["errors"].append("el identificador de sesion no coincide entre segmentos")
+        if (previous["last_seq"] is not None and current["first_seq"] is not None
+                and current["first_seq"] != previous["last_seq"] + 1):
+            current["ok"] = False
+            current["errors"].append(
+                f"seq inicial {current['first_seq']} no continua tras "
+                f"{previous['last_seq']} de {Path(previous['file']).name}"
+            )
+    return {"ok": all(part["ok"] for part in parts), "linked_prev": False,
+            "linked_parts": len(parts) > 1, "parts": parts}
+
+
 def print_report(report: dict) -> None:
     for part in report["parts"]:
         tag = "OK" if part["ok"] else "FAIL"
@@ -203,7 +257,7 @@ def print_report(report: dict) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Verify a PvZ2 PC Native log.log")
-    ap.add_argument("log", help="path to log.log")
+    ap.add_argument("log", help="path to a log file or session log segment")
     ap.add_argument("--prev", help="previous rotated part (default: log.prev.log next to log.log "
                                    "when it belongs to the same session)")
     ap.add_argument("--no-prev", action="store_true", help="do not look for log.prev.log")
@@ -216,7 +270,16 @@ def main(argv: list[str] | None = None) -> int:
     prev_path: Path | None = None
     if args.prev:
         prev_path = Path(args.prev)
-    elif not args.no_prev and main_path.name.lower() == "log.log":
+    elif not args.no_prev:
+        paths = session_part_paths(main_path)
+        if len(paths) > 1:
+            report = verify_session_parts(paths)
+            if args.json:
+                print(json.dumps(report, ensure_ascii=False, indent=1))
+            else:
+                print_report(report)
+            return 0 if report["ok"] else 1
+    if not args.prev and prev_path is None and not args.no_prev and main_path.name.lower() == "log.log":
         candidate = main_path.with_name("log.prev.log")
         if candidate.is_file():
             # Auto-link only a rotated part of the same session; a prev from an

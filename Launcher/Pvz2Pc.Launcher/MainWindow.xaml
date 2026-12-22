@@ -38,6 +38,9 @@
                     <Border Margin="12,0,0,0" Padding="8,2" CornerRadius="8" VerticalAlignment="Center" Background="#33F7C844">
                         <TextBlock x:Name="AppVersionText" Text="versión" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
                     </Border>
+                    <Button x:Name="UpdateAvailableButton" Content="↑ Actualización disponible" Visibility="Collapsed"
+                            Margin="10,0,0,0" Padding="10,2" FontSize="12" VerticalAlignment="Center"
+                            Background="{StaticResource LeafBrush}" Foreground="#142418" Click="UpdateLauncher_Click"/>
                 </StackPanel>
                 <TextBlock x:Name="BuildStatusText"
                            Text="Motor no verificado · selecciona una instalación registrada"
@@ -462,157 +465,283 @@
                 </ScrollViewer>
             </TabItem>
 
-            <!-- SETTINGS -->
+            <!-- SETTINGS (0.4.0): categorias + buscador; cada categoria cabe sin desplazamiento. -->
             <TabItem Header="Ajustes">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <Grid Margin="0,6,0,0">
+                <Grid Margin="0,8,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="210"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- Left column: game settings first, then the exchange card. Both are
-                         children of one StackPanel so they stack instead of overlapping in
-                         the same grid cell (M0.8.61). -->
-                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                    <!-- M0.8.46: real settings, written to config.ini every time JUGAR is pressed. -->
-                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
-                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
-                        <StackPanel>
-                            <TextBlock Text="Juego" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
-                            <TextBlock Text="Se aplican la próxima vez que pulses JUGAR." Foreground="{StaticResource MutedBrush}" Margin="0,2,0,10"/>
-
-                            <TextBlock Text="Perfil de rendimiento" FontWeight="SemiBold" Margin="0,0,0,0"/>
-                            <ComboBox x:Name="ProfileCombo" Width="300" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="ProfileCombo_Changed">
-                                <ComboBoxItem Tag="Ultra" Content="Ultra — resolución completa, hasta 120 FPS"/>
-                                <ComboBoxItem Tag="Alto" Content="Alto — resolución completa, 60 FPS"/>
-                                <ComboBoxItem Tag="Medio" Content="Medio — render 720p, 60 FPS"/>
-                                <ComboBoxItem Tag="Bajo" Content="Bajo — render 720p, 30 FPS"/>
-                                <ComboBoxItem Tag="Muy bajo" Content="Muy bajo — render 576p, 30 FPS"/>
-                                <ComboBoxItem Tag="Personalizado" Content="Personalizado"/>
-                            </ComboBox>
-                            <TextBlock x:Name="ProfileHint" Text="Alto renderiza a resolución completa. Medio y Bajo arrancan la superficie a 1280x720 y luego llenan la ventana: la textura interna baja de 2922x1536 a 1365x768." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
-
-                            <CheckBox x:Name="MaximizedSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
-                                <StackPanel>
-                                    <TextBlock Text="Abrir la ventana maximizada" FontWeight="SemiBold"/>
-                                    <TextBlock Text="El tamaño de la imagen del juego se fija al arrancar, como en un móvil." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                </StackPanel>
-                            </CheckBox>
-                            <CheckBox x:Name="FullscreenSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
-                                <StackPanel>
-                                    <TextBlock Text="Pantalla completa" FontWeight="SemiBold"/>
-                                    <TextBlock Text="También se cambia dentro del juego con F11." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                </StackPanel>
-                            </CheckBox>
-                            <CheckBox x:Name="OwnCursorSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
-                                <StackPanel>
-                                    <TextBlock Text="Cursor propio grande (función de PC)" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Una flecha blanca grande que se ve sobre el césped. Apagado = el cursor normal de Windows." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                </StackPanel>
-                            </CheckBox>
-
-                            <TextBlock Text="Límite de FPS" FontWeight="SemiBold" Margin="0,12,0,0"/>
-                            <ComboBox x:Name="FpsCombo" Width="260" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
-                                <ComboBoxItem Tag="60" Content="60 FPS (recomendado)"/>
-                                <ComboBoxItem Tag="30" Content="30 FPS (ahorra batería y CPU)"/>
-                                <ComboBoxItem Tag="120" Content="120 FPS (monitores de 120 Hz)"/>
-                                <ComboBoxItem Tag="144" Content="144 FPS (monitores de 144 Hz)"/>
-                            </ComboBox>
-                            <TextBlock Text="El juego mide el tiempo con el reloj: un límite más bajo no lo ralentiza." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
-
-                            <CheckBox x:Name="VSyncSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed" Margin="0,10,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="Sincronización vertical (VSync)" FontWeight="SemiBold"/>
-                                    <TextBlock Text="Evita el desgarro de imagen. Desactívalo solo si el compositor añade latencia; el límite de FPS se respeta igual." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                </StackPanel>
-                            </CheckBox>
-
-                            <TextBlock Text="Idioma del juego" FontWeight="SemiBold" Margin="0,12,0,0"/>
-                            <ComboBox x:Name="LanguageCombo" Width="260" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
-                                <ComboBoxItem Tag="es_ES" Content="Español"/>
-                                <ComboBoxItem Tag="en_US" Content="English"/>
-                            </ComboBox>
-                        </StackPanel>
+                    <!-- Buscador sobre todas las categorias. -->
+                    <Border Grid.Row="0" Grid.ColumnSpan="2" Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="12,8"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Buscar ajustes:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="2,0,8,0"/>
+                            <TextBox Grid.Column="1" x:Name="SettingsSearchBox" Margin="0" TextChanged="SettingsSearchBox_TextChanged"
+                                     ToolTip="Buscar por nombre o palabra clave: fps, monedas, cursor, idioma…"/>
+                            <TextBlock Grid.Column="2" x:Name="SettingsSearchStatus" VerticalAlignment="Center"
+                                       Foreground="{StaticResource MutedBrush}" Margin="10,0,0,0"/>
+                        </Grid>
                     </Border>
 
-                    <!-- M0.8.48: local currency exchange. Sits below the game settings in the
-                         left column (M0.8.61). -->
-                    <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,12,0,0"
-                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
-                        <StackPanel>
-                            <TextBlock Text="Intercambio local de monedas y gemas" FontSize="18" FontWeight="SemiBold"/>
-                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"
-                                       Text="Tasas de los botones de la pantalla de inicio, guardadas por perfil. Cada campo admite un número entero entre 1 y 2.147.483.647 y se guarda al salir del campo."/>
-                            <WrapPanel Margin="0,10,0,0">
-                                <TextBlock Text="Comprar gemas:" VerticalAlignment="Center"/>
-                                <TextBox x:Name="ExchangeCoinCostBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Monedas que se entregan (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
-                                <TextBlock Text="monedas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox x:Name="ExchangeGemGainBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Gemas que se reciben (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
-                                <TextBlock Text="gemas" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                            </WrapPanel>
-                            <WrapPanel Margin="0,8,0,0">
-                                <TextBlock Text="Vender gemas:" VerticalAlignment="Center"/>
-                                <TextBox x:Name="ExchangeGemCostBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Gemas que se entregan (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
-                                <TextBlock Text="gemas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                <TextBox x:Name="ExchangeCoinGainBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Monedas que se reciben (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
-                                <TextBlock Text="monedas" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                            </WrapPanel>
-                            <TextBlock x:Name="ExchangeCycleHint" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"
-                                       Text="Con las tasas actuales se muestra aquí si el ciclo completo de compra y venta gana o pierde monedas."/>
-                        </StackPanel>
+                    <!-- Navegacion por categorias. -->
+                    <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="8"
+                            BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1" Margin="0,0,10,0">
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="CATEGORÍAS" FontSize="10.5" FontWeight="Bold"
+                                       Foreground="{StaticResource MutedBrush}" Margin="8,6,8,4"/>
+                            <TextBlock DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                                       Margin="8,8,8,6" Text="Los cambios se guardan al momento y se aplican al pulsar JUGAR."/>
+                            <ListBox x:Name="SettingsCategoryList" SelectionChanged="SettingsCategoryList_SelectionChanged"
+                                     Background="Transparent" BorderThickness="0">
+                                <ListBoxItem Tag="graficos" Content="Gráficos"/>
+                                <ListBoxItem Tag="pantalla" Content="Pantalla"/>
+                                <ListBoxItem Tag="rendimiento" Content="Rendimiento"/>
+                                <ListBoxItem Tag="juego" Content="Juego"/>
+                                <ListBoxItem Tag="controles" Content="Controles"/>
+                                <ListBoxItem Tag="registro" Content="Registro y diagnóstico"/>
+                                <ListBoxItem Tag="actualizaciones" Content="Actualizaciones"/>
+                                <ListBoxItem Tag="avanzado" Content="Avanzado"/>
+                            </ListBox>
+                        </DockPanel>
                     </Border>
-                    </StackPanel>
 
-                    <StackPanel Grid.Column="1">
-                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
-                                BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="Rendimiento y fallos" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
-                                <CheckBox x:Name="FastModeSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed" Margin="0,12,0,7">
-                                    <StackPanel>
-                                        <TextBlock Text="Modo rápido (fastmem)" FontWeight="SemiBold"/>
-                                        <TextBlock Text="El traductor lee la memoria del juego directamente. Exacto y más rápido; apágalo solo si te lo pedimos para buscar un fallo." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                    </StackPanel>
-                                </CheckBox>
-                                <CheckBox x:Name="DetailedLogSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
-                                    <StackPanel>
-                                        <TextBlock Text="Registro detallado" FontWeight="SemiBold"/>
-                                        <TextBlock Text="Apunta cada toque y el pulso de cada frame en «Último registro». Útil para informar de un fallo; el registro crece mucho." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                                    </StackPanel>
-                                </CheckBox>
-                                <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,12,0,0"
-                                           Text="El Mod Menu y los demás mods se activan por perfil en la pestaña Mods, no aquí. Dentro del juego, el Mod Menu se abre con F8."/>
-                            </StackPanel>
-                        </Border>
+                    <!-- Contenido de la categoria seleccionada o resultados de busqueda. -->
+                    <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel>
+                            <Border Background="{StaticResource PanelAltBrush}" CornerRadius="12" Padding="14,10" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <TextBlock Text="VALORES ACTUALES" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource MutedBrush}"/>
+                                    <TextBlock x:Name="CurrentSettingsSummary" TextWrapping="Wrap" Margin="0,3,0,0" FontSize="12.5"/>
+                                    <TextBlock x:Name="CurrentGraphicsSummary" TextWrapping="Wrap" Margin="0,2,0,0" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Border>
 
-                        <Border Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16" Margin="0,12,0,0"
-                                BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
-                <StackPanel>
-                    <TextBlock Text="Motor registrado" FontSize="22" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                    <TextBlock Text="JUGAR solo usa motores registrados con hash verificado." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
-                    <ComboBox x:Name="EngineRuntimeCombo" Margin="0,6,0,0" SelectionChanged="EngineRuntimeCombo_SelectionChanged"/>
-                    <TextBlock x:Name="RuntimeVersionText" Foreground="{StaticResource LeafBrush}" TextWrapping="Wrap" Margin="0,6,0,14"/>
-                    <TextBlock Text="Puedes registrar cualquier motor: elige su EXE y el Launcher copia el ejecutable y las DLL de su carpeta a su almacén con el SHA-256 verificado en cada arranque. Un motor registrado a mano queda como Experimental: el Launcher no comprueba su compatibilidad con el juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
-                    <TextBlock Text="Nombre del motor (opcional)" FontWeight="SemiBold" Margin="0,2,0,0"/>
-                    <TextBox x:Name="LocalRuntimeNameBox" Margin="0,4,0,8" ToolTip="Ejemplo: Sandbox Toolkit – F8 Test. Si se deja vacío se usa el nombre del EXE."/>
-                    <WrapPanel>
-                        <Button Content="Registrar motor (EXE)" Click="RegisterLocalRuntime_Click"/>
-                        <Button Content="Registrar paquete de desarrollo" Click="RegisterDevelopmentRuntime_Click" Style="{StaticResource SecondaryButton}"/>
-                    </WrapPanel>
-                    <TextBlock Text="El paquete de desarrollo es aparte: exige runtime-manifest.json junto al EXE. El estado Desarrollo no se selecciona automáticamente y sus capacidades requieren una prueba dentro del juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
-                    <TextBlock Text="Datos del launcher" FontSize="18" FontWeight="SemiBold"/>
-                    <TextBlock x:Name="DataPathText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,6,0,12"/>
-                    <WrapPanel>
-                        <Button Content="Abrir datos" Click="OpenData_Click"/>
-                        <Button Content="Abrir Mods" Click="OpenMods_Click" Style="{StaticResource SecondaryButton}"/>
-                    </WrapPanel>
-                    <TextBlock Text="Los archivos del juego se guardan en tu PC (carpeta de datos) y nunca dentro del proyecto." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,16,0,0"/>
-                </StackPanel>
-                        </Border>
-                    </StackPanel>
+                            <TextBlock x:Name="SettingsNoResults" Visibility="Collapsed" TextWrapping="Wrap"
+                                       Foreground="{StaticResource WarnBrush}" Margin="4,10,4,0"
+                                       Text="Ningún ajuste coincide con la búsqueda. Prueba con otra palabra (por ejemplo: fps, perfil, monedas, registro)."/>
+
+                            <!-- GRAFICOS -->
+                            <Border x:Name="SettingsCatGraficos" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Gráficos" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Perfil de resolución, ventana y VSync. El límite de FPS está en Rendimiento y es independiente." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowProfile" Margin="0,10,0,0">
+                                        <TextBlock Text="Perfil gráfico" FontWeight="SemiBold"/>
+                                        <ComboBox x:Name="ProfileCombo" Width="420" MaxWidth="520" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="ProfileCombo_Changed">
+                                            <ComboBoxItem Tag="Ultra" Content="Ultra — resolución nativa, ventana maximizada"/>
+                                            <ComboBoxItem Tag="Alto" Content="Alto — render 1920×1080"/>
+                                            <ComboBoxItem Tag="Medio" Content="Medio — render 1280×720"/>
+                                            <ComboBoxItem Tag="Bajo" Content="Bajo — render 1024×576 con VSync"/>
+                                            <ComboBoxItem Tag="Muy bajo" Content="Muy bajo — render 1024×576 sin VSync"/>
+                                            <ComboBoxItem Tag="Personalizado" Content="Personalizado" IsEnabled="False"/>
+                                        </ComboBox>
+                                        <TextBlock x:Name="ProfileHint" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"
+                                                   Text="Elige el perfil de resolución y ventana. El límite de FPS no cambia al cambiar de perfil."/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowVSync" Margin="0,10,0,0">
+                                        <CheckBox x:Name="VSyncSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                            <StackPanel>
+                                                <TextBlock Text="Sincronización vertical (VSync)" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Evita el desgarro de imagen. Con VSync activo manda la pantalla: el ritmo real es el menor entre el límite de FPS y la frecuencia del monitor." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- PANTALLA -->
+                            <Border x:Name="SettingsCatPantalla" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Pantalla" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Cómo se abre la ventana del juego. Se aplica al pulsar JUGAR." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowMaximized" Margin="0,10,0,0">
+                                        <CheckBox x:Name="MaximizedSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                            <StackPanel>
+                                                <TextBlock Text="Abrir la ventana maximizada" FontWeight="SemiBold"/>
+                                                <TextBlock Text="El tamaño de la imagen del juego se fija al arrancar, como en un móvil." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowFullscreen">
+                                        <CheckBox x:Name="FullscreenSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                            <StackPanel>
+                                                <TextBlock Text="Pantalla completa" FontWeight="SemiBold"/>
+                                                <TextBlock Text="También se cambia dentro del juego con F11." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <TextBlock x:Name="RenderInfoText" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"
+                                               Text="La resolución de render la fija el perfil gráfico."/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- RENDIMIENTO -->
+                            <Border x:Name="SettingsCatRendimiento" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Rendimiento" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Límite de FPS y velocidad del traductor. Se aplica al pulsar JUGAR." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowFps" Margin="0,10,0,0">
+                                        <TextBlock Text="Límite de FPS" FontWeight="SemiBold"/>
+                                        <ComboBox x:Name="FpsCombo" Width="340" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
+                                            <ComboBoxItem Tag="60" Content="60 FPS (recomendado)"/>
+                                            <ComboBoxItem Tag="30" Content="30 FPS (menos trabajo de CPU)"/>
+                                            <ComboBoxItem Tag="120" Content="120 FPS (monitores de 120 Hz)"/>
+                                            <ComboBoxItem Tag="144" Content="144 FPS (monitores de 144 Hz)"/>
+                                        </ComboBox>
+                                        <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"
+                                                   Text="Es independiente del perfil gráfico. El motor admite cualquier límite positivo, pero con VSync activo no se supera la frecuencia del monitor: 144 FPS exige una pantalla de 144 Hz y un PC que los alcance. El juego mide el tiempo con el reloj: un límite más bajo no lo ralentiza."/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowFastMode" Margin="0,10,0,0">
+                                        <CheckBox x:Name="FastModeSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                            <StackPanel>
+                                                <TextBlock Text="Modo rápido (fastmem)" FontWeight="SemiBold"/>
+                                                <TextBlock Text="El traductor lee la memoria del juego directamente. Exacto y más rápido; apágalo solo si se pide para buscar un fallo." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- JUEGO -->
+                            <Border x:Name="SettingsCatJuego" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Juego" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Idioma y economía local. Se aplica al pulsar JUGAR." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowLanguage" Margin="0,10,0,0">
+                                        <TextBlock Text="Idioma del juego" FontWeight="SemiBold"/>
+                                        <ComboBox x:Name="LanguageCombo" Width="260" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
+                                            <ComboBoxItem Tag="es_ES" Content="Español"/>
+                                            <ComboBoxItem Tag="en_US" Content="English"/>
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <Border x:Name="RowExchange" Background="{StaticResource PanelAltBrush}" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="Intercambio local de monedas y gemas" FontSize="16" FontWeight="SemiBold"/>
+                                            <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"
+                                                       Text="Tasas de los botones de la pantalla de inicio, guardadas por perfil. Cada campo admite un número entero entre 1 y 2.147.483.647 y se guarda al salir del campo."/>
+                                            <WrapPanel Margin="0,10,0,0">
+                                                <TextBlock Text="Comprar gemas:" VerticalAlignment="Center"/>
+                                                <TextBox x:Name="ExchangeCoinCostBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Monedas que se entregan (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
+                                                <TextBlock Text="monedas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBox x:Name="ExchangeGemGainBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Gemas que se reciben (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
+                                                <TextBlock Text="gemas" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </WrapPanel>
+                                            <WrapPanel Margin="0,8,0,0">
+                                                <TextBlock Text="Vender gemas:" VerticalAlignment="Center"/>
+                                                <TextBox x:Name="ExchangeGemCostBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Gemas que se entregan (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
+                                                <TextBlock Text="gemas →" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBox x:Name="ExchangeCoinGainBox" Width="110" Margin="6,0,0,0" VerticalContentAlignment="Center" ToolTip="Monedas que se reciben (entero mayor que cero)" LostFocus="ExchangeSettings_Changed"/>
+                                                <TextBlock Text="monedas" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </WrapPanel>
+                                            <TextBlock x:Name="ExchangeCycleHint" TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"
+                                                       Text="Con las tasas actuales se muestra aquí si el ciclo completo de compra y venta gana o pierde monedas."/>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- CONTROLES -->
+                            <Border x:Name="SettingsCatControles" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Controles" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Cursor y entrada del juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowCursor" Margin="0,10,0,0">
+                                        <CheckBox x:Name="OwnCursorSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                            <StackPanel>
+                                                <TextBlock Text="Cursor propio grande (función de PC)" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Una flecha blanca grande que se ve sobre el césped. Apagado = el cursor normal de Windows." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- REGISTRO Y DIAGNOSTICO -->
+                            <Border x:Name="SettingsCatRegistro" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Registro y diagnóstico" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Datos para informar de un fallo. Los registros nunca bloquean el juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowDetailedLog" Margin="0,10,0,0">
+                                        <CheckBox x:Name="DetailedLogSwitch" Style="{StaticResource SwitchCheckBox}" Click="Settings_Changed">
+                                            <StackPanel>
+                                                <TextBlock Text="Registro detallado" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Apunta cada toque y el pulso de cada frame en «Último registro». Útil para informar de un fallo; el registro crece mucho." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"
+                                               Text="El Mod Menu y los demás mods se activan por perfil en la pestaña Mods, no aquí. Dentro del juego, el Mod Menu se abre con F8."/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- ACTUALIZACIONES -->
+                            <Border x:Name="SettingsCatActualizaciones" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Actualizaciones" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Canal de GitHub Releases. Se consulta al abrir el launcher sin bloquear si no hay conexión." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowUpdateChannel" Margin="0,10,0,0">
+                                        <TextBlock Text="Canal de actualizaciones (GitHub)" FontWeight="SemiBold"/>
+                                        <ComboBox x:Name="UpdateChannelCombo" Width="320" HorizontalAlignment="Left" Margin="0,4,0,0" SelectionChanged="Settings_Changed">
+                                            <ComboBoxItem Tag="beta" Content="Beta — incluye alfa y pre-releases"/>
+                                            <ComboBoxItem Tag="estable" Content="Estable — solo versiones finales"/>
+                                        </ComboBox>
+                                        <TextBlock Text="Se consulta github.com/GERARD13AJ/PvZ2PCNative al abrir el launcher (sin bloquear si estás sin conexión)." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- AVANZADO -->
+                            <Border x:Name="SettingsCatAvanzado" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Avanzado" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock Text="Motor registrado y carpeta de datos." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowEngine" Margin="0,10,0,0">
+                                        <TextBlock Text="Motor registrado" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock Text="JUGAR solo usa motores registrados con hash verificado." Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                        <ComboBox x:Name="EngineRuntimeCombo" Margin="0,6,0,0" SelectionChanged="EngineRuntimeCombo_SelectionChanged"/>
+                                        <TextBlock x:Name="RuntimeVersionText" Foreground="{StaticResource LeafBrush}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                        <TextBlock Text="Puedes registrar cualquier motor: elige su EXE y el Launcher copia el ejecutable y las DLL de su carpeta a su almacén con el SHA-256 verificado en cada arranque. Un motor registrado a mano queda como Experimental: el Launcher no comprueba su compatibilidad con el juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,8"/>
+                                        <TextBlock Text="Nombre del motor (opcional)" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                        <TextBox x:Name="LocalRuntimeNameBox" Margin="0,4,0,8" ToolTip="Ejemplo: Sandbox Toolkit – F8 Test. Si se deja vacío se usa el nombre del EXE."/>
+                                        <WrapPanel>
+                                            <Button Content="Registrar motor (EXE)" Click="RegisterLocalRuntime_Click"/>
+                                            <Button Content="Registrar paquete de desarrollo" Click="RegisterDevelopmentRuntime_Click" Style="{StaticResource SecondaryButton}"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="El paquete de desarrollo es aparte: exige runtime-manifest.json junto al EXE. El estado Desarrollo no se selecciona automáticamente y sus capacidades requieren una prueba dentro del juego." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowDataPath" Margin="0,14,0,0">
+                                        <TextBlock Text="Datos del launcher" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock x:Name="DataPathText" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,8"/>
+                                        <WrapPanel>
+                                            <Button Content="Abrir datos" Click="OpenData_Click"/>
+                                            <Button Content="Abrir Mods" Click="OpenMods_Click" Style="{StaticResource SecondaryButton}"/>
+                                        </WrapPanel>
+                                        <TextBlock Text="Los archivos del juego se guardan en tu PC (carpeta de datos) y nunca dentro del proyecto." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
-                </ScrollViewer>
             </TabItem>
         </TabControl>
 

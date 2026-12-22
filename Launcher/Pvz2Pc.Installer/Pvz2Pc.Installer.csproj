@@ -11,8 +11,12 @@
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>Instalar PvZ2 PC Native</AssemblyName>
     <RootNamespace>Pvz2Pc.Installer</RootNamespace>
-    <Version>0.3.6</Version>
-    <InformationalVersion>0.3.6-alfa</InformationalVersion>
+    <Product>PvZ2 PC Native</Product>
+    <Authors>GERARD13AJ</Authors>
+    <Company>GERARD13AJ</Company>
+    <Description>Instalador oficial de PvZ2 PC Native (Windows x64)</Description>
+    <Version>0.3.9</Version>
+    <InformationalVersion>0.3.9-alfa</InformationalVersion>
     <PayloadZip Condition="'$(PayloadZip)' == ''">payload.zip</PayloadZip>
   </PropertyGroup>
   <ItemGroup>

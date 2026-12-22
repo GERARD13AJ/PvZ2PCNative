@@ -8,6 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 import log_compare  # noqa: E402
 import log_format as lf  # noqa: E402
@@ -165,6 +166,11 @@ def test_log_verify_seal_detects_tamper_and_missing_footer(tmp_path: Path):
     wrong_count = tmp_path / "wrong_count.log"
     wrong_count.write_bytes(_seal_body(body, 6).encode("utf-8"))
     assert log_verify.main([str(wrong_count)]) == 1
+    lost_events = tmp_path / "lost_events.log"
+    lost_events.write_bytes(
+        _seal_body(body, 7).replace("write_errors=0", "write_errors=0 lost_events=1").encode("utf-8")
+    )
+    assert log_verify.main([str(lost_events)]) == 1
 
 
 def test_log_verify_rotation_pair_and_old_footer(tmp_path: Path):
@@ -203,3 +209,61 @@ def test_log_verify_rotation_pair_and_old_footer(tmp_path: Path):
     (other / "log.log").write_bytes(_seal_body(main_body, 5, rotations=1).encode("utf-8"))
     assert log_verify.main([str(other / "log.log")]) == 0
     assert log_verify.main([str(other / "log.log"), "--prev", str(other / "log.prev.log")]) == 0
+
+
+def test_log_verify_discovers_and_links_session_named_parts(tmp_path: Path):
+    base_header = HEADER_A.replace("format=2", "format=3")
+    base_body = base_header + (
+        "2026-12-17T20:00:00.100000000Z +0.100000000s f=0 t=1 SESSION open : seq=1 mode=detailed\n"
+        "2026-12-17T20:00:01.000000000Z +1.000000000s f=1 t=1 GAME key_a : seq=2 value=a\n"
+    )
+    rotated_header = base_header.replace("pid=100", "pid=100 rotated=size")
+    rotated_body = rotated_header + (
+        "2026-12-17T20:00:02.000000000Z +2.000000000s f=2 t=1 GAME key_b : seq=3 value=b\n"
+        "2026-12-17T20:00:03.000000000Z +3.000000000s f=3 t=1 SESSION close : seq=4 mode=normal\n"
+    )
+    first = tmp_path / "log_11112222.log"
+    second = tmp_path / "log_11112222.part-001.log"
+    first.write_bytes(_seal_body(base_body, 3, reason="size").encode("utf-8"))
+    second.write_bytes(_seal_body(rotated_body, 4, reason="exit").encode("utf-8"))
+
+    assert log_verify.main([str(first)]) == 0
+    assert log_verify.main([str(second), "--json"]) == 0
+
+    broken = rotated_body.replace("seq=3", "seq=5")
+    second.write_bytes(_seal_body(broken, 6, reason="exit").encode("utf-8"))
+    assert log_verify.main([str(first)]) == 1
+
+
+def test_worldkeys_counters_are_independent_from_dedup_and_limit():
+    source = (REPO_ROOT / "pvz2native" / "src" / "runtime" / "guest_trace.cpp").read_text(encoding="utf-8")
+    assert "g_total_counts[index].fetch_add" in source
+    assert "g_deduped_counts[index].fetch_add" in source
+    assert "g_limit_dropped_counts[index].fetch_add" in source
+    assert "g_traced_counts[index].fetch_add" in source
+    assert 'hook_count' in source
+    assert 'limit_dropped=%u' in source
+
+
+def test_event_log_uses_exclusive_session_parts_and_tracks_io_failures():
+    source = (REPO_ROOT / "pvz2native" / "src" / "diagnostics" / "event_log.cpp").read_text(encoding="utf-8")
+    assert "pvz2_event_log_snapshot" in source
+    assert "open_exclusive" in source
+    assert "O_EXCL" in source
+    assert "_O_EXCL" in source
+    assert "session_path_for" in source
+    assert ".part-%03llu%s" in source
+    assert "std::remove(" not in source
+    assert "std::rename(" not in source
+    assert "g_lost_events" in source
+    assert "lost_events=" in source
+
+
+def test_crash_handler_avoids_event_logger_and_writes_session_user_stream():
+    source = (REPO_ROOT / "pvz2native" / "src" / "diagnostics" / "crash_handler.cpp").read_text(encoding="utf-8")
+    assert "pvz2_crash_write_test_dump" in source
+    assert "pvz2_event_log_" not in source
+    assert "pvz2_guest_trace_crash_snapshot" in source
+    assert "pvz2_crash_dump_metadata" in source
+    assert "CREATE_NEW" in source
+    assert "MiniDumpWithThreadInfo" in source

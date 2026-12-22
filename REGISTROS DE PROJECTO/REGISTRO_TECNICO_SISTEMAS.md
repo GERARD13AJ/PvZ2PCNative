@@ -92,7 +92,9 @@ mostrar el contador en el mapa y, al tocar un mundo con candado, gastar una llav
 
 ## 8. log.log del motor (M0.8.54)
 
-- Archivo `log.log` en la carpeta del ejecutable; al abrir, el anterior pasa a `log.prev.log`. Se activa con
+- Archivo `log_<session-id>.log` en la carpeta del ejecutable; cada apertura reserva el nombre
+  exclusivamente. Las rotaciones crean `log_<session-id>.part-NNN.log`; no se reemplazan ni borran
+  sesiones/partes anteriores. Se activa con
   `[log] event_log = 1` (por defecto encendido; `0` lo apaga). Cabecera con las columnas:
   hora UTC con 9 decimales (ns) | segundos desde la apertura (QPC, ns) | `f=<frame>` | `t=<tid>` | CATEGORIA | evento : detalles.
 - Categorías: `SESSION WINDOW INPUT NATIVE JAVA GUEST IMPORT FRAME WORLDKEYS HTTP SNAPSHOT MOD CRASH`.
@@ -100,16 +102,18 @@ mostrar el contador en el mapa y, al tocar un mundo con candado, gastar una llav
   - `JAVA`: una línea por método Java (clase, hooked, retorno); `IMPORT`: solo con `[log] trace = 1` (límite de traza).
   - `INPUT`: eventos SDL en crudo + `test_drag_*` + cada evento entregado al juego en la cola.
   - `WORLDKEYS`: sesión, estado, keysplosion, open_world (solo 13.5.2; en 8.8.1 el módulo no actúa).
-- Buffer 256 KiB, volcado cada 200 ms / 256 líneas, al cerrar y en `CRASH` (`crash_handler.cpp`).
+- Buffer 256 KiB, volcado cada 200 ms / 256 líneas y tras eventos `CRASH`, `ERROR` o `SESSION`.
+  El crash handler no toma el mutex del logger: escribe un minidump exclusivo y conserva allí la
+  identidad de sesión, excepción, hilo y snapshot atómico de contadores World Keys.
 - Prueba: `TEST_REPORT.md` T-M0.8.54. Volumen observado: ~1,09 MB en 55 s en 13.5.2 y ~0,79 MB en 32 s en 8.8.1.
 
 ## 9. log.log M0.8.55: modos, correlación, persistencia y comparación
 
 - Columnas conservadas de M0.8.54 (`UTC(ns) | +segundos | f= | t= | CATEGORÍA | evento : detalles`). Cada evento lleva `seq=N` (contador de la sesión) y, dentro de `pvz2_event_log_begin/end`, `cid=N` (ámbito de correlación por hilo; World Keys: `victory_begin…victory_end`, `open_world_begin…open_world_end`).
-- Cabecera: `# session: id=… format=2 mode=… max_bytes=… started=… pid=…`, `# options: only=… exclude=…`, `# identity: at=… engine="M0.8.55 (build m0855)" exe=… version=… so=…`, `# details:`. El pie `# end:` se escribe al salir y al capturar un fallo: `reason` (`exit`/`crash`/`close`), `session`, `elapsed_s`, `events`, `filtered`, `bytes`, `rotations`, `write_errors`, `cost_ms`, `cost_pct`.
-- Configuración `[log]`: `event_log_mode=normal|detailed|deep|specialized` (por defecto `detailed`), `event_log_categories` (solo esas categorías), `event_log_exclude` (todas menos esas; `CRASH` nunca se filtra), `event_log_max_mb` (64 por defecto; `0` rota solo al arrancar). `event_log = 0` apaga el registro.
+- Cabecera: `# session: id=… format=3 mode=… max_bytes=… started=… pid=…`, `# options: only=… exclude=…`, `# identity: at=… engine=… exe=… version=… so=…`, `# details:`. El pie `# end:` sella cada parte con SHA-256 e incluye contadores de escritura/pérdida. Los cierres normales usan `exit`/`close`; una excepción fatal queda identificada en el user stream del minidump, no se intenta bloquear el logger para añadir un pie.
+- Configuración `[log]`: `event_log_mode=normal|detailed|deep|specialized` (por defecto `detailed`), `event_log_categories` (solo esas categorías), `event_log_exclude` (todas menos esas; `CRASH` nunca se filtra), `event_log_max_mb` (64 por defecto; `0` desactiva la rotación por tamaño). `event_log = 0` apaga el registro.
 - Niveles: 1 = `SESSION WINDOW WORLDKEYS SAVE STORE PROGRESS SCREEN HTTP SNAPSHOT MOD CRASH ERROR VERIFY` (VERIFY desde M0.8.62); 2 = `INPUT JAVA GUEST NATIVE FRAME RESOURCE` + dominios; 3 = `IMPORT TRACE` (requieren además `trace = 1`). `normal` deja nivel 1; `detailed` niveles 1–2; `specialized` nivel 1 + dominios (`WORLDKEYS SAVE RESOURCE STORE PROGRESS SCREEN MUMMY PLANTS ZOMBIES ANIM ANIMATION`); `deep` todo y añade `NATIVE args` (offset, entry, r0–r3, stack_args, lr) con aviso por stdout.
-- Rotación: si el siguiente evento supera `max_bytes` se cierra, se renombra a `log.prev.log` y se abre uno nuevo con cabecera (`rotated=size`). Desde M0.8.62 la parte que se rota se cierra antes con su propio pie (`reason=rotate|size`) y sello SHA-256; los pies usan contadores globales de la sesión (`events` de una parte rotada = `last_seq+1`, porque el evento que dispara la rotación ya tiene seq y se escribe en la parte nueva). Antes de M0.8.62 las partes rotadas no llevaban pie.
+- Rotación: si el siguiente evento supera `max_bytes`, primero se reserva en exclusiva el siguiente `.part-NNN.log`; luego se sella y cierra la parte activa. Si no puede reservarse, la parte activa permanece abierta y se registra el error. El launcher archiva todas las partes y minidumps que coinciden con la sesión. `tools/log_verify.py` descubre y enlaza automáticamente las partes de `log_<session-id>.log`, comprueba secuencias y sello de cada una. Los registros legados `log.log`/`log.prev.log` siguen siendo legibles.
 - Categorías nuevas: `SAVE` (apertura/lectura/escritura/cierre de `pp.dat`, `global_save_data`, `local_profiles`, `nimble_persistence.json`, `worldkeys_state.json`, `draper_*`, `loot*`, `activequests`; además `read_pp`, `write_pp`, `read_state`, `write_state`, `write_nimble`), `RESOURCE` (assets en disco/overlay/RSB, fallos, tamaños), `STORE` (`catalog_read`, `market_patched`, `market_schedule`, `market_schedule_memory`; en esta última `bytes` es el tamaño de la región de memoria, no del catálogo).
 - Herramientas (`tools/`): `log_format.py` (parser común; acepta M0.8.54 sin `seq`), `log_inspect.py` (resumen, filtros, `--export-json/--export-csv`), `log_compare.py` (comparación por categoría/evento; `NATIVE` alineado por etiqueta lógica sin `[frame]`; Java por `Clase.método`; recursos por nombre de archivo; guardados; tienda; World Keys; plantillas GUEST normalizadas; mapa offset→nombre lógico; Markdown/JSON), `worldkeys_save_diff.py` (diff de dos copias de `userdata`: RTON campo a campo y otros ficheros por SHA-256).
 - Observado en 8.8.1: el arranque con una copia de perfil de 10 llaves lee `pp.dat` (solo lectura), `global_save_data.hash`, `global_save_data` y `local_profiles`; escribe `activequests`, `global_save_data` (idéntico al final) y `nimble_persistence.json`. No se observa escritura de contador de llaves en el arranque ni lectura de un campo de contador por el log. **Sin evidencia** de dónde vive el contador; `wsk: []` no se interpreta como ausencia de llaves.

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json.Serialization;
 
 namespace Pvz2Pc.Launcher;
@@ -93,6 +94,8 @@ public sealed class GameSettings
     public string Language { get; set; } = "es_ES"; /* [game] user_locale */
     public bool FastMode { get; set; } = true;      /* [cpu] fastmem */
     public bool DetailedLog { get; set; }            /* [log] verbose + input */
+    /* Update channel: "beta" includes pre-releases (e.g. 0.3.6-alfa), "estable" excludes them. */
+    public string UpdateChannel { get; set; } = "beta";
     /* M0.8.47: real window and render-surface controls. A non-zero width/height
      * becomes the internal render resolution; MaximizeAfterBoot fills the screen
      * afterwards, so the host scales the finished frame. */
@@ -131,6 +134,11 @@ public sealed class GameSettings
         if (!AllowedProfiles.Contains(PerformanceProfile) && PerformanceProfile != CustomProfile)
             PerformanceProfile = "Alto";
         if (!AllowedLanguages.Contains(Language)) Language = "es_ES";
+        if (!string.Equals(UpdateChannel, "estable", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(UpdateChannel, "beta", StringComparison.OrdinalIgnoreCase))
+            UpdateChannel = "beta";
+        else
+            UpdateChannel = UpdateChannel.ToLowerInvariant();
         if (WindowWidth < 0) WindowWidth = 0;
         if (WindowHeight < 0) WindowHeight = 0;
         if ((WindowWidth == 0) != (WindowHeight == 0)) { WindowWidth = 0; WindowHeight = 0; }
@@ -154,56 +162,126 @@ public sealed class GameSettings
     public static long NormalizeRate(long value, long fallback) =>
         value <= 0 ? fallback : value > SaveExchange.MaxBalance ? SaveExchange.MaxBalance : value;
 
-    /* One place for the five presets, so the UI and the saved state cannot
-     * disagree. Only settings the engine really honours are changed: render
-     * scale, FPS cap, vsync and window size. Effects and shader quality have no
-     * verified engine hook in this version, so they are not faked here. */
+    /* One place for the five graphics presets, so the UI and the saved state
+     * cannot disagree. The FPS limit is NOT part of a preset: it is an
+     * independent setting (see FpsLimit), so changing it never changes the
+     * profile and "Ultra + 144 FPS" stays Ultra. Only settings the engine
+     * really honours are changed: render resolution, window mode and vsync.
+     * Effects and shader quality have no verified engine hook in this version,
+     * so they are not faked here. Each preset has distinct graphics values so
+     * every one of the five names round-trips through MatchingProfile(). */
     public void ApplyPerformanceProfile(string profile)
     {
         PerformanceProfile = profile;
         switch (profile)
         {
-            /* Ultra and Alto used to hold identical values, so the label could
-             * not tell them apart: every check reported Ultra and selecting
-             * Alto changed nothing. Ultra now targets high-refresh displays
-             * (the engine measured 119.9 FPS on the reference PC); a 60 Hz
-             * monitor still caps it at 60 through VSync. */
+            /* Ultra: the display's own resolution, window maximized at boot. */
             case "Ultra":
-                FpsLimit = 120; VSync = true; Maximized = true; Fullscreen = false;
+                VSync = true; Maximized = true; Fullscreen = false;
                 WindowWidth = 0; WindowHeight = 0; MaximizeAfterBoot = false;
                 break;
+            /* Alto: render surface fixed at 1920x1080, window filled after boot. */
             case "Alto":
-                FpsLimit = 60; VSync = true; Maximized = true; Fullscreen = false;
-                WindowWidth = 0; WindowHeight = 0; MaximizeAfterBoot = false;
+                VSync = true; Maximized = false; Fullscreen = false;
+                WindowWidth = 1920; WindowHeight = 1080; MaximizeAfterBoot = true;
                 break;
             case "Medio":
-                FpsLimit = 60; VSync = true; Maximized = false; Fullscreen = false;
+                VSync = true; Maximized = false; Fullscreen = false;
                 WindowWidth = 1280; WindowHeight = 720; MaximizeAfterBoot = true;
                 break;
+            /* Bajo: 1024x576 with vsync (no tearing). */
             case "Bajo":
-                FpsLimit = 30; VSync = true; Maximized = false; Fullscreen = false;
-                WindowWidth = 1280; WindowHeight = 720; MaximizeAfterBoot = true;
+                VSync = true; Maximized = false; Fullscreen = false;
+                WindowWidth = 1024; WindowHeight = 576; MaximizeAfterBoot = true;
                 break;
+            /* Muy bajo: 1024x576 without vsync, for the weakest GPUs. */
             case "Muy bajo":
-                FpsLimit = 30; VSync = false; Maximized = false; Fullscreen = false;
+                VSync = false; Maximized = false; Fullscreen = false;
                 WindowWidth = 1024; WindowHeight = 576; MaximizeAfterBoot = true;
                 break;
         }
     }
 
+    /* Compares only the graphics fields. The FPS cap is independent and must
+     * never turn a chosen profile into "Personalizado". */
     public string MatchingProfile()
     {
         foreach (string profile in AllowedProfiles)
         {
             var probe = new GameSettings { PerformanceProfile = profile };
             probe.ApplyPerformanceProfile(profile);
-            if (probe.FpsLimit == FpsLimit && probe.VSync == VSync &&
-                probe.Maximized == Maximized && probe.Fullscreen == Fullscreen &&
+            if (probe.VSync == VSync && probe.Maximized == Maximized && probe.Fullscreen == Fullscreen &&
                 probe.MaximizeAfterBoot == MaximizeAfterBoot &&
                 probe.WindowWidth == WindowWidth && probe.WindowHeight == WindowHeight)
                 return profile;
         }
         return CustomProfile;
+    }
+
+    /* Short description of the current render surface for the settings page. */
+    public string GraphicsDescription()
+    {
+        string render;
+        if (WindowWidth > 0 && WindowHeight > 0)
+            render = $"Render {WindowWidth}×{WindowHeight}" +
+                     (MaximizeAfterBoot ? " (la ventana se maximiza al arrancar)" : "");
+        else if (Fullscreen)
+            render = "Pantalla completa a resolución de la pantalla";
+        else
+            render = Maximized
+                ? "Resolución de la pantalla, ventana maximizada al arrancar"
+                : "Resolución de la pantalla, ventana sin maximizar";
+        return render + (VSync ? " · VSync activado" : " · VSync desactivado");
+    }
+
+    /* Writes the settings sections of the session config.ini. Kept here so the
+     * exact keys the engine reads can be checked by the test harness.
+     * safeResourceOverlay is the already-sanitised path, or null. */
+    public void AppendEngineSettings(StringBuilder config, bool modMenuEnabled, bool worldKeysEnabled,
+        string? safeResourceOverlay = null)
+    {
+        config.AppendLine();
+        config.AppendLine("[video]");
+        config.AppendLine("mode = auto");
+        config.AppendLine("vsync = " + (VSync ? "1" : "0"));
+        if (WindowWidth > 0 && WindowHeight > 0)
+        {
+            config.AppendLine("width = " + WindowWidth);
+            config.AppendLine("height = " + WindowHeight);
+        }
+        config.AppendLine("maximize_after_boot = " + (MaximizeAfterBoot ? "1" : "0"));
+        config.AppendLine("fps_limit = " + FpsLimit);
+        config.AppendLine("fullscreen = " + (Fullscreen ? "1" : "0"));
+        /* M0.8.45: the window opens maximized so the game starts at the
+         * size it is played at (its picture size is fixed after boot). */
+        config.AppendLine("maximized = " + (Maximized ? "1" : "0"));
+        config.AppendLine();
+        config.AppendLine("[game]");
+        config.AppendLine("user_locale = " + Language);
+        config.AppendLine("persist_saves = 1");
+        config.AppendLine("network = none");
+        config.AppendLine();
+        config.AppendLine("[mods]");
+        /* M0.8.64: the built-in Mod Menu is a mod enabled per profile from
+         * the Mods tab; [mods] sandbox_toolkit is still accepted as an alias. */
+        config.AppendLine("mod_menu = " + (modMenuEnabled ? "1" : "0"));
+        /* M0.8.47: World Keys (Keysplosion 5.3.1), per profile. */
+        config.AppendLine("keysplosion = " + (worldKeysEnabled ? "1" : "0"));
+        if (safeResourceOverlay != null)
+            config.AppendLine("resource_overlay = " + safeResourceOverlay);
+        config.AppendLine();
+        config.AppendLine("[log]");
+        config.AppendLine("verbose = " + (DetailedLog ? "1" : "0"));
+        config.AppendLine("input = " + (DetailedLog ? "1" : "0"));
+        /* M0.8.59: log.log always on. normal = game actions, input, saves, PC/FPS,
+         * the game's own messages; detailed adds every Java/native call (heavy on
+         * slow CPUs and HDDs, ~3 MB per minute). */
+        config.AppendLine("event_log = 1");
+        config.AppendLine("event_log_mode = " + (DetailedLog ? "detailed" : "normal"));
+        config.AppendLine();
+        config.AppendLine("[cpu]");
+        config.AppendLine("accuracy = safe");
+        config.AppendLine("fastmem = " + (FastMode ? "1" : "0"));
     }
 }
 

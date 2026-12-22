@@ -1735,3 +1735,197 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - Category `LOG` is always allowed so summaries are recorded in every mode.
 - Build: `compile-msvc.bat` → exit 0, exe `build-win64/pvz2native/Release/pvz2native.exe`, SHA-256 `4C6DD1CB9677B3B630CCEDD602D2D4637984560D285B043C7913B63AFC67D3D5`.
 - Python tests: `python -m unittest discover -s tools/tests` → 84 tests, OK.
+
+
+## 2026-12-19 — Misión Maestra: PvZ2 PC Native 0.3.6-alfa definitiva (Motor M0.8.67 + Actualizador GitHub + Repositorio independiente)
+
+- **Identidad del motor**: `pvz2native/src/main.c` actualizado de `M0.8.66 (build m0866)` a `M0.8.67 (build m0867)` para coincidir con el código real de deduplicación en `diagnostics/event_log.cpp`.
+- **Actualizador oficial de GitHub en el Launcher**:
+  - Nuevo `Launcher/Pvz2Pc.Launcher/GitHubUpdater.cs`: consulta `https://api.github.com/repos/GERARD13AJ/PvZ2PCNative/releases?per_page=100`, canales `ESTABLE` (excluye pre-releases) y `BETA` (incluye pre-releases), comparación SemVer, lista blanca HTTPS de hosts oficiales, selección exclusiva de `Instalar_PvZ2PCNative_*.exe` (nunca snapshots), verificación SHA-256 (`digest` + validación cruzada con notas), descarga cancelable con progreso, y script de actualización con respaldo `Launcher.bak` y rollback.
+  - `UpdateDialog.xaml` / `UpdateDialog.xaml.cs`: restauradas y unificadas las 3 opciones (1. Actualizar desde GitHub oficial, 2. Buscar en este PC con segundo plano cancelable, 3. Seleccionar archivo manualmente con advertencia y comprobación de identidad).
+  - `Models.cs` / `MainWindow.xaml(.cs)`: nuevo ajuste `UpdateChannel` (`beta` / `estable`), selector en Ajustes, comprobación no bloqueante en segundo plano al abrir el Launcher con botón de notificación si hay nueva versión.
+  - `LauncherSelfUpdate.cs`: corregido el filtro de PID (`find " %PID% "`) para evitar coincidencias por subcadena.
+  - `Pvz2Pc.Launcher.csproj` y `Pvz2Pc.Installer.csproj`: metadatos de autoría `GERARD13AJ`.
+  - `Pvz2Pc.Installer/Program.cs`: añadido soporte `--instalar-en <carpeta> --abrir` para actualizaciones automáticas conservando `Datos\`.
+- **Compilaciones Release x64**:
+  - Motor `pvz2native.exe` (`compile-msvc.bat` → exit 0): 7.938.560 B, SHA-256 `7561fafd29100c606ea61676bdf031196d543abaa5a94384d1dfab39b32cde38`.
+  - `z.dll` (`zlib 1.3.1.1-motley`): 85.504 B, SHA-256 `be453d05edf451ad29238cd95c06a6a85a3b7a5b3e3f1902fe961b65d153e741`.
+  - Launcher `PVZ2 PC Native Launcher.exe` (self-contained `win-x64` single-file): 140.244.104 B, SHA-256 `aa6a7a4824e7e83f554ac0699e1a7136e18a400b9495229d4dd90a5a4d71b45e`.
+  - Paquete `PvZ2PCNative_0.3.6-alfa.zip`: 61.933.372 B, SHA-256 `8e4bcaecf4b12476f67e9d0c2c9a319d625c38795f70ff90889b4e93167e76e3`.
+  - Instalador `Instalar_PvZ2PCNative_0.3.6-alfa.exe` (self-contained `win-x64`): 201.716.872 B, SHA-256 `de43fbd2f5254c6f990142e92d455d9764ba341890bc130394d40d38a5cf028c`.
+- **Respaldo y GitHub**:
+  - Backup completo de `GERARD13AJ/PvZ-2-RE` en `D:\PVZ2PC\DESARROLLO\Backups\GitHub_PvZ-2-RE_20261219` (`git fsck --full` OK, asset `197cd37a...` verificado).
+  - Backup de `PUBLICAR\0.3.6-alfa` anterior en `D:\PVZ2PC\DESARROLLO\Backups\PUBLICAR_0.3.6-alfa_pre_rebuild_20261219`.
+  - Repositorio público independiente `GERARD13AJ/PvZ2PCNative` creado (`fork=False`), 27 archivos públicos sin código fuente ni activos del juego, Release `v0.3.6-alfa` (pre-release) creada con el instalador único.
+
+## 2026-12-20 — Actualizador: separar Launcher oficial e instalador oficial con verificación de confianza
+
+- **Diagnóstico**: `LauncherSelfUpdate.IsCompatibleCandidate` rechazaba los instaladores porque exige `pvz2` + `launcher` en ProductName/FileDescription; el instalador oficial tiene `ProductName=PvZ2 PC Native` y `FileDescription=Instalar PvZ2 PC Native`.
+- **Clasificación**: nuevo `Launcher/Pvz2Pc.Launcher/UpdatePayloadInspection.cs` (`UpdatePayloadKind { Unknown, Launcher, Installer }`). El Launcher conserva la regla de identidad existente y añade PE x64; el instalador exige identidad exacta `PvZ2 PC Native` + `Instalar PvZ2 PC Native`, PE x64, versión coherente y tamaño. `LauncherSelfUpdate.cs` añade validación PE x64 tras la cabecera MZ; la autoactualización del Launcher no cambia.
+- **Confianza**: nuevo `Launcher/Pvz2Pc.Launcher/OfficialInstallerTrust.cs` con catálogo embebido de hashes/tamaños/assets oficiales 0.3.7 y 0.3.8 y verificación contra GitHub Releases oficiales (`OfficialInstallerVerifier.VerifyAsync`). `GitHubUpdater.cs` exige el asset exacto `Instalar_PvZ2PCNative_<versionSemVer>.exe` y amplía `VerifyInstallerFile` con tamaño, MZ, SHA-256, identidad, PE x64 y versión; añade `FetchReleasesJsonAsync`; `StageInstallerAndApply` propaga tamaño/versión esperados.
+- **Tres vías**: `UpdateDialog.xaml.cs` / `.xaml` clasifican GitHub, búsqueda en PC y selección manual con el mismo inspector; el Launcher sigue la autoactualización, el instalador oficial verificado muestra confirmación (versión, SHA-256 completo, fuente/asset) y ejecuta la instalación completa; si la procedencia no se puede verificar se muestra `Procedencia no verificada` y no se instala; desconocidos/manipulados se rechazan.
+- **Scripts de actualización**: `BuildUpdaterScript` y `BuildInstallerUpdateScript` usan rutas absolutas `%SystemRoot%\System32\tasklist.exe`, `find.exe` y `ping.exe` (evita que un `find` de otro PATH eclipse al de Windows y que `timeout` falle sin consola). El script del instalador reintenta hasta 4 veces el instalador oficial ya verificado ante bloqueos transitorios antes de hacer rollback.
+- **Hook de pruebas**: `App.xaml.cs` añade `--update-file-test <archivo> [--update-file-test-log <log>]`, que usa la misma clasificación, verificación de confianza y staging que la selección manual, sin diálogos.
+- **Pruebas**: `Pvz2Pc.Launcher.Tests/Program.cs` añade sección 17 (catálogo, hash modificado, tamaño, digest GitHub, asset incorrecto, versión incorrecta, PE no válido) y refuerza la comprobación de scripts.
+- **Comandos y resultados**:
+  - `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → `ALL PASS`, exit 0.
+  - `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release --no-incremental` → 0 advertencias, 0 errores, exit 0.
+  - `dotnet publish Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o D:\PVZ2PC\DESARROLLO\pruebas\FIX_UPDATE_20261220\launcher_publish` → exit 0; `PVZ2 PC Native Launcher.exe` 140.280.968 B, SHA-256 `a4f4f1def2f8057b90f1896f0a2ccf14be3910106ea83a7fd5f7ef1a6e02fdb8`.
+  - Arnés de matriz con binarios reales (`D:\PVZ2PC\DESARROLLO\pruebas\FIX_UPDATE_20261220\harness`): `HARNESS ALL PASS` (26 comprobaciones).
+  - `powershell.exe -NoProfile -ExecutionPolicy Bypass -File "D:\PVZ2PC\DESARROLLO\pruebas\FIX_UPDATE_20261220\run_integration.ps1"` → `RESULT: ALL PASS`, exit 0 en dos ejecuciones consecutivas; 20 comprobaciones por ejecución.
+- **Evidencias**: `D:\PVZ2PC\DESARROLLO\pruebas\FIX_UPDATE_20261220\logs\` (`unit_tests.txt`, `build.txt`, `publish.txt`, `matrix_harness.txt`, `integration_console.txt`, `integration_console_run2.txt`, `integration_results.txt`, logs `case_*_hook.txt`).
+- **Sin tocar**: no se publicó en GitHub, no se modificaron Releases ni `D:\PVZ2PC\PUBLICAR`, no se sustituyeron instaladores publicados y no se modificó la instalación real ni las partidas del usuario. Solo se cerraron procesos de prueba propios bajo `FIX_UPDATE_20261220`; el proceso preexistente `Instalar_PvZ2PCNative_0.3.8-alfa` PID 9960 no se tocó.
+
+## Fase 2 - Integracion real de logs universales (2026-12-20)
+
+### Implementado
+- Motor nativo C++: salida JSONL estructurada paralela al log de texto existente (`event_log.cpp`).
+  - Archivo `<session>.jsonl` y segmentos `.part-NNN.jsonl` en rotacion.
+  - Un evento por linea, UTF-8, esquema versionado (schema_version=1).
+  - Campos: event_id, ts_utc, mono_s, seq, session_id, thread_id, frame, category, event, severity, details, fields, unknown (cid).
+  - Cabecera de sesion (session_open) con identidad (engine, exe, version, so, format, mode, max_bytes).
+  - Pie de sesion (session_end) con contadores.
+  - Identidad registrada tambien como evento JSONL.
+  - Escape JSON de caracteres especiales.
+  - Rotacion y limites compartidos con el log de texto.
+  - Escritura best-effort sin bloquear el hilo principal adicionalmente (reutiliza el mutex y buffer existentes).
+- Python `tools/log_universal.py`: `load_universal` deriva identidad/sesion desde eventos JSONL (session_open/identity) para deteccion de version.
+- C# `UniversalLogCompatibility.Detect`: reconoce archivos JSONL y extrae version/formato.
+- Launcher: `UniversalLogReader.cs` (parser texto/JSONL) y `LogViewerWindow` (visor WPF con filtros por categoria/importancia, busqueda, detalles, estadisticas, compatibilidad).
+- `OpenLastLog_Click` ahora abre el visor universal en lugar de notepad.
+
+### Probado
+- Compilacion nativa Release: 0 errores (warnings preexistentes).
+- `event_log_tests`: PASS (texto + JSONL paralelo, rotacion, sellos).
+- Python: 105 passed.
+- Launcher: build Release 0 errores/advertencias; tests ALL PASS.
+- JSONL generado verificado con Python (105 tests + carga de archivos reales).
+
+### Pendiente
+- Instrumentacion profunda de subsistemas (plantas, zombis, proyectiles, particulas, etc.) mas alla de los eventos ya existentes.
+- Particle Forensics individual (no hay identificadores de particula en el motor aun).
+- Escritura asincrona con cola dedicada (actualmente sincrona bajo mutex).
+- Pruebas de rendimiento medidas (overhead) no cuantificadas aun.
+- Visor: comparacion de sesiones y exportacion.
+
+### Archivos modificados
+- pvz2native/src/diagnostics/event_log.cpp
+- tools/log_universal.py
+- Launcher/Pvz2Pc.Launcher/UniversalLogCompatibility.cs
+- Launcher/Pvz2Pc.Launcher/UniversalLogReader.cs (nuevo)
+- Launcher/Pvz2Pc.Launcher/LogViewerWindow.xaml (nuevo)
+- Launcher/Pvz2Pc.Launcher/LogViewerWindow.xaml.cs (nuevo)
+- Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs
+
+## Fase 1 - Auditoria del sistema de actualizaciones del Launcher (2026-12-21)
+
+### Investigado
+- Deteccion de versiones: GitHub Releases API por canal (beta/estable), SemVer con pre-release,
+  asset exacto `Instalar_PvZ2PCNative_<version>.exe`, digest de la API o hash de las notas,
+  tamano, identidad PE x64 y version del instalador.
+- Separacion Launcher / instalador: `UpdatePayloadInspector` clasifica por metadatos PE; el
+  instalador aplica el producto completo; `LauncherSelfUpdate` solo reemplaza el exe del launcher.
+- Datos: el instalador nunca toca `Datos\`; el script de actualizacion solo reemplaza
+  `Launcher\` y `JUGAR\`.
+
+### Problemas encontrados y corregidos
+- Notas de Release con varios SHA-256 (zip e instalador): se tomaba el primero aunque fuera el
+  del zip. Ahora se usa el hash de la linea que nombra el asset; un cuerpo ambiguo (varios
+  hashes distintos sin nombre) no se acepta.
+- El instalador 0.3.9 no estaba en el catalogo de confianza interno (seleccion manual sin red
+  fallaba como no verificada). Anadido con su hash y tamano reales.
+- Script de actualizacion del instalador: el rollback solo restauraba `Launcher\` (no `JUGAR\`),
+  no comprobaba que el backup se hubiera completado y no verificaba que el launcher existiera
+  tras instalar. Ahora copia completa de `Launcher` y `JUGAR` a `.tmp` y renombra, aborta antes
+  de instalar si el backup falla, comprueba el launcher nuevo, escribe `update_result.txt`
+  (OK/FAIL), limpia backups/instalador/script, reabre el launcher y devuelve codigo 1 en fallo.
+- Autoactualizacion del Launcher: no verificaba la copia ni reiniciaba tras fallo. Ahora compara
+  con `fc /b`, reintenta y, si falla, restaura el `.bak` y reabre el launcher.
+- Version: se rechaza un Launcher o instalador anterior a la version instalada.
+- Descarga: se rechaza antes de descargar si el tamano anunciado no coincide con el publicado.
+- Recuperacion: nuevo `UpdateRecovery.cs`; al arrancar el Launcher limpia backups/marcador
+  obsoletos de una actualizacion interrumpida y muestra el resultado (OK/FAIL) una sola vez.
+
+### Archivos modificados
+- Launcher/Pvz2Pc.Launcher/GitHubUpdater.cs
+- Launcher/Pvz2Pc.Launcher/LauncherSelfUpdate.cs
+- Launcher/Pvz2Pc.Launcher/OfficialInstallerTrust.cs
+- Launcher/Pvz2Pc.Launcher/UpdateDialog.xaml.cs
+- Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs
+- Launcher/Pvz2Pc.Launcher/UpdateRecovery.cs (nuevo)
+- Launcher/Pvz2Pc.Launcher.Tests/Program.cs
+- Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj
+
+### Pendiente
+- Descarga real de extremo a extremo desde GitHub con una Release nueva (no se publica nada).
+- Prueba en PC antiguo; corte de luz a mitad de extraccion (si el launcher queda danado hay
+  que volver a ejecutar el instalador).
+- El paquete publicado 0.3.9 en `D:\PVZ2PC\PUBLICAR` no se ha tocado; estas correcciones van en
+  la siguiente version.
+
+## Fases 1.5, 2 y 3 - Revision del actualizador, Ajustes por categorias y perfil grafico separado de FPS (2026-12-22)
+
+### FASE 1.5 - Revision final segura del actualizador
+- Revisados GitHubUpdater.cs, LauncherSelfUpdate.cs, OfficialInstallerTrust.cs, UpdatePayloadInspection.cs,
+  UpdateDialog.xaml(.cs), UpdateRecovery.cs y MainWindow.CheckUpdateRecovery.
+- Clasificacion Launcher/instalador por identidad PE (ProductName/FileDescription/OriginalFilename),
+  arquitectura PE x64 (0x8664 + PE32+), tamano y version; el nombre de archivo no decide.
+- SHA-256: se comprueba sobre el .part completo antes de renombrar; el .part se borra si falla o se cancela.
+- Downgrade: rechazado en la seleccion, el dialogo, StageInstallerAndApply y LauncherSelfUpdate.
+- Rollback: el script restaura Launcher y JUGAR completos desde .bak; Datos no se toca.
+- Mejora: si falla el backup de la autoactualizacion del Launcher, ahora reabre el ejecutable
+  actual (`start "" "%CURRENT%"`) en lugar de dejar al usuario sin ventana.
+- El resultado OK/FAIL se consume una sola vez (UpdateRecovery); un marcador reciente no toca backups.
+
+### FASE 2 - Ajustes organizados
+- Nuevo SettingsCatalog.cs: 8 categorias y 13 ajustes; busqueda sin tildes ni mayusculas por titulo,
+  descripcion, palabras clave, categoria y propiedades.
+- MainWindow.xaml: buscador, navegacion lateral de categorias, resumen de valores actuales y una
+  tarjeta por categoria; todos los controles existentes conservan su nombre.
+- MainWindow.xaml.cs: InitializeSettingsView, SelectSettingsCategory, ApplySettingsView,
+  UpdateSettingsSummary y UpdateRenderInfo; el buscador filtra filas y oculta categorias vacias.
+- Inventario: 14 propiedades de GameSettings; ActiveDataMod es un campo heredado sin uso ni UI;
+  el resto se cubre con las 13 entradas. WindowWidth/WindowHeight/MaximizeAfterBoot se editan con
+  el perfil grafico; el motor registrado y la carpeta de datos no viven en GameSettings.
+
+### FASE 3 - Perfil grafico y FPS independientes
+- Models.cs: ApplyPerformanceProfile ya no cambia FpsLimit; MatchingProfile compara solo VSync,
+  Maximized, Fullscreen, MaximizeAfterBoot, WindowWidth y WindowHeight.
+- Perfiles graficos distintos: Ultra (resolucion nativa, maximizada al arrancar, VSync), Alto
+  (1920x1080, maximiza tras arrancar, VSync), Medio (1280x720, VSync), Bajo (1024x576, VSync),
+  Muy bajo (1024x576, sin VSync).
+- Compatibilidad no destructiva: estado antiguo Alto (resolucion completa) conserva graficos como
+  Ultra y su FPS; antiguo Bajo (1280x720) conserva graficos como Medio y su FPS; Muy bajo antiguo
+  sigue siendo Muy bajo; Ultra antiguo sigue Ultra.
+- GameSettings.AppendEngineSettings escribe [video], [game], [mods], [log] y [cpu] de config.ini;
+  MainWindow lo usa. Motor: fps_limit admite cualquier entero positivo (config.cpp, Kind::kFps);
+  frame_limiter limita a min(fps_limit, refresco del monitor) con VSync. 144 es un limite valido,
+  pero no garantizado: exige monitor de 144 Hz y un PC que lo alcance (medido antes: 119,9 FPS a
+  120 en el PC de referencia).
+- UI: combo de FPS con nota honesta; Personalizado deshabilitado como opcion manual; cambiar FPS
+  no cambia el perfil.
+- Pruebas: secciones 1-10 actualizadas (Ultra+144, Alto+144, JSON, config.ini, estados antiguos),
+  seccion 19 (catalogo y buscador) y seccion 20 (descarga cancelada sin .part).
+
+### Archivos modificados / nuevos
+- Launcher/Pvz2Pc.Launcher/Models.cs
+- Launcher/Pvz2Pc.Launcher/SettingsCatalog.cs (nuevo)
+- Launcher/Pvz2Pc.Launcher/MainWindow.xaml
+- Launcher/Pvz2Pc.Launcher/MainWindow.xaml.cs
+- Launcher/Pvz2Pc.Launcher/LauncherSelfUpdate.cs
+- Launcher/Pvz2Pc.Launcher.Tests/Program.cs
+- Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj
+
+### Pruebas ejecutadas
+- `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release --nologo -v:minimal`
+  -> compilacion correcta, 0 advertencias, 0 errores, exit 0.
+- `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release`
+  -> ALL PASS, exit 0.
+- Captura local con `--captura --pestana Ajustes` y `PVZ2PC_DATA_ROOT` temporal: se ve la nueva
+  pestana; con un state.json temporal Ultra+144 se muestra «Perfil grafico: Ultra · Limite de FPS:
+  144» y el state.json guardado conserva Ultra y 144.
+
+### Pendiente
+- Descarga real desde GitHub, instalador autentico e interrupcion forzada (requieren autorizacion/Release).
+- Prueba en PC antiguo y clic real en las demas categorias (no se automatizo el clic).
+- No se ha tocado GitHub, PUBLICAR ni instalaciones reales. Version sin cambiar (0.3.9).

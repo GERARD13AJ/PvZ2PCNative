@@ -19,6 +19,8 @@
  * It never changes behaviour: the crash still happens and still reaches WER.
  */
 
+#include <stddef.h>
+
 #if defined(_WIN32)
 
 #define WIN32_LEAN_AND_MEAN
@@ -27,113 +29,129 @@
 #include <dbghelp.h>
 
 #include <atomic>
-#include <cstdio>
+#include <cstdint>
+#include <cstring>
 
-#include <pvz2native/diagnostics/event_log.h>
+#include <pvz2native/diagnostics/crash_handler.h>
 
 namespace {
 
-const char *state_name(DWORD s) {
-    switch (s) {
-        case MEM_COMMIT: return "committed";
-        case MEM_RESERVE: return "reserved, NOT committed";
-        case MEM_FREE: return "free (never allocated or already released)";
-        default: return "?";
-    }
+using MiniDumpWriteDumpFn = BOOL(WINAPI *)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE,
+                                           PMINIDUMP_EXCEPTION_INFORMATION,
+                                           PMINIDUMP_USER_STREAM_INFORMATION,
+                                           PMINIDUMP_CALLBACK_INFORMATION);
+
+HMODULE g_dbghelp = nullptr;
+MiniDumpWriteDumpFn g_write_dump = nullptr;
+char g_event_log_path[MAX_PATH]{};
+std::uint32_t g_session_id = 0;
+
+void append_char(char *out, std::size_t cap, std::size_t &length, char value) {
+    if (length + 1 >= cap) return;
+    out[length++] = value;
 }
 
-void describe_memory(const char *what, const void *addr) {
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (VirtualQuery(addr, &mbi, sizeof(mbi)) == 0) {
-        std::printf("pvz2: [CRASH]   %s %p: VirtualQuery failed\n", what, addr);
-        return;
+void append_text(char *out, std::size_t cap, std::size_t &length, const char *text) {
+    while (*text != '\0') append_char(out, cap, length, *text++);
+}
+
+void append_decimal(char *out, std::size_t cap, std::size_t &length, unsigned value,
+                    unsigned width) {
+    char digits[10];
+    for (unsigned i = 0; i < width; ++i) {
+        digits[width - i - 1] = static_cast<char>('0' + value % 10);
+        value /= 10;
     }
-    /* Size of the whole reservation this address belongs to. */
-    SIZE_T reservation = 0;
-    if (mbi.State != MEM_FREE && mbi.AllocationBase != nullptr) {
-        const char *p = static_cast<const char *>(mbi.AllocationBase);
-        MEMORY_BASIC_INFORMATION r{};
-        while (VirtualQuery(p, &r, sizeof(r)) != 0 && r.AllocationBase == mbi.AllocationBase) {
-            reservation += r.RegionSize;
-            p += r.RegionSize;
-        }
-    }
-    std::printf("pvz2: [CRASH]   %s %p: %s, protect=0x%lx, region %p+0x%zx, reservation base %p "
-                "size %zu MiB%s\n",
-                what, addr, state_name(mbi.State), (unsigned long)mbi.Protect, mbi.BaseAddress,
-                (size_t)mbi.RegionSize, mbi.AllocationBase, (size_t)(reservation >> 20),
-                reservation == (SIZE_T)128 * 1024 * 1024 ? " (= a dynarmic code cache)" : "");
+    for (unsigned i = 0; i < width; ++i) append_char(out, cap, length, digits[i]);
+}
+
+void append_hex(char *out, std::size_t cap, std::size_t &length, std::uint32_t value) {
+    static const char digits[] = "0123456789abcdef";
+    for (int shift = 28; shift >= 0; shift -= 4)
+        append_char(out, cap, length, digits[(value >> shift) & 0xFu]);
+}
+
+bool make_dump_path(char *out, std::size_t cap, unsigned attempt) {
+    SYSTEMTIME time{};
+    GetLocalTime(&time);
+    char name[80]{};
+    std::size_t name_length = 0;
+    append_text(name, sizeof(name), name_length, "crash_");
+    append_hex(name, sizeof(name), name_length, g_session_id);
+    append_char(name, sizeof(name), name_length, '_');
+    append_decimal(name, sizeof(name), name_length, time.wYear, 4);
+    append_decimal(name, sizeof(name), name_length, time.wMonth, 2);
+    append_decimal(name, sizeof(name), name_length, time.wDay, 2);
+    append_char(name, sizeof(name), name_length, '_');
+    append_decimal(name, sizeof(name), name_length, time.wHour, 2);
+    append_decimal(name, sizeof(name), name_length, time.wMinute, 2);
+    append_decimal(name, sizeof(name), name_length, time.wSecond, 2);
+    append_char(name, sizeof(name), name_length, '_');
+    append_decimal(name, sizeof(name), name_length, time.wMilliseconds, 3);
+    append_char(name, sizeof(name), name_length, '_');
+    append_decimal(name, sizeof(name), name_length, GetCurrentProcessId(), 10);
+    append_char(name, sizeof(name), name_length, '_');
+    append_decimal(name, sizeof(name), name_length, attempt, 2);
+    append_text(name, sizeof(name), name_length, ".dmp");
+    append_char(name, sizeof(name), name_length, '\0');
+    const char *separator = nullptr;
+    for (const char *p = g_event_log_path; *p != '\0'; ++p)
+        if (*p == '\\' || *p == '/') separator = p;
+    const std::size_t directory_length =
+        separator != nullptr ? static_cast<std::size_t>(separator - g_event_log_path + 1) : 0;
+    if (directory_length + name_length > cap) return false;
+    if (directory_length != 0) std::memcpy(out, g_event_log_path, directory_length);
+    std::memcpy(out + directory_length, name, name_length);
+    return true;
 }
 
 void write_minidump(EXCEPTION_POINTERS *ep) {
-    typedef BOOL(WINAPI * MiniDumpWriteDumpFn)(HANDLE, DWORD, HANDLE, MINIDUMP_TYPE,
-                                               PMINIDUMP_EXCEPTION_INFORMATION,
-                                               PMINIDUMP_USER_STREAM_INFORMATION,
-                                               PMINIDUMP_CALLBACK_INFORMATION);
-    HMODULE dbghelp = LoadLibraryA("dbghelp.dll");
-    if (dbghelp == nullptr) return;
-    auto write_dump =
-        reinterpret_cast<MiniDumpWriteDumpFn>(GetProcAddress(dbghelp, "MiniDumpWriteDump"));
-    if (write_dump == nullptr) return;
-    SYSTEMTIME t;
-    GetLocalTime(&t);
-    char name[64];
-    std::snprintf(name, sizeof(name), "crash_%04u%02u%02u_%02u%02u%02u.dmp", t.wYear, t.wMonth,
-                  t.wDay, t.wHour, t.wMinute, t.wSecond);
-    HANDLE f = CreateFileA(name, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
-                           nullptr);
-    if (f == INVALID_HANDLE_VALUE) return;
-    MINIDUMP_EXCEPTION_INFORMATION info{};
-    info.ThreadId = GetCurrentThreadId();
-    info.ExceptionPointers = ep;
-    info.ClientPointers = FALSE;
-    const BOOL ok = write_dump(GetCurrentProcess(), GetCurrentProcessId(), f,
-                               (MINIDUMP_TYPE)(MiniDumpNormal | MiniDumpWithThreadInfo |
-                                               MiniDumpWithUnloadedModules),
-                               &info, nullptr, nullptr);
-    CloseHandle(f);
-    std::printf("pvz2: [CRASH]   minidump %s %s\n", name, ok ? "written" : "FAILED");
+    if (g_write_dump == nullptr || ep == nullptr || ep->ExceptionRecord == nullptr) return;
+    pvz2_crash_dump_metadata metadata{};
+    metadata.version = 1;
+    metadata.session_id = g_session_id;
+    metadata.exception_code = ep->ExceptionRecord->ExceptionCode;
+    metadata.thread_id = GetCurrentThreadId();
+    metadata.exception_address =
+        reinterpret_cast<std::uintptr_t>(ep->ExceptionRecord->ExceptionAddress);
+    std::memcpy(metadata.event_log_path, g_event_log_path, sizeof(metadata.event_log_path));
+    pvz2_guest_trace_crash_snapshot(&metadata.world_keys);
+
+    MINIDUMP_EXCEPTION_INFORMATION exception_info{};
+    exception_info.ThreadId = metadata.thread_id;
+    exception_info.ExceptionPointers = ep;
+    exception_info.ClientPointers = FALSE;
+    MINIDUMP_USER_STREAM user_stream{};
+    user_stream.Type = static_cast<MINIDUMP_STREAM_TYPE>(LastReservedStream + 1);
+    user_stream.BufferSize = static_cast<ULONG>(sizeof(metadata));
+    user_stream.Buffer = &metadata;
+    MINIDUMP_USER_STREAM_INFORMATION user_stream_info{};
+    user_stream_info.UserStreamCount = 1;
+    user_stream_info.UserStreamArray = &user_stream;
+
+    for (unsigned attempt = 0; attempt < 16; ++attempt) {
+        char path[MAX_PATH];
+        if (!make_dump_path(path, sizeof(path), attempt)) return;
+        HANDLE file = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) {
+            const DWORD error = GetLastError();
+            if (error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS) continue;
+            return;
+        }
+        g_write_dump(GetCurrentProcess(), GetCurrentProcessId(), file,
+                     static_cast<MINIDUMP_TYPE>(MiniDumpNormal | MiniDumpWithThreadInfo |
+                                                MiniDumpWithUnloadedModules),
+                     &exception_info, &user_stream_info, nullptr);
+        CloseHandle(file);
+        return;
+    }
 }
 
 LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
     static volatile LONG entered = 0;
     if (InterlockedExchange(&entered, 1) != 0) return EXCEPTION_CONTINUE_SEARCH;
-    const EXCEPTION_RECORD *er = ep->ExceptionRecord;
-    std::printf("pvz2: [CRASH] host exception 0x%08lx at %p on thread %lu\n",
-                (unsigned long)er->ExceptionCode, er->ExceptionAddress,
-                (unsigned long)GetCurrentThreadId());
-    pvz2_event_log_printf("CRASH", "host_exception", "code=0x%08lx address=%p thread=%lu",
-                          (unsigned long)er->ExceptionCode, er->ExceptionAddress,
-                          (unsigned long)GetCurrentThreadId());
-    if (er->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && er->NumberParameters >= 2) {
-        const ULONG_PTR kind = er->ExceptionInformation[0];
-        const void *target = reinterpret_cast<const void *>(er->ExceptionInformation[1]);
-        std::printf("pvz2: [CRASH]   access violation: %s of %p\n",
-                    kind == 0 ? "read" : kind == 1 ? "write" : kind == 8 ? "EXECUTE" : "?", target);
-        describe_memory("target", target);
-    }
-    describe_memory("instruction", er->ExceptionAddress);
-#if defined(_M_X64)
-    const CONTEXT *cx = ep->ContextRecord;
-    std::printf("pvz2: [CRASH]   rip=%p rsp=%p rbp=%p rax=%p rcx=%p rdx=%p r15=%p\n",
-                (void *)cx->Rip, (void *)cx->Rsp, (void *)cx->Rbp, (void *)cx->Rax,
-                (void *)cx->Rcx, (void *)cx->Rdx, (void *)cx->R15);
-    /* The return address on top of the stack: for a jump/call into a bad
-     * page this is usually the JIT code (or host code) that made it. */
-    if (cx->Rsp != 0) {
-        MEMORY_BASIC_INFORMATION mbi{};
-        if (VirtualQuery((const void *)cx->Rsp, &mbi, sizeof(mbi)) != 0 && mbi.State == MEM_COMMIT) {
-            const void *ret = *reinterpret_cast<void *const *>(cx->Rsp);
-            std::printf("pvz2: [CRASH]   [rsp] = %p\n", ret);
-            describe_memory("[rsp]", ret);
-        }
-    }
-#endif
-    std::fflush(stdout);
-    pvz2_event_log_footer("crash");
-    pvz2_event_log_flush();
     write_minidump(ep);
-    std::fflush(stdout);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -189,8 +207,23 @@ LONG WINAPI crash_vectored(EXCEPTION_POINTERS *ep) {
 }  // namespace
 
 extern "C" void pvz2_install_crash_handler(void) {
+    g_dbghelp = LoadLibraryA("dbghelp.dll");
+    if (g_dbghelp != nullptr)
+        g_write_dump =
+            reinterpret_cast<MiniDumpWriteDumpFn>(GetProcAddress(g_dbghelp, "MiniDumpWriteDump"));
     AddVectoredExceptionHandler(1, crash_vectored);
     SetUnhandledExceptionFilter(crash_filter);
+}
+
+extern "C" void pvz2_crash_set_event_log_path(const char *path, std::uint32_t session_id) {
+    g_event_log_path[0] = '\0';
+    if (path != nullptr) {
+        std::size_t length = 0;
+        while (length + 1 < sizeof(g_event_log_path) && path[length] != '\0') ++length;
+        std::memcpy(g_event_log_path, path, length);
+        g_event_log_path[length] = '\0';
+    }
+    g_session_id = session_id;
 }
 
 /* base = nullptr unregisters the window. */
@@ -202,6 +235,19 @@ extern "C" void pvz2_crash_set_fastmem_window(const void *base, size_t size) {
     }
     g_fastmem_hi.store(static_cast<const char *>(base) + size, std::memory_order_release);
     g_fastmem_lo.store(static_cast<const char *>(base), std::memory_order_release);
+}
+
+extern "C" int pvz2_crash_write_test_dump(const char *path) {
+    if (path == nullptr || path[0] == '\0' || g_write_dump == nullptr) return 0;
+    HANDLE f = CreateFileA(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return 0;
+    const BOOL ok = g_write_dump(GetCurrentProcess(), GetCurrentProcessId(), f,
+                                 (MINIDUMP_TYPE)(MiniDumpNormal | MiniDumpWithThreadInfo |
+                                                 MiniDumpWithUnloadedModules),
+                                 nullptr, nullptr, nullptr);
+    CloseHandle(f);
+    return ok ? 1 : 0;
 }
 
 #else

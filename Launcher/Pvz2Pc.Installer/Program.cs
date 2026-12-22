@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace Pvz2Pc.Installer;
 
-/* Installer for PvZ2 PC Native (0.3.6 Alfa).
+/* Installer for PvZ2 PC Native (0.3.9 Alfa).
  *
  * Everything goes into ONE folder the player picks: Launcher\, JUGAR\ (engine),
  * licences, and Datos\ (downloaded game, profiles, saves, logs -- see
@@ -22,12 +22,25 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        /* Unattended mode for tests and scripts: --instalar-en <folder>. No shortcuts. */
-        if (args.Length == 2 && args[0] == "--instalar-en")
+        /* Unattended mode for tests, scripts and self-updates:
+         *   --instalar-en <folder> [--abrir] */
+        if (args.Length >= 2 && args[0] == "--instalar-en")
         {
+            bool launchAfter = args.Length >= 3 && string.Equals(args[2], "--abrir", StringComparison.OrdinalIgnoreCase);
             try
             {
-                InstallerWindow.Install(Path.GetFullPath(args[1]), false, false, new Progress<(double, string)>());
+                string target = Path.GetFullPath(args[1]);
+                InstallerWindow.Install(target, false, false, new Progress<(double, string)>());
+                if (launchAfter)
+                {
+                    string exe = Path.Combine(target, "Launcher", "PVZ2 PC Native Launcher.exe");
+                    if (File.Exists(exe))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+                        {
+                            UseShellExecute = true,
+                            WorkingDirectory = Path.GetDirectoryName(exe)!
+                        });
+                }
                 return 0;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -44,7 +57,7 @@ public static class Program
 public sealed class InstallerWindow : Window
 {
     private const string ProductName = "PvZ 2 PC Native";
-    private const string Version = "0.3.6 Alfa";
+    private const string Version = "0.3.9 Alfa";
     private static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x24, 0x18));
     private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x33, 0x22));
     private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0xF7, 0xC8, 0x44));

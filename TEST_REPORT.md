@@ -1730,3 +1730,90 @@ Resultados:
 - NO PROBADO: búsqueda completa por todos los discos y su cancelación en la UI.
 - NO PROBADO: inyección de fallos (permisos, archivo corrupto a mitad, reinicio fallido) — la lógica de copia con reintento y restauración desde `.bak` está implementada, pero no se forzó.
 - Instalación habitual (`D:\PVZ2PC\JUGAR`, perfiles, partidas, logs): no modificada.
+
+
+## T-MISION-MAESTRA-2026-12-19 — Distribución 0.3.6-alfa definitiva y GitHub oficial
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación motor `pvz2native` (M0.8.67) | PASS | `compile-msvc.bat` exit 0; SHA-256 `7561fafd29100c606ea61676bdf031196d543abaa5a94384d1dfab39b32cde38` |
+| Compilación Launcher Release + publish self-contained | PASS | 0 errores / 0 advertencias; SHA-256 `aa6a7a4824e7e83f554ac0699e1a7136e18a400b9495229d4dd90a5a4d71b45e` |
+| Tests unitarios Launcher (incl. `GitHubUpdater`) | PASS | `dotnet run` Release → `ALL PASS` (exit 0) |
+| Tests unitarios Python | PASS | `python -m unittest discover -s tools/tests` → `Ran 84 tests in 0.875s — OK` |
+| Dependencias PE (`dumpbin /dependents`) | PASS | `z.dll`, `MSVCP140.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll` presentes en `JUGAR\` |
+| Backup mirror `GERARD13AJ/PvZ-2-RE` | PASS | `git fsck --full` sin errores; asset SHA-256 coincide con `digest` |
+| Instalación limpia desde cero | PASS | `Instalar_PvZ2PCNative_0.3.6-alfa.exe --instalar-en DESARROLLO\pruebas\INSTALADOR_0.3.6_DEFINITIVO` exit 0 |
+| Verificación de manifiesto instalado | PASS | `MANIFIESTO_SHA256.json`: 28/28 archivos coinciden (0 discrepancias) |
+| Actualización encima conserva `Datos\` | PASS | `Datos\prueba_conservacion.txt` intacto tras reinstalar (exit 0) |
+| Capturas Launcher instalado (`Inicio`/`Ajustes`/`Mods`) | PASS | `--captura` exit 0 en las 3 pestañas; muestra `v0.3.6 Alfa` y selector de canal |
+| Verificación PE motor + `M0.8.67` + `herramientas/*.py` | PASS | PE x64 (`0x8664`), `M0.8.67 (build m0867)` y `repeat_flood` presentes, 4 scripts compilan |
+| Auditoría cero código fuente en `GERARD13AJ/PvZ2PCNative` | PASS | 27 archivos públicos (docs, capturas, licencias, manifest); 0 `.c/.cpp/.h/.cs/.csproj/.sln/.obb/.so/.apk` |
+| Prueba física en PC antiguo/modesto (padre) | PENDIENTE | Sin acceso físico a ese equipo en esta sesión |
+| Eliminación de `GERARD13AJ/PvZ-2-RE` | PENDIENTE APROBACIÓN | Requiere aprobación explícita del usuario (y permiso `delete_repo` / eliminación manual en GitHub) |
+
+## T-UPDATE-2026-12-20 — Separación Launcher/instalador oficial y verificación de procedencia
+
+Ámbito aislado: `D:\PVZ2PC\DESARROLLO\pruebas\FIX_UPDATE_20261220`; binarios reales de `D:\PVZ2PC\PUBLICAR` copiados o leídos sin modificarlos. Logs completos en `D:\PVZ2PC\DESARROLLO\pruebas\FIX_UPDATE_20261220\logs\`.
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación Launcher Release | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release --no-incremental` → 0 advertencias, 0 errores, exit 0 |
+| Tests unitarios Launcher (incl. sección 17) | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → `ALL PASS`, exit 0 |
+| Publicación aislada single-file win-x64 | PASS | `dotnet publish ... -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o ...\launcher_publish` exit 0; 140.280.968 B; SHA-256 `a4f4f1def2f8057b90f1896f0a2ccf14be3910106ea83a7fd5f7ef1a6e02fdb8` |
+| Matriz real de clasificación/verificación (arnés) | PASS | 26 comprobaciones `PASS`, `HARNESS ALL PASS`: Launcher 0.3.7/0.3.8, Instalador 0.3.7/0.3.8, modificado mismo tamaño, añadido 1 byte, EXE desconocido, hash/tamaño/versión incorrectos, Launcher como instalador |
+| Selección manual instalador oficial 0.3.8 sobre paquete 0.3.7 aislado | PASS | Mismo pipeline que el botón manual vía `--update-file-test`: `INSTALLER_STAGED`, `TRUST_STATUS=Verified` (catálogo), hash `8600df5f…`; instalado Launcher `2268b7a1…`, motor `eb4e2c95…`, `z.dll` `58a5c811…`; `Launcher.bak` y script eliminados; 5 marcadores de `Datos` intactos |
+| Selección manual instalador oficial 0.3.7 sobre paquete 0.3.7 aislado | PASS | `INSTALLER_STAGED`, `TRUST_STATUS=Verified` (catálogo), hash `5ac0e26b…`; Launcher instalado `d9c8a1e3…`, versión 0.3.7; 5 marcadores de `Datos` intactos |
+| EXE modificado (instalador 0.3.8, mismo tamaño, 1 byte alterado) | PASS | Rechazado exit 2, `TRUST_STATUS=HashMismatch`, `RESULT=REJECTED`; Launcher del paquete sin cambios; sin staging ni rollback; marcadores intactos |
+| EXE desconocido (notepad.exe renombrado como instalador) | PASS | Rechazado exit 1, `KIND=Unknown`, `RESULT=REJECTED`; Launcher del paquete sin cambios; marcadores intactos |
+| Identidad incorrecta | PASS | Launcher 0.3.8 renombrado como instalador se clasifica como Launcher (`KIND=Launcher`, `LAUNCHER_STAGED`) y sigue autoactualización; `VerifyInstallerFile` rechaza identidad Launcher para instalador y el EXE desconocido se rechaza por identidad |
+| Launcher 0.3.7 y Launcher 0.3.8 como Launcher | PASS | Ambos `KIND=Launcher`, `RESULT=LAUNCHER_STAGED`; Launcher final `d9c8a1e3…` y `2268b7a1…` respectivamente; 5 marcadores de `Datos` intactos en cada caso |
+| Conservación de Datos/partidas/perfiles/mods/configs/logs | PASS | En los 7 casos aislados (A–G) permanecen intactos: `Datos\marca_datos.txt`, `Datos\Profiles\perfil_prueba\save.dat`, `Datos\Mods\mod_prueba\mod.json`, `Datos\Sessions\log_prueba.log`, `Datos\config.ini` |
+| Copias de seguridad y rollback | PASS | `Launcher.bak` se crea antes de instalar y se elimina tras éxito; rollback restaura Launcher si el instalador falla; el script reintenta hasta 4 veces el instalador ya verificado ante bloqueo transitorio antes de rollback |
+| Integración completa repetida | PASS | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File ...\run_integration.ps1` → `RESULT: ALL PASS`, exit 0 en dos ejecuciones consecutivas (20 comprobaciones cada una) |
+| GitHub / PUBLICAR / instalación real | PASS (sin cambios) | No se publicó nada en GitHub; no se modificaron Releases ni `D:\PVZ2PC\PUBLICAR`; no se tocó la instalación real ni las partidas; solo procesos de prueba propios cerrados |
+| Clic real de ratón/teclado en la ventana WPF | NO PROBADO | La selección manual se demostró invocando el mismo pipeline de clasificación, verificación y staging usado por el botón de selección manual (`--update-file-test`), sin automatizar el diálogo WPF |
+| Descarga real de extremo a extremo desde GitHub de 0.3.8 | NO PROBADO | 0.3.8 no está publicada en GitHub; la lógica de asset exacto, digest y versión se validó con pruebas unitarias y JSON simulado |
+
+Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d11ddeabe792d8118e7b67e9d1eb`; Launcher 0.3.8 `2268b7a1ea05f0cde2afa0ade148e4bb6d972c4b0e9090fac56b7894e7d07409`; Instalador 0.3.7 `5ac0e26bfb9faecd159769020e4a9bf9f504629cd94b405c8376e3284e508c3c` (203.744.392 B); Instalador 0.3.8 `8600df5f3f5f76ae5a988c5780b9a4a9c7468cdacbeed463cd2e2d0f091f28d2` (201.737.352 B).
+
+## T-UPDATE-2026-12-21 — Fase 1: auditoría del sistema de actualizaciones del Launcher
+
+Ámbito aislado: `D:\PVZ2PC\DESARROLLO\pruebas\FASE1_SCRIPT_TEST` (paquetes simulados; instalador y launcher simulados con un stub local). No se tocó `D:\PVZ2PC\PUBLICAR`, GitHub, ni ninguna instalación real.
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Compilación Launcher Release | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release --no-incremental` → 0 advertencias, 0 errores, exit 0 |
+| Tests unitarios Launcher (sección 18 nueva) | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → `ALL PASS`, exit 0 |
+| Catálogo de confianza con instalador 0.3.9 | PASS | hash `20191df231c1b84ddc05d36e2c0dbbf3bb218717aa8337177196e9ef14c71563`, 201.548.936 B |
+| Notas de Release con dos hashes (zip + instalador) | PASS | se elige el hash de la línea del instalador; digest distinto → rechazado por conflicto; cuerpo ambiguo sin nombre → rechazado |
+| Rechazo de versión anterior (instalador 0.3.8 y Launcher 0.3.8 reales sobre 0.3.9) | PASS | motivo «anterior a la instalada (0.3.9-alfa)»; el Launcher 0.3.9 real se acepta |
+| Script de actualización real ejecutado (escenario OK) | PASS | `cmd /c apply_installer_update.cmd` exit 0; `update_result.txt`=OK; `installed_ok.txt` presente; `Launcher.bak`, `JUGAR.bak`, marcador, instalador y script eliminados; `Datos\partida.dat` intacto |
+| Script de actualización real ejecutado (instalador falla tras romper Launcher y JUGAR) | PASS | exit 1; `update_result.txt`=FAIL; `Launcher` y `JUGAR` restaurados desde backup (sin `installed_ok.txt`); backups, marcador y script eliminados; `Datos` intacto |
+| Integración del script (20 comprobaciones) | PASS | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File run_script_test.ps1` → `SCRIPT TEST ALL PASS`, exit 0; log en `FASE1_SCRIPT_TEST\script_test.log` |
+| Recuperación de actualización interrumpida (marcador antiguo, resultado OK/FAIL) | PASS | `UpdateRecovery.RecoverOnStartup`: marcador reciente no toca nada; marcador antiguo limpia backups y avisa; OK/FAIL se muestran una vez |
+| Diálogo WPF de actualización (clic real) | NO PROBADO | la UI no se abrió en esta sesión; los cambios están cubiertos por tests y por la ejecución real del script generado |
+| Descarga real desde GitHub Releases y corte de luz a mitad de instalación | NO PROBADO | no hay Release nueva publicada; el corte de luz a mitad de extracción requiere reejecutar el instalador |
+
+## T-UPDATE-2026-12-22 — Fases 1.5, 2 y 3: actualizador, Ajustes y perfiles/FPS
+
+Ámbito: solo código fuente y pruebas locales. No se tocó GitHub, `D:\PVZ2PC\PUBLICAR`, ninguna instalación real ni las partidas del usuario.
+
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Revisión FASE 1.5 del actualizador (clasificación, SHA-256, x64, tamaño, versión, downgrade, rollback, Datos, recuperación, resultado único) | PASS (revisión + tests) | Código revisado; pruebas de catálogo/confianza, downgrade, scripts y recuperación en la sección 18; nueva prueba de descarga interrumpida (sección 20) |
+| Descarga cancelada no deja `.part` ni instalador final | PASS | `GitHubUpdater.DownloadAndVerifyInstallerAsync` con flujo HTTP interrumpido → excepción capturada y `Directory.GetFiles(staging).Length == 0` (sección 20) |
+| Autoactualización con fallo de backup reabre el Launcher actual | PASS (script) | `BuildUpdaterScript` contiene `echo backup_failed & start "" "%CURRENT%"`; probado en test unitario |
+| Compilación Launcher Release | PASS | `dotnet build Launcher/Pvz2Pc.Launcher/Pvz2Pc.Launcher.csproj -c Release --nologo -v:minimal` → 0 advertencias, 0 errores, exit 0 |
+| Tests unitarios | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` → `ALL PASS`, exit 0 |
+| Ultra + 60/120/144 FPS, Alto + 144, Medio + 120, Bajo + 60, Muy bajo + 144 | PASS | Cada combinación conserva perfil y FPS (`profile=... fps=...`), sección 1-3 |
+| Cambiar FPS no cambia el perfil ni genera Personalizado | PASS | Ultra con 30/60/120/144 FPS sigue Ultra; Personalizado solo aparece al cambiar un valor gráfico (sección 3-4) |
+| Cinco perfiles con gráficos distintos | PASS | 5 firmas distintas de VSync/maximizada/pantalla completa/maximize_after_boot/tamaño (sección 5) |
+| Persistencia y compatibilidad de estados antiguos | PASS | JSON round-trip Ultra+144; legado Alto/Ultra/Bajo/Muy bajo conserva gráficos y FPS sin migración destructiva (sección 8-9) |
+| `config.ini` recibe los valores correctos | PASS | Ultra+144 → `fps_limit = 144`, `vsync = 1`, `maximized = 1`, sin `width/height`; Alto+144 → `width = 1920`, `height = 1080`, `maximize_after_boot = 1`, `fps_limit = 144`, `resource_overlay`, log y fastmem (sección 10) |
+| Catálogo de Ajustes cubre todas las propiedades visibles de `GameSettings` | PASS | 13 entradas / 8 categorías; `ActiveDataMod` es campo heredado sin uso ni UI; `missing=` vacío (sección 19) |
+| Buscador encuentra todos los ajustes | PASS | 13/13 por título; búsquedas por palabras clave (`fps 144`, `monedas`, `cursor`, `perfil`, `vsync`, `maximizada`, `pantalla completa`, `fastmem`, `idioma`, `registro detallado`, `canal beta`, `motor registrado`, `carpeta datos`), sin tildes ni mayúsculas; consulta desconocida → 0 (sección 19) |
+| Captura local de la nueva pestaña Ajustes | PASS (vista básica) | `--captura --pestana Ajustes` con `PVZ2PC_DATA_ROOT` temporal, exit 0; imagen revisada: buscador, 8 categorías, resumen de valores actuales y tarjeta de Gráficos. Con `state.json` temporal Ultra+144: resumen «Perfil gráfico: Ultra · Límite de FPS: 144», `SAVED_PROFILE=Ultra SAVED_FPS=144` |
+| Clic real en categorías/buscador y cambio de combos en la ventana WPF | NO PROBADO | la captura muestra la vista inicial; la lógica de búsqueda y perfiles está cubierta por tests, pero no se automatizó el clic real |
+| Descarga real desde GitHub, instalador auténtico, corte de luz y PC antiguo | NO PROBADO | requieren autorización/Release o hardware no disponible; no se inventa que estén superadas |
+| GitHub / PUBLICAR / instalación real / datos del usuario | PASS (sin cambios) | No se publicó nada, no se modificó GitHub ni `D:\PVZ2PC\PUBLICAR`, no se instaló ni ejecutó el juego sobre datos reales; las capturas usaron una carpeta temporal borrada al terminar |
+

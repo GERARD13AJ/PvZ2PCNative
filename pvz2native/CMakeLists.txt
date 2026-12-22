@@ -38,6 +38,35 @@ if(NOT MSVC)
     target_compile_options(pvz2native PRIVATE -O3 -fno-strict-aliasing)
 endif()
 
+if(PVZ2NATIVE_BUILD_DIAGNOSTIC_TESTS)
+    add_executable(pvz2native_event_log_tests
+        tests/event_log_tests.cpp
+        src/diagnostics/event_log.cpp
+        src/diagnostics/sha256.cpp
+    )
+    target_include_directories(pvz2native_event_log_tests PRIVATE include/)
+    target_compile_definitions(pvz2native_event_log_tests PRIVATE PVZ2_EVENT_LOG_TESTING)
+    set_target_properties(pvz2native_event_log_tests PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+    )
+    add_test(
+        NAME pvz2native_event_log_tests
+        COMMAND pvz2native_event_log_tests "${CMAKE_CURRENT_BINARY_DIR}/event-log-test-output"
+    )
+    if(WIN32)
+        add_executable(pvz2native_crash_handler_tests
+            tests/crash_handler_tests.cpp
+            src/diagnostics/crash_handler.cpp
+        )
+        target_include_directories(pvz2native_crash_handler_tests PRIVATE include/)
+        set_target_properties(pvz2native_crash_handler_tests PROPERTIES
+            CXX_STANDARD 20
+            CXX_STANDARD_REQUIRED ON
+        )
+        add_test(NAME pvz2native_crash_handler_tests COMMAND pvz2native_crash_handler_tests)
+    endif()
+endif()
 
 # Link the MinGW runtime statically so the .exe runs on a machine that has no
 # toolchain installed. Everything else here is already static (SDL_STATIC is

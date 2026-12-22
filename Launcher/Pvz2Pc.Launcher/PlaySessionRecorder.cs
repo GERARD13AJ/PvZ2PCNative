@@ -11,9 +11,8 @@ namespace Pvz2Pc.Launcher;
  * copy is listed in <session>/guardados/indice.tsv. tools/worldkeys_save_diff.py
  * compares two copies field by field.
  *
- * When the game exits, the engine's event log (log.log, and log.prev.log when it
- * was rotated during this session) is copied from the runtime folder into the
- * session folder, so a later launch cannot overwrite it.
+ * When the game exits, all uniquely named event-log parts and matching crash
+ * dumps are copied from the runtime folder into the session folder.
  *
  * Read-only towards the game: the recorder only copies files. */
 internal sealed class PlaySessionRecorder : IDisposable
@@ -118,20 +117,40 @@ internal sealed class PlaySessionRecorder : IDisposable
         }
     }
 
-    /* Copies log.log (and log.prev.log if it was written during this session). */
+    private static bool IsEventLogName(string name) =>
+        name.Equals("log.log", StringComparison.OrdinalIgnoreCase) ||
+        name.Equals("log.prev.log", StringComparison.OrdinalIgnoreCase) ||
+        (name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) &&
+         Path.GetExtension(name).Equals(".log", StringComparison.OrdinalIgnoreCase));
+
+    private static string[] EventLogFiles(string directory)
+    {
+        var files = new List<string>();
+        foreach (string path in Directory.EnumerateFiles(directory))
+            if (IsEventLogName(Path.GetFileName(path)))
+                files.Add(path);
+        files.Sort(StringComparer.OrdinalIgnoreCase);
+        return files.ToArray();
+    }
+
+    /* Archives every part for this run without replacing an earlier copy. */
     public static string? ArchiveEventLog(string runtimeDirectory, string sessionDirectory, DateTime sessionStartUtc)
     {
         string? copied = null;
-        foreach (string name in new[] { "log.prev.log", "log.log" })
+        var sessionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string source in EventLogFiles(runtimeDirectory))
         {
             try
             {
-                string source = Path.Combine(runtimeDirectory, name);
                 if (!File.Exists(source) || File.GetLastWriteTimeUtc(source) < sessionStartUtc)
                     continue;
+                string name = Path.GetFileName(source);
                 string target = Path.Combine(sessionDirectory, name);
-                File.Copy(source, target, overwrite: true);
-                copied = target;
+                if (!File.Exists(target))
+                    File.Copy(source, target, overwrite: false);
+                copied ??= target;
+                if (name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) && name.Length >= 12)
+                    sessionIds.Add(name.Substring(4, 8));
             }
             catch (IOException)
             {
@@ -140,13 +159,34 @@ internal sealed class PlaySessionRecorder : IDisposable
             {
             }
         }
+
+        foreach (string sessionId in sessionIds)
+        {
+            foreach (string source in Directory.EnumerateFiles(runtimeDirectory, $"crash_{sessionId}_*.dmp"))
+            {
+                try
+                {
+                    if (File.GetLastWriteTimeUtc(source) < sessionStartUtc)
+                        continue;
+                    string target = Path.Combine(sessionDirectory, Path.GetFileName(source));
+                    if (!File.Exists(target))
+                        File.Copy(source, target, overwrite: false);
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+        }
         return copied;
     }
 
     /* M0.8.57: diario_partida.log = only what happened in the game (GAME sound
      * events with the original names and the object that made them), the
      * player's input, saves, World Keys, store, progress and errors, taken from
-     * the archived log.log / log.prev.log. The full logs stay next to it. */
+     * the archived session log parts. The full logs stay next to it. */
     private static readonly HashSet<string> DiaryCategories = new(StringComparer.Ordinal)
     {
         "SESSION", "GAME", "INPUT", "SAVE", "WORLDKEYS", "PROGRESS", "SCREEN", "STORE",
@@ -163,11 +203,8 @@ internal sealed class PlaySessionRecorder : IDisposable
                              " y objeto que lo produce), toques (INPUT), guardados (SAVE), World Keys, tienda y errores.");
             writer.WriteLine("# Columnas: hora UTC (ns) | segundos | fotograma | hilo | CATEGORIA | evento : detalles");
             int kept = 0;
-            foreach (string name in new[] { "log.prev.log", "log.log" })
+            foreach (string source in EventLogFiles(sessionDirectory))
             {
-                string source = Path.Combine(sessionDirectory, name);
-                if (!File.Exists(source))
-                    continue;
                 foreach (string line in File.ReadLines(source))
                 {
                     if (line.StartsWith("#", StringComparison.Ordinal))

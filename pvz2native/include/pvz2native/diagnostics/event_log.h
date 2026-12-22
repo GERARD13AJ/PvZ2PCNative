@@ -3,17 +3,21 @@
 #define PVZ2NATIVE_DIAGNOSTICS_EVENT_LOG_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* Real-time event log (log.log next to the executable).
+/* Real-time event log (next to the executable).
  *
  * M0.8.54 introduced the format; M0.8.55 keeps it and adds:
  *   - detail modes NORMAL / DETAILED / DEEP / SPECIALIZED and category filters;
  *   - session id, per-event sequence number and correlation ids in details;
- *   - runtime rotation by size (log.log -> log.prev.log) and a summary footer
+ *   - unique per-session names (log_<session-id>.log) and exclusive part files
+ *     (log_<session-id>.part-NNN.log) on size rotation; existing logs are never
+ *     replaced or deleted;
+ *   - a summary footer
  *     with event counts and the measured cost of logging;
  *   - identity comment (engine, exe, runtime, version).
  * M0.8.62 adds self-verification (format 3):
@@ -43,8 +47,8 @@ enum {
 /* Options are read by pvz2_event_log_open; call them after loading config.
  * `categories`: comma list of categories to keep (empty = all allowed by mode).
  * `exclude`: comma list of categories to drop (CRASH is always kept).
- * `max_bytes`: rotate to log.prev.log when log.log reaches this size; 0 = only
- *              rotate at the next start. */
+ * `max_bytes`: rotate to a new session part when the active log reaches this
+ *              size; 0 disables size-based rotation. */
 void pvz2_event_log_set_options(int mode, const char *categories, const char *exclude,
                                 unsigned long long max_bytes);
 
@@ -59,8 +63,29 @@ void pvz2_event_log_close(void);
 void pvz2_event_log_flush(void);
 int pvz2_event_log_enabled(void);
 int pvz2_event_log_mode(void);
+void pvz2_event_log_path(char *out, size_t cap);
+void pvz2_event_log_snapshot(const char *path);
 void pvz2_event_log_set_frame(unsigned frame);
 uint32_t pvz2_event_log_session_id(void);
+
+typedef struct pvz2_event_log_stats {
+    uint64_t write_errors;
+    uint64_t lost_events;
+    uint64_t snapshot_errors;
+    uint64_t rotations;
+} pvz2_event_log_stats;
+void pvz2_event_log_get_stats(pvz2_event_log_stats *out);
+
+#if defined(PVZ2_EVENT_LOG_TESTING)
+enum {
+    PVZ2_EVENT_LOG_TEST_FAIL_OPEN = 1,
+    PVZ2_EVENT_LOG_TEST_FAIL_WRITE = 2,
+    PVZ2_EVENT_LOG_TEST_FAIL_ROTATION = 3,
+    PVZ2_EVENT_LOG_TEST_FAIL_SNAPSHOT = 4,
+    PVZ2_EVENT_LOG_TEST_FAIL_CLOSE = 5
+};
+void pvz2_event_log_test_fail_next(int operation);
+#endif
 
 /* Writes one event line. `details` may be empty or NULL. */
 void pvz2_event_log_write(const char *category, const char *event, const char *details);

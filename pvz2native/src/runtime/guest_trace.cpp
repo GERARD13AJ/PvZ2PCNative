@@ -247,6 +247,10 @@ constexpr unsigned kIdShift = 12; /* id = table << 12 | index */
 std::atomic<int> g_enabled{0};
 std::atomic<int> g_wk_enabled{0};
 std::atomic<unsigned> g_counts[kHookCount];
+std::atomic<unsigned> g_total_counts[kHookCount];
+std::atomic<unsigned> g_traced_counts[kHookCount];
+std::atomic<unsigned> g_deduped_counts[kHookCount];
+std::atomic<unsigned> g_limit_dropped_counts[kHookCount];
 std::uint32_t g_wk_last[kHookCount];
 bool g_wk_seen[kHookCount];
 std::vector<unsigned> g_probes;
@@ -298,6 +302,15 @@ extern "C" void pvz2_guest_trace_configure(const char *version, int log_enabled,
     (void)log_mode;
     const bool wk = log_enabled && is881;
     g_wk_enabled.store(wk ? 1 : 0, std::memory_order_relaxed);
+    for (unsigned i = 0; i < kHookCount; ++i) {
+        g_counts[i].store(0, std::memory_order_relaxed);
+        g_total_counts[i].store(0, std::memory_order_relaxed);
+        g_traced_counts[i].store(0, std::memory_order_relaxed);
+        g_deduped_counts[i].store(0, std::memory_order_relaxed);
+        g_limit_dropped_counts[i].store(0, std::memory_order_relaxed);
+        g_wk_last[i] = 0;
+        g_wk_seen[i] = false;
+    }
 
     g_game_hooks.clear();
     g_game_names.clear();
@@ -342,6 +355,43 @@ extern "C" void pvz2_guest_trace_configure(const char *version, int log_enabled,
 }
 
 extern "C" int pvz2_guest_trace_enabled(void) { return g_enabled.load(std::memory_order_relaxed); }
+
+extern "C" void pvz2_guest_trace_crash_snapshot(pvz2_guest_trace_crash_state *out) {
+    if (out == nullptr) return;
+    std::memset(out, 0, sizeof(*out));
+    out->version = 1;
+    out->total_hooks = kHookCount;
+    out->captured_hooks = kHookCount < PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY
+                              ? kHookCount
+                              : PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY;
+    for (unsigned i = 0; i < out->captured_hooks; ++i) {
+        const char *name = kHooks881[i].name;
+        std::size_t length = 0;
+        while (length + 1 < PVZ2_GUEST_TRACE_CRASH_HOOK_NAME_SIZE && name[length] != '\0')
+            ++length;
+        std::memcpy(out->names[i], name, length);
+        out->total[i] = g_total_counts[i].load(std::memory_order_relaxed);
+        out->traced[i] = g_traced_counts[i].load(std::memory_order_relaxed);
+        out->deduped[i] = g_deduped_counts[i].load(std::memory_order_relaxed);
+        out->limit_dropped[i] = g_limit_dropped_counts[i].load(std::memory_order_relaxed);
+    }
+}
+
+extern "C" void pvz2_guest_trace_summary(void) {
+    if (!g_wk_enabled.load(std::memory_order_relaxed)) return;
+    pvz2_event_log_printf("WORLDKEYS", "hook_summary_begin", "hooks=%u trace_limit=%u",
+                          kHookCount, kPerHookLimit);
+    for (unsigned i = 0; i < kHookCount; ++i) {
+        const unsigned total = g_total_counts[i].load(std::memory_order_relaxed);
+        const unsigned traced = g_traced_counts[i].load(std::memory_order_relaxed);
+        const unsigned deduped = g_deduped_counts[i].load(std::memory_order_relaxed);
+        const unsigned limit_dropped = g_limit_dropped_counts[i].load(std::memory_order_relaxed);
+        pvz2_event_log_printf("WORLDKEYS", "hook_count",
+                              "hook=%s total=%u traced=%u deduped=%u limit_dropped=%u",
+                              kHooks881[i].name, total, traced, deduped, limit_dropped);
+    }
+    pvz2_event_log_write("WORLDKEYS", "hook_summary_end", "");
+}
 
 extern "C" int pvz2_guest_trace_lookup(unsigned elf_va, unsigned *out_id) {
     if (!g_enabled.load(std::memory_order_relaxed)) return 0;
@@ -447,6 +497,7 @@ extern "C" void pvz2_guest_trace_event(unsigned id, unsigned so_base, unsigned l
     const TraceHook &h = kHooks881[index];
     const unsigned pc = so_base + h.elf_va;
     const char *category = h.category == CAT_TRACE ? "TRACE" : "WORLDKEYS";
+    g_total_counts[index].fetch_add(1, std::memory_order_relaxed);
     /* M0.8.60: World Keys hooks run every frame on the map; a call whose r0..r6
      * and r0 window equal the previous call of the same hook is skipped, so the
      * limit is spent on changes (e.g. a new key count), not on repeats. */
@@ -456,18 +507,23 @@ extern "C" void pvz2_guest_trace_event(unsigned id, unsigned so_base, unsigned l
         for (int i = 0; i < nregs && i < 7; ++i) mix(regs[i]);
         for (int i = 0; i < nm0; ++i) mix(m0[i]);
         std::lock_guard<std::mutex> lk(g_game_lock);
-        if (g_wk_last[index] == sig && g_wk_seen[index]) return;
+        if (g_wk_last[index] == sig && g_wk_seen[index]) {
+            g_deduped_counts[index].fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
         g_wk_last[index] = sig;
         g_wk_seen[index] = true;
     }
     const unsigned n = g_counts[index].fetch_add(1, std::memory_order_relaxed) + 1;
     if (n > kPerHookLimit) {
+        g_limit_dropped_counts[index].fetch_add(1, std::memory_order_relaxed);
         if (n == kPerHookLimit + 1) {
             pvz2_event_log_printf(category, "trace_limit", "hook=%s limit=%u", h.name,
                                   kPerHookLimit);
         }
         return;
     }
+    g_traced_counts[index].fetch_add(1, std::memory_order_relaxed);
     off = std::snprintf(details, sizeof(details), "trace=1");
     append_regs(details, sizeof(details), off, pc, lr, regs, nregs);
     off += std::snprintf(details + off, sizeof(details) - (size_t)off,

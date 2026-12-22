@@ -9,8 +9,12 @@
     <Prefer32Bit>false</Prefer32Bit>
     <AssemblyName>PVZ2 PC Native Launcher</AssemblyName>
     <RootNamespace>Pvz2Pc.Launcher</RootNamespace>
-    <Version>0.3.6</Version>
-    <InformationalVersion>0.3.6-alfa</InformationalVersion>
+    <Product>PvZ2 PC Native Launcher</Product>
+    <Authors>GERARD13AJ</Authors>
+    <Company>GERARD13AJ</Company>
+    <Description>Launcher oficial de PvZ2 PC Native (Windows x64)</Description>
+    <Version>0.3.9</Version>
+    <InformationalVersion>0.3.9-alfa</InformationalVersion>
     <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>

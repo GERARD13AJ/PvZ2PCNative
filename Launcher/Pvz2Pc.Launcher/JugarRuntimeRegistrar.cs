@@ -55,7 +55,7 @@ public static class JugarRuntimeRegistrar
                         if (uint.TryParse(part, out uint code))
                             supportedCodes.Add(code);
                 /* 0.3.6 VERSION.txt: "Versiones de juego compatibles probadas: 8.8.1
-                 * (versionCode 563, ARM32), 13.5.2 (ARM32)" and "Motor: M0.8.67 ...".
+                 * (versionCode 563, ARM32), 13.5.2 (ARM32)" and "Motor: M0.8.68 ...".
                  * Without this the engine only covered the build installed first. */
                 const string newKey = "Versiones de juego compatibles probadas:";
                 string? newLine = File.ReadLines(versionFile)

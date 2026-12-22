@@ -29,6 +29,8 @@ public partial class MainWindow : Window
     private bool _refreshingOverlayControls;
     private bool _recoveryBootstrapStarted;
     private string _builtInModsError = "";
+    private UpdateCheckResult? _latestUpdateCheck;
+    private bool _startupUpdateCheckStarted;
 
     /* M0.8.46: set by "--captura" (App.RunCapture): no modal dialogs, they
      * would block a window nobody is looking at. */
@@ -78,6 +80,7 @@ public partial class MainWindow : Window
             RefreshCatalog();
             RefreshMods();
             LoadSettingsIntoControls();
+            InitializeSettingsView();
             ShowRuntimeVersion();
             NewsText.Text = BuildNewsText();
             UpdateHome();
@@ -87,7 +90,9 @@ public partial class MainWindow : Window
                 try
                 {
                     await BootstrapRecoveryAsync();
+                    CheckUpdateRecovery();
                     OfferSaveImportOnce();
+                    _ = CheckForUpdatesInBackgroundAsync();
                 }
                 finally
                 {
@@ -312,12 +317,14 @@ public partial class MainWindow : Window
             RefreshWorldKeys();
             SelectComboByTag(FpsCombo, s.FpsLimit.ToString());
             SelectComboByTag(LanguageCombo, s.Language);
+            SelectComboByTag(UpdateChannelCombo, s.UpdateChannel);
             ExchangeRates rates = CurrentExchangeRates();
             ExchangeCoinCostBox.Text = rates.CoinCost.ToString();
             ExchangeGemGainBox.Text = rates.GemGain.ToString();
             ExchangeGemCostBox.Text = rates.GemCost.ToString();
             ExchangeCoinGainBox.Text = rates.CoinGain.ToString();
             UpdateExchangeLabels();
+            UpdateSettingsSummary();
         }
         finally
         {
@@ -477,12 +484,12 @@ public partial class MainWindow : Window
 
     private static string ProfileHintText(string profile) => profile switch
     {
-        "Ultra" => "Resolución física y hasta 120 FPS; VSync limita a 60 en monitores de 60 Hz.",
-        "Alto" => "Resolución física y 60 FPS. Recomendado si la GPU va sobrada.",
-        "Medio" => "Render 1280x720 y 60 FPS; la ventana se llena después del arranque.",
-        "Bajo" => "Render 1280x720 y 30 FPS; la simulación sigue a velocidad normal.",
-        "Muy bajo" => "Render 1024x576 y 30 FPS para GPU integradas modestas.",
-        _ => "Ajustes personalizados. Los perfiles son solo atajos; cada valor sigue siendo editable."
+        "Ultra" => "Resolución nativa de la pantalla con la ventana maximizada al arrancar. La imagen más nítida; el límite de FPS se elige aparte.",
+        "Alto" => "Render 1920×1080; la ventana se maximiza después del arranque. Buena calidad con menos píxeles que Ultra.",
+        "Medio" => "Render 1280×720; la ventana se maximiza después del arranque. La textura interna baja de 2922×1536 a 1365×768.",
+        "Bajo" => "Render 1024×576 con VSync. Menos trabajo para la GPU sin desgarro de imagen.",
+        "Muy bajo" => "Render 1024×576 sin VSync para GPU integradas modestas. El límite de FPS se sigue respetando.",
+        _ => "Ajustes gráficos personalizados. Elige un perfil para volver a uno de los cinco valores recomendados; el límite de FPS no cambia."
     };
 
     private bool _applyingPreset;
@@ -492,7 +499,7 @@ public partial class MainWindow : Window
         if (!_ready || _applyingPreset)
             return;
         if (ProfileCombo.SelectedItem is not ComboBoxItem item || item.Tag is not string profile ||
-            profile == "Personalizado")
+            profile == GameSettings.CustomProfile)
             return;
         GameSettings s = _state.Settings;
         s.ApplyPerformanceProfile(profile);
@@ -500,7 +507,7 @@ public partial class MainWindow : Window
         try
         {
             MaximizedSwitch.IsChecked = s.Maximized;
-            SelectComboByTag(FpsCombo, s.FpsLimit.ToString());
+            FullscreenSwitch.IsChecked = s.Fullscreen;
             VSyncSwitch.IsChecked = s.VSync;
         }
         finally
@@ -508,8 +515,11 @@ public partial class MainWindow : Window
             _applyingPreset = false;
         }
         ProfileHint.Text = ProfileHintText(profile);
+        UpdateRenderInfo();
+        UpdateSettingsSummary();
         SaveState();
-        SetStatus("Perfil «" + profile + "» aplicado. Se usará la próxima vez que pulses JUGAR.");
+        SetStatus("Perfil gráfico «" + profile + "» aplicado. El límite de FPS se mantiene en " + s.FpsLimit +
+                  " FPS. Se usará la próxima vez que pulses JUGAR.");
     }
 
     private void Settings_Changed(object sender, RoutedEventArgs e)
@@ -527,7 +537,11 @@ public partial class MainWindow : Window
             s.FpsLimit = limit;
         if (LanguageCombo.SelectedItem is ComboBoxItem lang && lang.Tag is string locale)
             s.Language = locale;
+        if (UpdateChannelCombo.SelectedItem is ComboBoxItem uch && uch.Tag is string channelTag)
+            s.UpdateChannel = channelTag;
         s.Normalize();
+        /* Only the graphics values pick the profile name: changing FPS, the
+         * language or the update channel never turns a profile into Personalizado. */
         string matching = s.MatchingProfile();
         s.PerformanceProfile = matching;
         _applyingPreset = true;
@@ -539,11 +553,147 @@ public partial class MainWindow : Window
         {
             _applyingPreset = false;
         }
-        ProfileHint.Text = matching == "Personalizado"
-            ? "Ajustes personalizados. Los perfiles son solo atajos; cada valor sigue siendo editable."
-            : "Perfil «" + matching + "». Los ajustes individuales siguen siendo editables.";
+        ProfileHint.Text = ProfileHintText(matching);
+        UpdateRenderInfo();
+        UpdateSettingsSummary();
         SaveState();
-        SetStatus("Ajustes guardados. Se aplican la próxima vez que pulses JUGAR.");
+        SetStatus("Ajustes guardados. Perfil gráfico: " + matching + " · Límite: " + s.FpsLimit +
+                  " FPS. Se aplican la próxima vez que pulses JUGAR.");
+    }
+
+    /* ---- 0.4.0: categorized settings page, search and current-values summary --- */
+
+    private readonly Dictionary<string, FrameworkElement> _settingRows = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Border> _settingCategories = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<string>> _categoryRowIds = new(StringComparer.Ordinal);
+    private string _settingsCategory = "graficos";
+    private bool _settingsViewReady;
+    private bool _suppressSettingsSearch;
+
+    private void InitializeSettingsView()
+    {
+        _settingRows["profile"] = RowProfile;
+        _settingRows["vsync"] = RowVSync;
+        _settingRows["maximized"] = RowMaximized;
+        _settingRows["fullscreen"] = RowFullscreen;
+        _settingRows["fps"] = RowFps;
+        _settingRows["fastmem"] = RowFastMode;
+        _settingRows["cursor"] = RowCursor;
+        _settingRows["language"] = RowLanguage;
+        _settingRows["exchange"] = RowExchange;
+        _settingRows["detailedlog"] = RowDetailedLog;
+        _settingRows["updatechannel"] = RowUpdateChannel;
+        _settingRows["engine"] = RowEngine;
+        _settingRows["datapath"] = RowDataPath;
+
+        _settingCategories["graficos"] = SettingsCatGraficos;
+        _settingCategories["pantalla"] = SettingsCatPantalla;
+        _settingCategories["rendimiento"] = SettingsCatRendimiento;
+        _settingCategories["juego"] = SettingsCatJuego;
+        _settingCategories["controles"] = SettingsCatControles;
+        _settingCategories["registro"] = SettingsCatRegistro;
+        _settingCategories["actualizaciones"] = SettingsCatActualizaciones;
+        _settingCategories["avanzado"] = SettingsCatAvanzado;
+
+        foreach (SettingsCategory category in SettingsCatalog.Categories)
+            _categoryRowIds[category.Id] = [];
+        foreach (SettingsEntry entry in SettingsCatalog.Entries)
+        {
+            if (_categoryRowIds.TryGetValue(entry.CategoryId, out List<string>? list) && _settingRows.ContainsKey(entry.Id))
+                list.Add(entry.Id);
+        }
+
+        _settingsViewReady = true;
+        SelectSettingsCategory("graficos");
+    }
+
+    private void SelectSettingsCategory(string categoryId)
+    {
+        if (!_settingCategories.ContainsKey(categoryId))
+            categoryId = "graficos";
+        _settingsCategory = categoryId;
+        foreach (object item in SettingsCategoryList.Items)
+        {
+            if (item is ListBoxItem li && string.Equals(li.Tag as string, categoryId, StringComparison.Ordinal))
+            {
+                if (!ReferenceEquals(SettingsCategoryList.SelectedItem, li))
+                    SettingsCategoryList.SelectedItem = li;
+                break;
+            }
+        }
+        ApplySettingsView();
+    }
+
+    private void SettingsCategoryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_settingsViewReady || SettingsCategoryList.SelectedItem is not ListBoxItem li || li.Tag is not string id)
+            return;
+        _settingsCategory = id;
+        if (!string.IsNullOrWhiteSpace(SettingsSearchBox.Text))
+        {
+            _suppressSettingsSearch = true;
+            try { SettingsSearchBox.Text = ""; }
+            finally { _suppressSettingsSearch = false; }
+        }
+        ApplySettingsView();
+    }
+
+    private void SettingsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (!_settingsViewReady || _suppressSettingsSearch)
+            return;
+        ApplySettingsView();
+    }
+
+    private void ApplySettingsView()
+    {
+        if (!_settingsViewReady)
+            return;
+        string query = SettingsSearchBox.Text.Trim();
+        bool searching = query.Length > 0;
+        IReadOnlyList<SettingsEntry> matches = searching ? SettingsCatalog.Search(query) : [];
+        var matchIds = matches.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        foreach ((string id, FrameworkElement row) in _settingRows)
+            row.Visibility = !searching || matchIds.Contains(id) ? Visibility.Visible : Visibility.Collapsed;
+        foreach ((string id, Border panel) in _settingCategories)
+        {
+            bool visible = searching
+                ? _categoryRowIds[id].Any(rowId => _settingRows.TryGetValue(rowId, out FrameworkElement? row) &&
+                                                   row.Visibility == Visibility.Visible)
+                : id == _settingsCategory;
+            panel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        }
+        SettingsNoResults.Visibility = searching && matches.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SettingsSearchStatus.Text = searching
+            ? (matches.Count == 1 ? "1 ajuste encontrado" : matches.Count + " ajustes encontrados")
+            : "";
+    }
+
+    private void UpdateSettingsSummary()
+    {
+        if (CurrentSettingsSummary == null)
+            return;
+        GameSettings s = _state.Settings ?? new GameSettings();
+        s.Normalize();
+        CurrentSettingsSummary.Text = "Perfil gráfico: " + s.MatchingProfile() +
+            " · Límite de FPS: " + s.FpsLimit + " · VSync: " + (s.VSync ? "activado" : "desactivado") +
+            " · Idioma: " + s.Language + " · Canal: " + s.UpdateChannel +
+            " · Cursor propio: " + (s.OwnCursor ? "sí" : "no") +
+            " · Modo rápido: " + (s.FastMode ? "sí" : "no") +
+            " · Registro detallado: " + (s.DetailedLog ? "sí" : "no");
+        UpdateRenderInfo();
+    }
+
+    private void UpdateRenderInfo()
+    {
+        if (RenderInfoText == null || CurrentGraphicsSummary == null)
+            return;
+        GameSettings s = _state.Settings ?? new GameSettings();
+        s.Normalize();
+        CurrentGraphicsSummary.Text = "Resolución y ventana: " + s.GraphicsDescription() +
+            " · Pantalla completa: " + (s.Fullscreen ? "sí" : "no");
+        RenderInfoText.Text = "Ahora mismo: " + s.GraphicsDescription() +
+            ". La resolución de render la fija el perfil gráfico; el límite de FPS se elige en Rendimiento.";
     }
 
     /* ---- M0.8.47: World Keys (Keysplosion 5.3.1) ------------------------------ */
@@ -827,12 +977,42 @@ public partial class MainWindow : Window
                 "PvZ 2 · PC Native", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        Process.Start(new ProcessStartInfo { FileName = "notepad.exe", ArgumentList = { log }, UseShellExecute = false });
+        var viewer = new LogViewerWindow(log) { Owner = this };
+        viewer.Show();
+    }
+
+    private async Task CheckForUpdatesInBackgroundAsync()
+    {
+        if (SuppressStartupDialogs || _startupUpdateCheckStarted)
+            return;
+        _startupUpdateCheckStarted = true;
+        try
+        {
+            UpdateChannel ch = GitHubUpdater.ParseChannel(_state.Settings?.UpdateChannel);
+            UpdateCheckResult result = await GitHubUpdater.CheckForUpdatesAsync(ch);
+            _latestUpdateCheck = result;
+            if (!IsLoaded)
+                return;
+            if (result.Succeeded && result.UpdateAvailable && result.Candidate != null)
+            {
+                UpdateAvailableButton.Content = $"↑ Nueva versión {result.Candidate.Version}";
+                UpdateAvailableButton.Visibility = Visibility.Visible;
+                SetStatus($"Actualización disponible en GitHub: {result.Candidate.DisplayName}. Pulsa «Actualizar» para ver detalles.");
+            }
+            else
+            {
+                UpdateAvailableButton.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch
+        {
+            // Never disrupt normal startup when offline or GitHub is unreachable.
+        }
     }
 
     private void UpdateLauncher_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new UpdateDialog(_store) { Owner = this };
+        var dlg = new UpdateDialog(_store, _state, LoadSettingsIntoControls, _latestUpdateCheck) { Owner = this };
         dlg.ShowDialog();
     }
 
@@ -903,6 +1083,21 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(Path.Combine(target, Path.GetRelativePath(source, dir)));
         foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
             File.Copy(file, Path.Combine(target, Path.GetRelativePath(source, file)), true);
+    }
+
+    /* M0.3.9 update recovery: a staged installer update writes update_result.txt
+     * (OK/FAIL) and keeps Launcher.bak / JUGAR.bak only while it runs. If the
+     * launcher starts with those leftovers (an interrupted attempt), they are
+     * cleaned and the result is shown once. */
+    private void CheckUpdateRecovery()
+    {
+        string? packageRoot = PublicPackage.Current?.RootDirectory;
+        if (string.IsNullOrWhiteSpace(packageRoot))
+            return;
+        string? message = UpdateRecovery.RecoverOnStartup(packageRoot, DateTime.UtcNow);
+        if (string.IsNullOrWhiteSpace(message) || SuppressStartupDialogs)
+            return;
+        MessageBox.Show(this, message, "PvZ 2 · PC Native", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     /* Offered once per launcher data folder: a save found next to the launcher
@@ -1471,7 +1666,7 @@ public partial class MainWindow : Window
         string? failureReason = null;
         StreamWriter? logWriter = null;
         var logLock = new object();
-        string? lastProblemLine = null;
+        var runtimeDiagnostics = new RuntimeDiagnostics();
         Process? gameProcess = null;
         IsEnabled = false;
         try
@@ -1610,48 +1805,10 @@ public partial class MainWindow : Window
             config.AppendLine("sandbox_data = " + sandboxDataConfig);
             if (!settings.OwnCursor)
                 config.AppendLine("cursor = system");
-            config.AppendLine();
-            config.AppendLine("[video]");
-            config.AppendLine("mode = auto");
-            config.AppendLine("vsync = " + (settings.VSync ? "1" : "0"));
-            if (settings.WindowWidth > 0 && settings.WindowHeight > 0)
-            {
-                config.AppendLine("width = " + settings.WindowWidth);
-                config.AppendLine("height = " + settings.WindowHeight);
-            }
-            config.AppendLine("maximize_after_boot = " + (settings.MaximizeAfterBoot ? "1" : "0"));
-            config.AppendLine("fps_limit = " + settings.FpsLimit);
-            config.AppendLine("fullscreen = " + (settings.Fullscreen ? "1" : "0"));
-            /* M0.8.45: the window opens maximized so the game starts at the
-             * size it is played at (its picture size is fixed after boot). */
-            config.AppendLine("maximized = " + (settings.Maximized ? "1" : "0"));
-            config.AppendLine();
-            config.AppendLine("[game]");
-            config.AppendLine("user_locale = " + settings.Language);
-            config.AppendLine("persist_saves = 1");
-            config.AppendLine("network = none");
-            config.AppendLine();
-            config.AppendLine("[mods]");
-            /* M0.8.64: the built-in Mod Menu is a mod enabled per profile from
-             * the Mods tab; [mods] sandbox_toolkit is still accepted as an alias. */
-            config.AppendLine("mod_menu = " + (modMenuEnabled ? "1" : "0"));
-            /* M0.8.47: World Keys (Keysplosion 5.3.1), per profile. */
-            config.AppendLine("keysplosion = " + (profile.WorldKeysEnabled ? "1" : "0"));
-            if (resourceOverlayPath != null)
-                config.AppendLine("resource_overlay = " + PackageProbe.SafeConfigValue(resourceOverlayPath, "resource_overlay"));
-            config.AppendLine();
-            config.AppendLine("[log]");
-            config.AppendLine("verbose = " + (settings.DetailedLog ? "1" : "0"));
-            config.AppendLine("input = " + (settings.DetailedLog ? "1" : "0"));
-            /* M0.8.59: log.log always on. normal = game actions, input, saves, PC/FPS,
-             * the game's own messages; detailed adds every Java/native call (heavy on
-             * slow CPUs and HDDs, ~3 MB per minute). */
-            config.AppendLine("event_log = 1");
-            config.AppendLine("event_log_mode = " + (settings.DetailedLog ? "detailed" : "normal"));
-            config.AppendLine();
-            config.AppendLine("[cpu]");
-            config.AppendLine("accuracy = safe");
-            config.AppendLine("fastmem = " + (settings.FastMode ? "1" : "0"));
+            /* Shared with the tests: exact [video], [game], [mods], [log] and
+             * [cpu] keys the engine reads. */
+            settings.AppendEngineSettings(config, modMenuEnabled, profile.WorldKeysEnabled,
+                resourceOverlayPath != null ? PackageProbe.SafeConfigValue(resourceOverlayPath, "resource_overlay") : null);
 
             if (configPath.Length >= 1000)
                 throw new PathTooLongException("La ruta del archivo de configuración supera el límite seguro.");
@@ -1728,7 +1885,7 @@ public partial class MainWindow : Window
                 lock (logLock)
                 {
                     outputWriter.WriteLine(args.Data);
-                    if (LooksLikeRuntimeFailure(args.Data)) lastProblemLine = args.Data;
+                    runtimeDiagnostics.Record(args.Data);
                 }
             };
             startedProcess.ErrorDataReceived += (_, args) =>
@@ -1737,7 +1894,7 @@ public partial class MainWindow : Window
                 lock (logLock)
                 {
                     outputWriter.WriteLine("[stderr] " + args.Data);
-                    if (LooksLikeRuntimeFailure(args.Data)) lastProblemLine = args.Data;
+                    runtimeDiagnostics.Record(args.Data);
                 }
             };
             startedProcess.EnableRaisingEvents = true;
@@ -1827,10 +1984,17 @@ public partial class MainWindow : Window
                         outputWriter.WriteLine("[launcher] game diary: " + (gameDiary ?? "(none)"));
                     }
                     int exitCode = startedProcess.ExitCode;
+                    DateTime endedUtc = DateTime.UtcNow;
+                    double? lastProblemAgeSeconds = runtimeDiagnostics.AgeSeconds(runtimeDiagnostics.LastDiagnosticUtc, endedUtc);
+                    double? lastNonFatalAgeSeconds = runtimeDiagnostics.AgeSeconds(runtimeDiagnostics.LastNonFatalDiagnosticUtc, endedUtc);
+                    double? fatalExceptionAgeSeconds = runtimeDiagnostics.AgeSeconds(runtimeDiagnostics.FatalExceptionUtc, endedUtc);
                     string exitReason = exitCode == 0
                         ? "El motor terminó normalmente con código 0."
-                        : "El motor terminó inesperadamente con código " + exitCode +
-                          (string.IsNullOrWhiteSpace(lastProblemLine) ? "." : "; último diagnóstico: " + lastProblemLine);
+                        : runtimeDiagnostics.FatalException != null
+                            ? "El motor terminó inesperadamente con código " + exitCode +
+                              "; excepción fatal: " + runtimeDiagnostics.FatalException
+                            : "El motor terminó inesperadamente con código " + exitCode +
+                              (string.IsNullOrWhiteSpace(runtimeDiagnostics.LastDiagnostic) ? "." : "; último diagnóstico no confirmado como fatal: " + runtimeDiagnostics.LastDiagnostic);
                     lock (logLock)
                     {
                         outputWriter.WriteLine("Native process exited with code " + exitCode + ".");
@@ -1851,6 +2015,18 @@ public partial class MainWindow : Window
                             processId,
                             exitCode,
                             exitReason,
+                            lastDiagnostic = runtimeDiagnostics.LastDiagnostic,
+                            lastDiagnosticUtc = runtimeDiagnostics.LastDiagnosticUtc,
+                            lastDiagnosticAgeSeconds = lastProblemAgeSeconds,
+                            lastNonFatalDiagnostic = runtimeDiagnostics.LastNonFatalDiagnostic,
+                            lastNonFatalDiagnosticUtc = runtimeDiagnostics.LastNonFatalDiagnosticUtc,
+                            lastNonFatalDiagnosticAgeSeconds = lastNonFatalAgeSeconds,
+                            fatalException = runtimeDiagnostics.FatalException,
+                            fatalExceptionUtc = runtimeDiagnostics.FatalExceptionUtc,
+                            fatalExceptionAgeSeconds,
+                            fatalExceptionCode = runtimeDiagnostics.FatalExceptionCode,
+                            fatalExceptionAddress = runtimeDiagnostics.FatalExceptionAddress,
+                            fatalExceptionThread = runtimeDiagnostics.FatalExceptionThread,
                             profileId = profile.Id,
                             profile = profile.Name,
                             gameBuildId = build.Id,
@@ -2082,13 +2258,6 @@ public partial class MainWindow : Window
         {
             try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
         }
-    }
-
-    private static bool LooksLikeRuntimeFailure(string line)
-    {
-        string value = line.ToLowerInvariant();
-        return value.Contains("error") || value.Contains("fatal") || value.Contains("failed") ||
-               value.Contains("missing") || value.Contains("abort") || value.Contains("not found");
     }
 
     private static string? FindRunningGameProcess()

@@ -14,18 +14,24 @@
     <!-- The preset logic lives in the WPF project. Compile the two source files
          it needs instead of referencing a WinExe from a console check. -->
     <Compile Include="..\Pvz2Pc.Launcher\Models.cs" Link="Models.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\SettingsCatalog.cs" Link="SettingsCatalog.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\ElfDependencyInspector.cs" Link="ElfDependencyInspector.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\SaveExchange.cs" Link="SaveExchange.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\VersionCatalog.cs" Link="VersionCatalog.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\PlaySessionRecorder.cs" Link="PlaySessionRecorder.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\ModManifestInventory.cs" Link="ModManifestInventory.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\LauncherSelfUpdate.cs" Link="LauncherSelfUpdate.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\UpdatePayloadInspection.cs" Link="UpdatePayloadInspection.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\OfficialInstallerTrust.cs" Link="OfficialInstallerTrust.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\AppInfo.cs" Link="AppInfo.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\PublicPackage.cs" Link="PublicPackage.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\GitHubUpdater.cs" Link="GitHubUpdater.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\UpdateRecovery.cs" Link="UpdateRecovery.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\JugarRuntimeRegistrar.cs" Link="JugarRuntimeRegistrar.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\LocalEngineRuntime.cs" Link="LocalEngineRuntime.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\LauncherStore.cs" Link="LauncherStore.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\BuiltInMods.cs" Link="BuiltInMods.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\RuntimeDiagnostics.cs" Link="RuntimeDiagnostics.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\UniversalLogCompatibility.cs" Link="UniversalLogCompatibility.cs" />
   </ItemGroup>
 </Project>

@@ -21,6 +21,7 @@ __declspec(dllimport) void __stdcall RaiseException(unsigned long code, unsigned
 #include <pvz2native/config.h>
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/diagnostics/verify.h>
+#include <pvz2native/runtime/guest_trace.h>
 #include <pvz2native/runtime/worldkeys.h>
 #include <pvz2native/gfx/frame_limiter.h>
 #include <pvz2native/gfx/cursor.h>
@@ -457,6 +458,7 @@ static void keep_game_aspect(void) {
 static void quick_exit_now(void) {
     /* M0.8.62: save-file hashes after the game's last save (VERIFY when=end). */
     pvz2_verify_shutdown();
+    pvz2_guest_trace_summary();
     /* M0.8.55: footer with counters and measured logging cost before the flush. */
     pvz2_event_log_footer("exit");
     pvz2_event_log_flush();
@@ -894,6 +896,7 @@ static void print_usage(const char *argv0) {
     printf("Options:\n");
     printf("  --config <path>  use a specific config.ini (default: next to this executable)\n");
     printf("  --worldkeys-selftest <dir>  run the Keysplosion host self-test on a disposable dir\n");
+    printf("  --crash-dump-test <path>  write a controlled test minidump and exit\n");
     printf("  --help, -h       show this help\n");
     printf("\n");
     printf("Config paths include [paths] so, obb, save and userdata.\n");
@@ -902,13 +905,28 @@ static void print_usage(const char *argv0) {
 }
 
 static char g_worldkeys_selftest[1024];
+static char g_crash_dump_test[1024];
 
 static int parse_command_line(int argc, char **argv, char *config_path, size_t capacity) {
     int config_seen = 0;
     config_path[0] = '\0';
     g_worldkeys_selftest[0] = '\0';
+    g_crash_dump_test[0] = '\0';
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) return 1;
+        if (strcmp(argv[i], "--crash-dump-test") == 0) {
+            if (g_crash_dump_test[0] != '\0' || i + 1 >= argc || argv[i + 1][0] == '\0') {
+                fprintf(stderr, "ERROR: --crash-dump-test requires one output path.\n");
+                return -1;
+            }
+            const char *value = argv[++i];
+            if (strlen(value) >= sizeof(g_crash_dump_test)) {
+                fprintf(stderr, "ERROR: crash dump test path is too long.\n");
+                return -1;
+            }
+            memcpy(g_crash_dump_test, value, strlen(value) + 1);
+            continue;
+        }
         if (strcmp(argv[i], "--worldkeys-selftest") == 0) {
             if (g_worldkeys_selftest[0] != '\0' || i + 1 >= argc || argv[i + 1][0] == '\0') {
                 fprintf(stderr, "ERROR: --worldkeys-selftest requires one disposable directory.\n");
@@ -943,6 +961,10 @@ static int parse_command_line(int argc, char **argv, char *config_path, size_t c
 }
 
 extern void pvz2_install_crash_handler(void); /* diagnostics/crash_handler.cpp */
+extern int pvz2_crash_write_test_dump(const char *path); /* diagnostics/crash_handler.cpp */
+#ifdef _WIN32
+extern void pvz2_crash_set_event_log_path(const char *path, unsigned int session_id);
+#endif
 extern void pvz2_mem_scan(unsigned value); /* runtime/dynarmic_config.cpp */
 extern void pvz2_mem_watch(unsigned lo, unsigned hi, unsigned budget); /* runtime/dynarmic_config.cpp */
 extern void pvz2_start_sample_profiler(void); /* diagnostics/sample_profiler.cpp */
@@ -973,6 +995,11 @@ int main(int argc, char **argv) {
         print_usage(argv[0]);
         return 2;
     }
+    if (g_crash_dump_test[0] != '\0') {
+        const int ok = pvz2_crash_write_test_dump(g_crash_dump_test);
+        printf("crash-dump-test: %s %s\n", g_crash_dump_test, ok ? "PASS" : "FAIL");
+        return ok ? 0 : 1;
+    }
     if (g_worldkeys_selftest[0] != '\0') {
         return pvz2_worldkeys_selftest(g_worldkeys_selftest) == 0 ? 0 : 1;
     }
@@ -999,7 +1026,7 @@ int main(int argc, char **argv) {
         if (base_path) SDL_free(base_path);
     const pvz2_config_t *cfg = pvz2_config();
 
-    /* M0.8.54: real-time event log, log.log next to the executable.
+    /* M0.8.54: real-time per-session event log next to the executable.
      * M0.8.55: mode, category filters, size rotation, identity comment. */
     if (cfg->event_log) {
         const int log_mode = event_log_mode_from_name(cfg->event_log_mode);
@@ -1015,7 +1042,12 @@ int main(int argc, char **argv) {
         SDL_snprintf(exe_path, sizeof(exe_path), "%spvz2native.exe", log_base != NULL ? log_base : "");
         if (log_base != NULL) SDL_free(log_base);
         pvz2_event_log_open(event_log_path);
-        pvz2_event_log_identity("M0.8.66 (build m0866)", exe_path, NULL, cfg->so_path);
+#ifdef _WIN32
+        char active_event_log_path[1024];
+        pvz2_event_log_path(active_event_log_path, sizeof(active_event_log_path));
+        pvz2_crash_set_event_log_path(active_event_log_path, pvz2_event_log_session_id());
+#endif
+        pvz2_event_log_identity("M0.8.68 (build m0868)", exe_path, NULL, cfg->so_path);
         if (log_mode == PVZ2_EVENT_LOG_DEEP)
             printf("log: event_log_mode=deep -- more events and arguments are recorded; "
                    "this can cost performance\n");

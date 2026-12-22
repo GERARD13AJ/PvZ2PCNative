@@ -3,6 +3,11 @@ cmake_policy(SET CMP0144 NEW)
 cmake_policy(SET CMP0167 NEW)
 project(PvZ-2-RE VERSION 0.0.1)
 
+option(PVZ2NATIVE_BUILD_DIAGNOSTIC_TESTS "Build native diagnostics tests" OFF)
+if(PVZ2NATIVE_BUILD_DIAGNOSTIC_TESTS)
+    enable_testing()
+endif()
+
 include_directories(${PROJECT_SOURCE_DIR}/stb)
 
 SET(SDL_STATIC ON CACHE BOOL "Enable SDL_STATIC" FORCE)

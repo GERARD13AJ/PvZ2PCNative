@@ -23,7 +23,7 @@ typedef struct pvz2_config {
     int trace;          /* per-import-call trace (~57MB/run, very loud) */
     int pc_sample;      /* [pc-sample]/[HOT] instruction sampling + hot-frame slicing */
     int input;          /* per-event touch/key logging + a frame heartbeat */
-    int event_log;      /* M0.8.54: real-time event log (log.log, nanosecond stamps), on by default */
+    int event_log;      /* M0.8.54: session-unique real-time log, on by default */
     /* M0.8.55: log.log detail controls. Mode is one of normal, detailed (the
      * M0.8.54 behaviour), deep (adds call arguments and per-import traces when
      * [log] trace = 1; warns about cost) or specialized (World Keys, saves,
@@ -31,8 +31,8 @@ typedef struct pvz2_config {
      * elements, functions, objects, structures) or forensic (intensive temporary
      * capture for one operation, failure or hard sequence). `event_log_categories` is
      * an optional comma whitelist; `event_log_exclude` a comma blacklist
-     * (CRASH is always kept). `event_log_max_mb` rotates log.log to
-     * log.prev.log at that size (0 = rotate only on the next start). */
+     * (CRASH is always kept). `event_log_max_mb` starts a new unique part at
+     * the size limit (0 = no size-based rotation). */
     char event_log_mode[16];
     char event_log_categories[192];
     char event_log_exclude[192];

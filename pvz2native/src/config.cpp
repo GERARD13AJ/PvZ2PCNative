@@ -36,6 +36,16 @@
 #include <string>
 #include <string_view>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 /* The single instance. Zero-initialised => every flag off and both paths empty,
@@ -127,8 +137,9 @@ const Setting kSettings[] = {
      "the event arrived and the engine chose to ignore it.",
      "0", nullptr},
     {"log", "event_log", nullptr, Kind::kBool, offsetof(pvz2_config_t, event_log), 0,
-     "M0.8.54 real-time event log in log.log next to the executable (previous run\n"
-     "kept as log.prev.log). One line per event with UTC wall clock in nanoseconds,\n"
+     "M0.8.54 real-time event log in log_<session-id>.log next to the executable.\n"
+     "Size-rotated parts use .part-NNN.log and are never overwritten or deleted.\n"
+     "One line per event with UTC wall clock in nanoseconds,\n"
      "seconds since open, frame and thread: window/lifecycle events, every input,\n"
      "the game's own log lines, Java/JNI calls, native lifecycle calls, each frame,\n"
      "World Keys and mod actions. On by default; 0 disables it.",
@@ -153,9 +164,9 @@ const Setting kSettings[] = {
      "Optional comma list of categories to drop from log.log (for example\n"
      "\"JAVA,GUEST\"). CRASH is never dropped.", "", nullptr},
     {"log", "event_log_max_mb", nullptr, Kind::kUInt, offsetof(pvz2_config_t, event_log_max_mb), 0,
-     "Size limit of log.log in MiB. When reached, log.log is rotated to\n"
-     "log.prev.log and a new file starts (the session continues).\n"
-     "0 = rotate only on the next start. Default 64.", "64", nullptr},
+     "Size limit of the active session log in MiB. When reached, a new\n"
+     "log_<session-id>.part-NNN.log segment starts. 0 disables size rotation.\n"
+     "Default 64.", "64", nullptr},
 
     {"runtime", "no_page_table", nullptr, Kind::kBool, offsetof(pvz2_config_t, no_page_table), 0,
      "Route guest memory through the slow callback path (needed by watchpoints).", "0", nullptr},
@@ -530,6 +541,23 @@ extern "C" void pvz2_config_load(const char *ini_path, const char *base_dir) {
     }
 
     finish_defaults(base_dir);
+
+#ifdef _WIN32
+    /* M0.8.68 low-memory safety: 4 GB-class machines were using a 120 FPS
+     * ceiling and the 1.5 GB guest address space under near-total RAM pressure.
+     * This only lowers a finite frame cap; it does not change accuracy,
+     * Fastmem, saves or the resolution requested by the user. The config file
+     * remains unchanged and the source of this automatic limit is printed once. */
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory) &&
+        (memory.ullTotalPhys >> 20) <= 4608ull &&
+        g_config.fps_limit > 60) {
+        g_config.fps_limit = 60;
+        std::printf("config: low-memory adaptation: RAM=%llu MiB, FPS limited to 60 (original config stays unchanged)\n",
+                    (unsigned long long)(memory.ullTotalPhys >> 20));
+    }
+#endif
 }
 
 extern "C" const pvz2_config_t *pvz2_config(void) { return &g_config; }

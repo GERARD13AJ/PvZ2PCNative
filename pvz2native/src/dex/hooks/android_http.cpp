@@ -73,7 +73,10 @@ void ctor(DexCall &d) {
 std::uint32_t take_native(std::uint32_t thiz) {
     std::lock_guard<std::mutex> lk(g_lock);
     auto it = g_native_ptr.find(thiz);
-    return it == g_native_ptr.end() ? 0 : it->second;
+    if (it == g_native_ptr.end()) return 0;
+    const std::uint32_t native = it->second;
+    g_native_ptr.erase(it);
+    return native;
 }
 
 /* void Start() -- fail the transaction at once, the way a real device does after

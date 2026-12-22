@@ -2,6 +2,22 @@
 #ifndef PVZ2NATIVE_RUNTIME_GUEST_TRACE_H
 #define PVZ2NATIVE_RUNTIME_GUEST_TRACE_H
 
+#include <stdint.h>
+
+#define PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY 64
+#define PVZ2_GUEST_TRACE_CRASH_HOOK_NAME_SIZE 40
+
+typedef struct pvz2_guest_trace_crash_state {
+    uint32_t version;
+    uint32_t total_hooks;
+    uint32_t captured_hooks;
+    char names[PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY][PVZ2_GUEST_TRACE_CRASH_HOOK_NAME_SIZE];
+    uint32_t total[PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY];
+    uint32_t traced[PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY];
+    uint32_t deduped[PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY];
+    uint32_t limit_dropped[PVZ2_GUEST_TRACE_CRASH_HOOK_CAPACITY];
+} pvz2_guest_trace_crash_state;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -30,6 +46,9 @@ extern "C" {
  * come from the event log (PVZ2_EVENT_LOG_*). */
 void pvz2_guest_trace_configure(const char *version, int log_enabled, int log_mode);
 int pvz2_guest_trace_enabled(void);
+void pvz2_guest_trace_summary(void);
+/* Copies a fixed, atomic-only World Keys snapshot for the crash minidump. */
+void pvz2_guest_trace_crash_snapshot(pvz2_guest_trace_crash_state *out);
 
 /* Looks up an ELF VA (PC - so_base). Returns 1 and fills id on a match. */
 int pvz2_guest_trace_lookup(unsigned elf_va, unsigned *out_id);

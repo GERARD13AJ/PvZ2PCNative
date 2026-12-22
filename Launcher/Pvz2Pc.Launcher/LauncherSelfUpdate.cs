@@ -60,6 +60,10 @@ public static class LauncherSelfUpdate
             return false;
         }
 
+        if (!UpdatePayloadInspector.TryValidatePeX64(candidatePath, out reason))
+            return false;
+
+        SemanticVersion candidateVersion = default;
         try
         {
             var versionInfo = FileVersionInfo.GetVersionInfo(candidatePath);
@@ -69,10 +73,25 @@ public static class LauncherSelfUpdate
                 reason = "El ejecutable no es un Launcher compatible (identidad no reconocida).";
                 return false;
             }
+            string productVersion = (versionInfo.ProductVersion ?? "").Trim();
+            int plus = productVersion.IndexOf('+');
+            if (plus >= 0)
+                productVersion = productVersion[..plus].Trim();
+            if (!SemanticVersion.TryParse(productVersion, out candidateVersion))
+            {
+                reason = "El Launcher no declara una versión ProductVersion válida.";
+                return false;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException)
         {
             reason = "No se pudo leer la identidad del ejecutable: " + ex.Message;
+            return false;
+        }
+
+        if (GitHubUpdater.IsOlderThanInstalled(candidateVersion, out string downgradeReason))
+        {
+            reason = downgradeReason;
             return false;
         }
 
@@ -90,33 +109,48 @@ public static class LauncherSelfUpdate
         return true;
     }
 
+    private static string EscapeBatchValue(string value) => value.Replace("%", "%%");
+
+    /* Launcher-only self-update: wait for this process, back up the current
+     * exe, copy the staged file over it, VERIFY the copy byte by byte with
+     * fc /b (a truncated or corrupted copy is retried), and restart. If all
+     * retries fail, the backup is restored AND the launcher is reopened, so a
+     * failed update never leaves the player without a launcher. */
     public static string BuildUpdaterScript(string currentExePath, string targetPath, int processId, string updaterPath)
     {
+        string current = EscapeBatchValue(currentExePath);
+        string target = EscapeBatchValue(targetPath);
         var sb = new StringBuilder();
         sb.AppendLine("@echo off");
         sb.AppendLine("setlocal");
         sb.AppendLine("set \"PID=" + processId + "\"");
-        sb.AppendLine("set \"CURRENT=" + currentExePath + "\"");
-        sb.AppendLine("set \"TARGET=" + targetPath + "\"");
-        sb.AppendLine("set \"BACKUP=" + currentExePath + ".bak\"");
+        sb.AppendLine("set \"CURRENT=" + current + "\"");
+        sb.AppendLine("set \"TARGET=" + target + "\"");
+        sb.AppendLine("set \"BACKUP=" + current + ".bak\"");
         sb.AppendLine(":wait");
-        sb.AppendLine("tasklist /FI \"PID eq %PID%\" 2>nul | find \"%PID%\" >nul");
-        sb.AppendLine("if not errorlevel 1 ( timeout /t 1 /nobreak >nul & goto wait )");
-        sb.AppendLine("if exist \"%BACKUP%\" del \"%BACKUP%\" >nul 2>nul");
+        sb.AppendLine("\"%SystemRoot%\\System32\\tasklist.exe\" /FI \"PID eq %PID%\" /NH 2>nul | \"%SystemRoot%\\System32\\find.exe\" \" %PID% \" >nul");
+        sb.AppendLine("if not errorlevel 1 ( \"%SystemRoot%\\System32\\ping.exe\" -n 2 127.0.0.1 >nul & goto wait )");
+        sb.AppendLine("if exist \"%BACKUP%\" del /F /Q \"%BACKUP%\" >nul 2>nul");
         sb.AppendLine("copy /Y \"%CURRENT%\" \"%BACKUP%\" >nul");
-        sb.AppendLine("if errorlevel 1 ( echo backup_failed & exit /b 1 )");
+        sb.AppendLine("if errorlevel 1 ( echo backup_failed & start \"\" \"%CURRENT%\" & exit /b 1 )");
         sb.AppendLine("set /a tries=0");
         sb.AppendLine(":copyloop");
         sb.AppendLine("copy /Y \"%TARGET%\" \"%CURRENT%\" >nul");
+        sb.AppendLine("if errorlevel 1 goto retry");
+        sb.AppendLine("\"%SystemRoot%\\System32\\fc.exe\" /b \"%TARGET%\" \"%CURRENT%\" >nul 2>nul");
         sb.AppendLine("if not errorlevel 1 goto start");
+        sb.AppendLine(":retry");
         sb.AppendLine("set /a tries+=1");
-        sb.AppendLine("if %tries% lss 10 ( timeout /t 1 /nobreak >nul & goto copyloop )");
+        sb.AppendLine("if %tries% lss 10 ( \"%SystemRoot%\\System32\\ping.exe\" -n 2 127.0.0.1 >nul & goto copyloop )");
         sb.AppendLine("echo copy_failed; restoring");
         sb.AppendLine("copy /Y \"%BACKUP%\" \"%CURRENT%\" >nul");
+        sb.AppendLine("(goto) 2>nul & del /F /Q \"%~f0\" >nul 2>nul & start \"\" \"%CURRENT%\" & exit /b 1");
         sb.AppendLine("exit /b 1");
         sb.AppendLine(":start");
-        sb.AppendLine("start \"\" \"%CURRENT%\"");
-        sb.AppendLine("del \"%~f0\" >nul 2>nul");
+        sb.AppendLine("if exist \"%TARGET%\" del /F /Q \"%TARGET%\" >nul 2>nul");
+        sb.AppendLine("if exist \"%BACKUP%\" del /F /Q \"%BACKUP%\" >nul 2>nul");
+        sb.AppendLine("(goto) 2>nul & del /F /Q \"%~f0\" >nul 2>nul & start \"\" \"%CURRENT%\" & exit /b 0");
+        sb.AppendLine("exit /b 0");
         return sb.ToString();
     }
 

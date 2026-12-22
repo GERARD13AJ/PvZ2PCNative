@@ -14,43 +14,109 @@ static void Check(string name, bool ok, string detail)
     if (!ok) Environment.ExitCode = 1;
 }
 
-/* 1. A saved value that matches no preset must not borrow a preset name. */
-var custom = new GameSettings { FpsLimit = 144, PerformanceProfile = "Alto" };
-custom.Normalize();
-Check("custom values are labelled Personalizado",
-      custom.MatchingProfile() == GameSettings.CustomProfile, "MatchingProfile=" + custom.MatchingProfile());
+/* Dev helper for the updater-script integration test: prints the exact script the
+ * launcher writes, for the given package root, installer path and process id. */
+if (args.Length >= 4 && args[0] == "--dump-installer-script")
+{
+    Console.Write(GitHubUpdater.BuildInstallerUpdateScript(args[1], args[2], int.Parse(args[3])));
+    return;
+}
 
-/* 2. That label must survive a reload, or the UI shows a preset that does nothing. */
+/* 1. FASE 3: the graphics profile and the FPS limit are independent. Applying
+ * a profile never changes FpsLimit and every preset round-trips by graphics. */
+foreach (string p in GameSettings.AllowedProfiles)
+{
+    var probe = new GameSettings { FpsLimit = 144 };
+    probe.ApplyPerformanceProfile(p);
+    probe.Normalize();
+    Check("profile " + p + " keeps 144 FPS and its label",
+          probe.FpsLimit == 144 && probe.MatchingProfile() == p,
+          "fps=" + probe.FpsLimit + " matching=" + probe.MatchingProfile());
+}
+
+/* 2. The exact combinations requested by the user. */
+foreach (var (profile, fps) in new[] { ("Ultra", 60), ("Ultra", 120), ("Ultra", 144),
+    ("Alto", 144), ("Medio", 120), ("Bajo", 60), ("Muy bajo", 144) })
+{
+    var combo = new GameSettings();
+    combo.ApplyPerformanceProfile(profile);
+    combo.FpsLimit = fps;
+    combo.Normalize();
+    combo.PerformanceProfile = combo.MatchingProfile();
+    combo.Normalize();
+    Check(profile + " + " + fps + " FPS stays " + profile,
+          combo.PerformanceProfile == profile && combo.MatchingProfile() == profile && combo.FpsLimit == fps,
+          "profile=" + combo.PerformanceProfile + " fps=" + combo.FpsLimit);
+}
+
+/* 3. Changing FPS after choosing a profile never gives Personalizado. */
+var liveFps = new GameSettings();
+liveFps.ApplyPerformanceProfile("Ultra");
+foreach (int fps in new[] { 30, 60, 120, 144 })
+{
+    liveFps.FpsLimit = fps;
+    liveFps.Normalize();
+    liveFps.PerformanceProfile = liveFps.MatchingProfile();
+    Check("changing to " + fps + " FPS keeps the Ultra profile",
+          liveFps.PerformanceProfile == "Ultra" && liveFps.FpsLimit == fps,
+          "profile=" + liveFps.PerformanceProfile + " fps=" + liveFps.FpsLimit);
+}
+
+/* 4. Only graphics values pick the profile name: a custom graphics state is
+ * Personalizado, survives Normalize, and choosing a preset changes only graphics. */
+var custom = new GameSettings { FpsLimit = 144 };
+custom.ApplyPerformanceProfile("Ultra");
+custom.Maximized = false;
+custom.Normalize();
+Check("changing a graphics value gives Personalizado without touching FPS",
+      custom.MatchingProfile() == GameSettings.CustomProfile && custom.FpsLimit == 144,
+      "matching=" + custom.MatchingProfile() + " fps=" + custom.FpsLimit);
 custom.PerformanceProfile = custom.MatchingProfile();
 custom.Normalize();
 Check("Personalizado survives Normalize",
       custom.PerformanceProfile == GameSettings.CustomProfile, "PerformanceProfile=" + custom.PerformanceProfile);
-
-/* 3. Choosing a preset afterwards restores its values. */
 custom.ApplyPerformanceProfile("Alto");
-Check("Alto restores 60 FPS",
-      custom.FpsLimit == 60 && custom.MatchingProfile() == "Alto",
-      "fps=" + custom.FpsLimit + " matching=" + custom.MatchingProfile());
+Check("choosing Alto restores its graphics and keeps 144 FPS",
+      custom.MatchingProfile() == "Alto" && custom.WindowWidth == 1920 && custom.WindowHeight == 1080 &&
+      custom.FpsLimit == 144,
+      "matching=" + custom.MatchingProfile() + " fps=" + custom.FpsLimit + " size=" + custom.WindowWidth + "x" + custom.WindowHeight);
 
-/* 4. Ultra and Alto must not be the same values again. */
-var ultra = new GameSettings(); ultra.ApplyPerformanceProfile("Ultra");
-var alto = new GameSettings(); alto.ApplyPerformanceProfile("Alto");
-Check("Ultra differs from Alto", ultra.FpsLimit != alto.FpsLimit,
-      "ultra fps=" + ultra.FpsLimit + " alto fps=" + alto.FpsLimit);
-
-/* 5. Every preset round-trips through its own label. */
+/* 5. The five profiles have distinct graphics values (no duplicate choice). */
+var signatures = new HashSet<string>();
 foreach (string p in GameSettings.AllowedProfiles)
 {
     var probe = new GameSettings();
     probe.ApplyPerformanceProfile(p);
-    probe.Normalize();
-    Check("preset " + p, probe.MatchingProfile() == p, "matching=" + probe.MatchingProfile());
+    signatures.Add($"{probe.VSync}|{probe.Maximized}|{probe.Fullscreen}|{probe.MaximizeAfterBoot}|{probe.WindowWidth}x{probe.WindowHeight}");
 }
+Check("the five profiles have distinct graphics values",
+      signatures.Count == GameSettings.AllowedProfiles.Length, "distinct=" + signatures.Count);
 
-/* 6. An unsupported fps falls back to 60 instead of an invalid cap. */
+/* Runtime diagnostic separation: a guest HTTP 408 is not a fatal crash. */
+var diagnostics = new RuntimeDiagnostics();
+diagnostics.Record("pvz2: [guest D] PCSP: ERROR: MarketingComponent::LoadAd(): Received HTTP 408 response from server.");
+Check("HTTP 408 remains non-fatal",
+      diagnostics.FatalException == null &&
+      diagnostics.LastNonFatalDiagnostic != null &&
+      diagnostics.LastDiagnosticUtc.HasValue,
+      "fatal=" + (diagnostics.FatalException ?? "null"));
+
+/* Crash lines expose code, address and thread independently. */
+diagnostics.Record("pvz2: [CRASH] host exception 0xc0000005 at 00007ffabcde1234 on thread 5124");
+Check("fatal exception fields are separated",
+      diagnostics.FatalExceptionCode == "0xc0000005" &&
+      diagnostics.FatalExceptionAddress == "00007ffabcde1234" &&
+      diagnostics.FatalExceptionThread == "5124",
+      "code=" + diagnostics.FatalExceptionCode + " address=" + diagnostics.FatalExceptionAddress +
+      " thread=" + diagnostics.FatalExceptionThread);
+
+/* 6. An unsupported fps falls back to 60; 144 is an accepted engine limit. */
 var bad = new GameSettings { FpsLimit = 999 };
 bad.Normalize();
 Check("invalid fps falls back to 60", bad.FpsLimit == 60, "fps=" + bad.FpsLimit);
+Check("offered FPS limits are 30, 60, 120 and 144",
+      GameSettings.AllowedFps.SequenceEqual(new[] { 30, 60, 120, 144 }),
+      string.Join(",", GameSettings.AllowedFps));
 
 /* 7. Half a window size is rejected as a pair. */
 var half = new GameSettings { WindowWidth = 1280, WindowHeight = 0 };
@@ -58,14 +124,96 @@ half.Normalize();
 Check("half a window size is dropped", half.WindowWidth == 0 && half.WindowHeight == 0,
       half.WindowWidth + "x" + half.WindowHeight);
 
-/* 8. The saved shape of the live launcher must stay readable. */
-var live = new GameSettings
+/* 8. Legacy state.json shapes load without losing graphics values or FPS. */
+var legacyAlto = new GameSettings
 {
     FpsLimit = 120, VSync = true, Maximized = true, Fullscreen = false,
     WindowWidth = 0, WindowHeight = 0, MaximizeAfterBoot = false, PerformanceProfile = "Alto"
 };
-live.Normalize();
-Check("live state maps to Ultra", live.MatchingProfile() == "Ultra", "matching=" + live.MatchingProfile());
+legacyAlto.Normalize();
+legacyAlto.PerformanceProfile = legacyAlto.MatchingProfile();
+Check("legacy Alto (full resolution, 120 FPS) loads as Ultra with 120 FPS kept",
+      legacyAlto.PerformanceProfile == "Ultra" && legacyAlto.FpsLimit == 120 &&
+      legacyAlto.VSync && legacyAlto.Maximized && legacyAlto.WindowWidth == 0,
+      "profile=" + legacyAlto.PerformanceProfile + " fps=" + legacyAlto.FpsLimit);
+
+var legacyUltra = new GameSettings
+{
+    FpsLimit = 120, VSync = true, Maximized = true, Fullscreen = false,
+    WindowWidth = 0, WindowHeight = 0, MaximizeAfterBoot = false, PerformanceProfile = "Ultra"
+};
+legacyUltra.Normalize();
+legacyUltra.PerformanceProfile = legacyUltra.MatchingProfile();
+Check("legacy Ultra (120 FPS) stays Ultra with 120 FPS",
+      legacyUltra.PerformanceProfile == "Ultra" && legacyUltra.FpsLimit == 120,
+      "profile=" + legacyUltra.PerformanceProfile + " fps=" + legacyUltra.FpsLimit);
+
+var legacyBajo = new GameSettings
+{
+    FpsLimit = 30, VSync = true, Maximized = false, Fullscreen = false,
+    WindowWidth = 1280, WindowHeight = 720, MaximizeAfterBoot = true, PerformanceProfile = "Bajo"
+};
+legacyBajo.Normalize();
+legacyBajo.PerformanceProfile = legacyBajo.MatchingProfile();
+Check("legacy Bajo (1280x720, 30 FPS) keeps its graphics as Medio and its 30 FPS",
+      legacyBajo.PerformanceProfile == "Medio" && legacyBajo.FpsLimit == 30 &&
+      legacyBajo.WindowWidth == 1280 && legacyBajo.WindowHeight == 720 && legacyBajo.VSync,
+      "profile=" + legacyBajo.PerformanceProfile + " fps=" + legacyBajo.FpsLimit +
+      " size=" + legacyBajo.WindowWidth + "x" + legacyBajo.WindowHeight);
+
+var legacyMuyBajo = new GameSettings
+{
+    FpsLimit = 30, VSync = false, Maximized = false, Fullscreen = false,
+    WindowWidth = 1024, WindowHeight = 576, MaximizeAfterBoot = true, PerformanceProfile = "Muy bajo"
+};
+legacyMuyBajo.Normalize();
+legacyMuyBajo.PerformanceProfile = legacyMuyBajo.MatchingProfile();
+Check("legacy Muy bajo still matches Muy bajo (1024x576, no VSync, 30 FPS)",
+      legacyMuyBajo.PerformanceProfile == "Muy bajo" && legacyMuyBajo.FpsLimit == 30 && !legacyMuyBajo.VSync,
+      "profile=" + legacyMuyBajo.PerformanceProfile + " fps=" + legacyMuyBajo.FpsLimit);
+
+/* 9. Settings JSON round-trip keeps both the profile and the FPS limit. */
+var savedSettings = new GameSettings();
+savedSettings.ApplyPerformanceProfile("Ultra");
+savedSettings.FpsLimit = 144;
+savedSettings.Normalize();
+string savedJson = System.Text.Json.JsonSerializer.Serialize(savedSettings);
+var reloadedSettings = System.Text.Json.JsonSerializer.Deserialize<GameSettings>(savedJson)!;
+reloadedSettings.Normalize();
+Check("settings JSON round-trip keeps Ultra + 144 FPS",
+      reloadedSettings.PerformanceProfile == "Ultra" && reloadedSettings.MatchingProfile() == "Ultra" &&
+      reloadedSettings.FpsLimit == 144,
+      "profile=" + reloadedSettings.PerformanceProfile + " fps=" + reloadedSettings.FpsLimit);
+
+/* 10. The generated config.ini carries the exact values to the engine. */
+var cfgUltra = new GameSettings();
+cfgUltra.ApplyPerformanceProfile("Ultra");
+cfgUltra.FpsLimit = 144;
+var cfgUltraText = new StringBuilder();
+cfgUltra.AppendEngineSettings(cfgUltraText, true, true);
+string ultraConfig = cfgUltraText.ToString();
+Check("config.ini sends fps_limit=144 with Ultra graphics",
+      ultraConfig.Contains("fps_limit = 144") && ultraConfig.Contains("vsync = 1") &&
+      ultraConfig.Contains("maximized = 1") && ultraConfig.Contains("maximize_after_boot = 0") &&
+      ultraConfig.Contains("fullscreen = 0") && !ultraConfig.Contains("width =") &&
+      !ultraConfig.Contains("height =") && ultraConfig.Contains("mod_menu = 1") &&
+      ultraConfig.Contains("keysplosion = 1"), "ultra config");
+
+var cfgAlto = new GameSettings();
+cfgAlto.ApplyPerformanceProfile("Alto");
+cfgAlto.FpsLimit = 144;
+cfgAlto.DetailedLog = true;
+cfgAlto.FastMode = false;
+var cfgAltoText = new StringBuilder();
+cfgAlto.AppendEngineSettings(cfgAltoText, false, false, "/overlays/x");
+string altoConfig = cfgAltoText.ToString();
+Check("config.ini sends Alto 1920x1080 with independent 144 FPS",
+      altoConfig.Contains("width = 1920") && altoConfig.Contains("height = 1080") &&
+      altoConfig.Contains("maximize_after_boot = 1") && altoConfig.Contains("maximized = 0") &&
+      altoConfig.Contains("fps_limit = 144") && altoConfig.Contains("vsync = 1") &&
+      altoConfig.Contains("resource_overlay = /overlays/x") &&
+      altoConfig.Contains("event_log_mode = detailed") && altoConfig.Contains("fastmem = 0"),
+      "alto config");
 
 /* 9. M0.8.48: the two local exchanges with the game's own currencies. */
 string exchangeDir = Path.Combine(Path.GetTempPath(), "pvz2pc-exchange-test-" + Guid.NewGuid().ToString("N"));
@@ -235,7 +383,7 @@ Check("catalog versions are unique and sources are absolute https",
       catalog.All(v => Uri.TryCreate(v.SourceUrl, UriKind.Absolute, out var u) && u.Scheme == "https"),
       "count=" + catalog.Count);
 
-/* M0.8.56: the play recorder copies each rewritten save and archives log.log. */
+/* The play recorder snapshots saves and archives every uniquely named log part. */
 {
     string root = Path.Combine(Path.GetTempPath(), "pvz2-recorder-" + Guid.NewGuid().ToString("N"));
     string userdata = Path.Combine(root, "userdata"), session = Path.Combine(root, "session"), runtimeDir = Path.Combine(root, "runtime");
@@ -250,12 +398,25 @@ Check("catalog versions are unique and sources are absolute https",
         System.Threading.Thread.Sleep(1200);
     }
     File.WriteAllText(Path.Combine(runtimeDir, "log.log"), "event");
+    File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.log"), "session event");
+    File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.part-001.log"), "rotated event");
+    File.WriteAllText(Path.Combine(runtimeDir, "crash_abcdef01_20261219_214900_5124.dmp"), "dump");
     string? archived = PlaySessionRecorder.ArchiveEventLog(runtimeDir, session, start);
     string[] copies = Directory.GetFiles(Path.Combine(session, "guardados"), "*_pp.dat");
     bool hasStart = copies.Any(c => File.ReadAllText(c) == "v1");
     bool hasChange = copies.Any(c => File.ReadAllText(c) == "v2-longer");
     Check("recorder snapshots the start and each rewrite of pp.dat", hasStart && hasChange, "copies=" + copies.Length);
-    Check("recorder archives log.log into the session", archived != null && File.Exists(Path.Combine(session, "log.log")), archived ?? "null");
+    Check("recorder archives legacy log.log", archived != null && File.Exists(Path.Combine(session, "log.log")), archived ?? "null");
+    Check("recorder archives session parts and matching crash dump",
+          File.Exists(Path.Combine(session, "log_abcdef01.log")) &&
+          File.Exists(Path.Combine(session, "log_abcdef01.part-001.log")) &&
+          File.Exists(Path.Combine(session, "crash_abcdef01_20261219_214900_5124.dmp")),
+          "all parts and the session-matched dump are present");
+    File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.log"), "changed source");
+    PlaySessionRecorder.ArchiveEventLog(runtimeDir, session, start);
+    Check("recorder never overwrites an earlier archived part",
+          File.ReadAllText(Path.Combine(session, "log_abcdef01.log")) == "session event",
+          "the original archived content remains unchanged");
     File.WriteAllText(Path.Combine(session, "log.log"),
         "# identity: x\n" +
         "2026-12-18T08:47:26.752431400Z +184.714320000s f=9140 t=1 GAME object_sound : seq=1 name=\"Play_Plant\" object=Plant\n" +
@@ -540,7 +701,7 @@ static byte[] MakePpDat(long coins, long gems)
 
         // The updater script must wait for the old process, back up, retry and restart.
         string script = LauncherSelfUpdate.BuildUpdaterScript(@"C:\Program Files\A B\launcher.exe", @"C:\staging\update.exe", 12345, @"C:\staging\apply_update.cmd");
-        Check("self-update script waits for the exact process id", script.Contains("PID=12345") && script.Contains("find \" %PID% \""), "pid");
+        Check("self-update script waits for the exact process id", script.Contains("PID=12345") && script.Contains("\"%SystemRoot%\\System32\\tasklist.exe\"") && script.Contains("\"%SystemRoot%\\System32\\find.exe\" \" %PID% \"") && script.Contains("ping.exe") && !script.Contains("timeout /t"), "pid");
         Check("self-update script backs up the current exe", script.Contains(".bak") && script.Contains("copy /Y"), "backup");
         Check("self-update script retries the copy", script.Contains("copyloop") && script.Contains("tries"), "retry");
         Check("self-update script restarts the launcher", script.Contains("start \"\""), "start");
@@ -655,9 +816,11 @@ static byte[] MakePpDat(long coins, long gems)
     Check("malformed GitHub JSON fails cleanly", !badJsonRes.Succeeded, badJsonRes.Message);
 
     string instScript = GitHubUpdater.BuildInstallerUpdateScript(@"D:\PvZ2 PC Native", @"D:\staging\Instalar_PvZ2PCNative_0.3.7-alfa.exe", 4242);
-    Check("installer update script backs up Launcher, waits exact PID, installs with --abrir and rolls back on error",
-        instScript.Contains("PID=4242") && instScript.Contains("find \" %PID% \"") &&
-        instScript.Contains("Launcher.bak") && instScript.Contains("--instalar-en \"%PKG%\" --abrir") &&
+    Check("installer update script backs up Launcher, waits exact PID, reinstalls, reopens the launcher itself and rolls back on error",
+        instScript.Contains("PID=4242") && instScript.Contains("\"%SystemRoot%\\System32\\find.exe\" \" %PID% \"") && instScript.Contains("ping.exe") && !instScript.Contains("timeout /t") &&
+        instScript.Contains("Launcher.bak") && instScript.Contains("\"%INST%\" --instalar-en \"%PKG%\"") && !instScript.Contains("--abrir") &&
+        instScript.Contains(":try_install") && instScript.Contains("goto try_install") &&
+        instScript.Contains("start \"\" \"%LAUNCHER%\"") &&
         instScript.Contains(":rollback"),
         "instScript");
 
@@ -752,4 +915,399 @@ foreach (var (label, text, first, second) in new[]
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
 }
 
+/* 17. Update payload separation and trusted installer verification. */
+{
+    bool c37 = OfficialInstallerTrustCatalog.TryFind("0.3.7-alfa", out TrustedInstallerRelease? catalog37);
+    bool c38 = OfficialInstallerTrustCatalog.TryFind("0.3.8-alfa", out TrustedInstallerRelease? catalog38);
+    Check("trusted catalog pins installer 0.3.7 and 0.3.8 hashes and sizes",
+        c37 && catalog37?.Sha256 == "5ac0e26bfb9faecd159769020e4a9bf9f504629cd94b405c8376e3284e508c3c" &&
+        catalog37.Size == 203_744_392 &&
+        c38 && catalog38?.Sha256 == "8600df5f3f5f76ae5a988c5780b9a4a9c7468cdacbeed463cd2e2d0f091f28d2" &&
+        catalog38.Size == 201_737_352,
+        "catalog");
+
+    var sem38 = new SemanticVersion(0, 3, 8, "alfa");
+    var info38 = new UpdatePayloadInfo(
+        UpdatePayloadKind.Installer, 201_737_352, "PvZ2 PC Native", "Instalar PvZ2 PC Native",
+        "Instalar PvZ2 PC Native.dll", "0.3.8.0", "0.3.8-alfa+test", new Version(0, 3, 8), sem38, "0.3.8-alfa");
+    const string hash38 = "8600df5f3f5f76ae5a988c5780b9a4a9c7468cdacbeed463cd2e2d0f091f28d2";
+    var verified38 = OfficialInstallerVerifier.VerifyAgainstTrust(info38, hash38, catalog38!);
+    Check("trusted catalog accepts official installer 0.3.8",
+        verified38.Verified && verified38.Status == InstallerTrustStatus.Verified, verified38.Message);
+    var modified38 = OfficialInstallerVerifier.VerifyAgainstTrust(info38, new string('0', 64), catalog38!);
+    Check("trusted catalog rejects modified installer hash",
+        !modified38.Verified && modified38.Status == InstallerTrustStatus.HashMismatch, modified38.Message);
+    var wrongSize38 = OfficialInstallerVerifier.VerifyAgainstTrust(info38 with { Size = 201_737_353 }, hash38, catalog38!);
+    Check("trusted catalog rejects wrong installer size",
+        !wrongSize38.Verified && wrongSize38.Status == InstallerTrustStatus.HashMismatch, wrongSize38.Message);
+
+    var sem37 = new SemanticVersion(0, 3, 7, "alfa");
+    var info37 = new UpdatePayloadInfo(
+        UpdatePayloadKind.Installer, 203_744_392, "PvZ2 PC Native", "Instalar PvZ2 PC Native",
+        "Instalar PvZ2 PC Native.dll", "0.3.7.0", "0.3.7-alfa+test", new Version(0, 3, 7), sem37, "0.3.7-alfa");
+    const string hash37 = "5ac0e26bfb9faecd159769020e4a9bf9f504629cd94b405c8376e3284e508c3c";
+    string releasesJson = $$"""
+    [
+      {
+        "tag_name": "v0.3.7-alfa",
+        "name": "PvZ2 PC Native 0.3.7-alfa",
+        "body": "",
+        "draft": false,
+        "prerelease": true,
+        "html_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.7-alfa",
+        "assets": [
+          {
+            "name": "Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+            "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.7-alfa/Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+            "size": 203744392,
+            "digest": "sha256:{{hash37}}"
+          }
+        ]
+      }
+    ]
+    """;
+    var ghVerified = OfficialInstallerVerifier.MatchOfficialReleasesJson(releasesJson, info37, hash37);
+    Check("GitHub Release digest verifies official installer 0.3.7",
+        ghVerified.Verified && ghVerified.Trust?.Source == "GitHub Release v0.3.7-alfa · GitHub API digest",
+        ghVerified.Message);
+    var ghModified = OfficialInstallerVerifier.MatchOfficialReleasesJson(releasesJson, info37, new string('1', 64));
+    Check("GitHub Release digest rejects modified installer",
+        !ghModified.Verified && ghModified.Status == InstallerTrustStatus.HashMismatch, ghModified.Message);
+    string wrongNameJson = releasesJson.Replace("Instalar_PvZ2PCNative_0.3.7-alfa.exe", "Instalar_PvZ2PCNative_0.3.7-beta.exe");
+    var ghWrongName = OfficialInstallerVerifier.MatchOfficialReleasesJson(wrongNameJson, info37, hash37);
+    Check("GitHub Release lookup requires the expected official asset name",
+        !ghWrongName.Verified && ghWrongName.Status == InstallerTrustStatus.Unverified, ghWrongName.Message);
+    var infoWrongVersion = info37 with { Version = sem38, VersionText = "0.3.8-alfa" };
+    var ghWrongVersion = OfficialInstallerVerifier.MatchOfficialReleasesJson(releasesJson, infoWrongVersion, hash37);
+    Check("GitHub Release lookup rejects a version mismatch",
+        !ghWrongVersion.Verified && ghWrongVersion.Status == InstallerTrustStatus.Unverified, ghWrongVersion.Message);
+
+    var wrongAsset = new GitHubReleaseDto
+    {
+        TagName = "v0.3.7-alfa",
+        Assets =
+        [
+            new GitHubAssetDto
+            {
+                Name = "Instalar_PvZ2PCNative_0.3.7-beta.exe",
+                BrowserDownloadUrl = "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.7-alfa/Instalar_PvZ2PCNative_0.3.7-beta.exe",
+                Size = 203_744_392,
+                Digest = "sha256:" + hash37
+            }
+        ]
+    };
+    bool selectedWrongAsset = GitHubUpdater.TrySelectInstallerAsset(wrongAsset, out _, out string wrongAssetError);
+    Check("asset selection rejects an unexpected installer asset name",
+        !selectedWrongAsset && wrongAssetError.Contains("asset oficial esperado"), wrongAssetError);
+    Check("expected official asset name matches version",
+        GitHubUpdater.ExpectedInstallerAssetName(sem37) == "Instalar_PvZ2PCNative_0.3.7-alfa.exe",
+        GitHubUpdater.ExpectedInstallerAssetName(sem37));
+
+    // Launcher self-update still rejects a PE that is not a valid x64 executable.
+    string dir = Path.Combine(Path.GetTempPath(), "pvz2pc-payload-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        string badPe = Path.Combine(dir, "badpe.exe");
+        byte[] fake = new byte[200_000];
+        fake[0] = (byte)'M'; fake[1] = (byte)'Z';
+        fake[0x3C] = 0x80;
+        File.WriteAllBytes(badPe, fake);
+        bool rejected = !LauncherSelfUpdate.IsCompatibleCandidate(badPe, "x.exe", out string badPeReason);
+        Check("self-update rejects a non-PE63+ executable", rejected && badPeReason.Contains("PE"), badPeReason);
+    }
+    finally
+    {
+        try { Directory.Delete(dir, true); } catch (IOException) { }
+    }
+}
+
+/* Universal log compatibility detection. */
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2pc-logcompat-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        string known = Path.Combine(root, "known.log");
+        File.WriteAllText(known,
+            "# PvZ2 PC Native event log (log.log)" + "\n" +
+            "# columns: UTC wall clock (ns) | seconds since open | frame | thread id | CATEGORY | event : details" + "\n" +
+            "# session: id=11112222 format=3 mode=detailed max_bytes=1048576 started=2026-12-17T20:00:00.000000000Z pid=100" + "\n" +
+            "# identity: at=2026-12-17T20:00:00.000000000Z engine=M0.8.55 exe=x version=13.5.2-row-arm32 so=y" + "\n");
+        Check("log compat detects known version",
+              UniversalLogCompatibility.Detect(known) == UniversalLogCompatibility.StateCompatibleVerified,
+              UniversalLogCompatibility.Detect(known));
+
+        string unknown = Path.Combine(root, "unknown.log");
+        File.WriteAllText(unknown,
+            "# PvZ2 PC Native event log (log.log)" + "\n" +
+            "# columns: UTC wall clock (ns) | seconds since open | frame | thread id | CATEGORY | event : details" + "\n" +
+            "# session: id=22223333 format=3 mode=detailed max_bytes=1048576 started=2026-12-17T20:00:00.000000000Z pid=100" + "\n" +
+            "# identity: at=2026-12-17T20:00:00.000000000Z engine=X exe=x version=99.9.9-unknown so=y" + "\n");
+        Check("log compat detects unknown version",
+              UniversalLogCompatibility.Detect(unknown) == UniversalLogCompatibility.StateUnknownVersion,
+              UniversalLogCompatibility.Detect(unknown));
+
+        string generic = Path.Combine(root, "generic.log");
+        File.WriteAllText(generic,
+            "# PvZ2 PC Native event log (log.log)" + "\n" +
+            "# columns: UTC wall clock (ns) | seconds since open | frame | thread id | CATEGORY | event : details" + "\n" +
+            "2026-12-17T20:00:00.100000000Z +0.100000000s f=0 t=1 SESSION open : seq=1 mode=detailed" + "\n");
+        Check("log compat detects generic-only",
+              UniversalLogCompatibility.Detect(generic) == UniversalLogCompatibility.StateGenericOnly,
+              UniversalLogCompatibility.Detect(generic));
+
+        string missing = Path.Combine(root, "nope.log");
+        Check("log compat rejects missing file",
+              UniversalLogCompatibility.Detect(missing) == UniversalLogCompatibility.StateIncompatibleFormat,
+              UniversalLogCompatibility.Detect(missing));
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch (IOException) { }
+    }
+}
+
+/* 18. Update system audit (2026-12-21): multi-hash release notes, pinned 0.3.9
+ * installer, downgrade rejection, safer updater scripts, interrupted-update
+ * recovery. */
+{
+    bool c39 = OfficialInstallerTrustCatalog.TryFind("0.3.9-alfa", out TrustedInstallerRelease? catalog39);
+    Check("trusted catalog pins installer 0.3.9 hash and size",
+        c39 && catalog39?.Sha256 == "20191df231c1b84ddc05d36e2c0dbbf3bb218717aa8337177196e9ef14c71563" &&
+        catalog39.Size == 201_548_936, "catalog 0.3.9");
+
+    const string zipHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const string instHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const string otherHash = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
+    string notes = "## Archivos\n- `PvZ2PCNative_0.4.0-alfa.zip`: " + zipHash + "\n" +
+                   "- `Instalar_PvZ2PCNative_0.4.0-alfa.exe`: " + instHash + "\n";
+    Check("body hash uses the line that names the installer asset",
+        GitHubUpdater.ExtractSha256FromBody(notes, "Instalar_PvZ2PCNative_0.4.0-alfa.exe") == instHash,
+        "asset-specific");
+    Check("ambiguous body hash without asset name returns null",
+        GitHubUpdater.ExtractSha256FromBody("SHA-256: " + zipHash + "\nSHA-256: " + instHash + "\n") == null,
+        "ambiguous");
+
+    SemanticVersion.TryParse("0.3.9-alfa", out SemanticVersion v39);
+    string twoHashesJson = $$"""
+    [{
+      "tag_name": "v0.4.0-alfa",
+      "name": "PvZ2 PC Native 0.4.0-alfa",
+      "body": "SHA-256:\n- zip: {{zipHash}}\n- Instalar_PvZ2PCNative_0.4.0-alfa.exe: {{instHash}}",
+      "draft": false, "prerelease": true,
+      "html_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.4.0-alfa",
+      "assets": [{
+        "name": "Instalar_PvZ2PCNative_0.4.0-alfa.exe",
+        "browser_download_url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.4.0-alfa/Instalar_PvZ2PCNative_0.4.0-alfa.exe",
+        "size": 200000000,
+        "digest": "sha256:{{instHash}}"
+      }]
+    }]
+    """;
+    var multi = GitHubUpdater.SelectBestUpdateFromJson(twoHashesJson, v39, UpdateChannel.Beta);
+    Check("release notes with zip + installer hashes select the installer hash",
+        multi.Succeeded && multi.UpdateAvailable && multi.Candidate?.ExpectedSha256 == instHash,
+        multi.Message);
+
+    string conflictDigestJson = twoHashesJson.Replace("sha256:" + instHash, "sha256:" + otherHash);
+    var digestConflict = GitHubUpdater.SelectBestUpdateFromJson(conflictDigestJson, v39, UpdateChannel.Beta);
+    Check("digest that differs from the installer hash in the notes is refused",
+        !digestConflict.Succeeded && digestConflict.Message.Contains("Conflicto"), digestConflict.Message);
+
+    Check("downgrade installer is rejected",
+        GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 8, "alfa"), out string dm1) &&
+        dm1.Contains("anterior"), dm1);
+    Check("same or newer version is not a downgrade",
+        !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 9, "alfa"), out _) &&
+        !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 4, 0, "alfa"), out _), "versions");
+
+    string script = GitHubUpdater.BuildInstallerUpdateScript(@"C:\PvZ 2 PC",
+        @"C:\PvZ 2 PC\Datos\Launcher\PendingUpdate\Instalar_PvZ2PCNative_0.4.0-alfa.exe", 4321);
+    Check("installer script backs up Launcher and JUGAR completely",
+        script.Contains("Launcher.bak") && script.Contains("JUGAR.bak") && script.Contains(".tmp") &&
+        script.Contains("xcopy /E /I /Y /Q"), "backup");
+    Check("installer script aborts before installing when a backup fails",
+        script.IndexOf("if errorlevel 1 goto rollback", StringComparison.Ordinal) > 0 &&
+        script.IndexOf("if errorlevel 1 goto rollback", StringComparison.Ordinal) <
+        script.IndexOf(":try_install", StringComparison.Ordinal), "backup gate");
+    Check("installer script writes OK only after the new launcher exists",
+        script.IndexOf("if not exist \"%LAUNCHER%\" goto rollback", StringComparison.Ordinal) > 0 &&
+        script.IndexOf("if not exist \"%LAUNCHER%\" goto rollback", StringComparison.Ordinal) <
+        script.IndexOf("echo OK>", StringComparison.Ordinal) &&
+        script.IndexOf("echo OK>", StringComparison.Ordinal) < script.IndexOf(":rollback", StringComparison.Ordinal), "ok gate");
+    Check("installer script restores backups, reports FAIL and reopens the launcher",
+        script.Contains(":rollback") && script.Contains("update_result.txt") &&
+        script.Contains("echo FAIL>") && script.Contains("start \"\" \"%LAUNCHER%\""), "rollback");
+    Check("installer script deletes the staged installer and itself after success",
+        script.Contains("Instalar_*.exe") && script.Contains("%~f0"), "cleanup");
+    Check("installer script escapes percent signs in paths",
+        GitHubUpdater.BuildInstallerUpdateScript(@"C:\100%ok", @"C:\100%ok\inst.exe", 7).Contains(@"C:\100%%ok"),
+        "percent");
+
+    string self = LauncherSelfUpdate.BuildUpdaterScript(@"C:\Program Files\A B\launcher.exe",
+        @"C:\staging\update.exe", 99, @"C:\staging\apply_update.cmd");
+    Check("self-update verifies the copied exe byte by byte",
+        self.Contains("fc.exe") && self.Contains("/b") && self.Contains(":retry"), "fc verify");
+    Check("self-update restarts the restored launcher after a failed copy",
+        self.LastIndexOf("copy /Y \"%BACKUP%\"", StringComparison.Ordinal) > 0 &&
+        self.LastIndexOf("start \"\" \"%CURRENT%\"", StringComparison.Ordinal) >
+        self.LastIndexOf("copy /Y \"%BACKUP%\"", StringComparison.Ordinal), "rollback restart");
+    Check("self-update reopens the current launcher if the backup fails",
+        self.Contains("echo backup_failed & start \"\" \"%CURRENT%\""), "backup restart");
+
+    string root = Path.Combine(Path.GetTempPath(), "pvz2pc-recovery-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        DateTime now = DateTime.UtcNow;
+        File.WriteAllText(Path.Combine(root, UpdateRecovery.InProgressFileName), "now");
+        Directory.CreateDirectory(Path.Combine(root, "Launcher.bak"));
+        Check("fresh update marker leaves backups alone",
+            UpdateRecovery.RecoverOnStartup(root, now) == null &&
+            Directory.Exists(Path.Combine(root, "Launcher.bak")), "fresh");
+
+        File.SetLastWriteTimeUtc(Path.Combine(root, UpdateRecovery.InProgressFileName), now - TimeSpan.FromHours(1));
+        string? interrupted = UpdateRecovery.RecoverOnStartup(root, now);
+        Check("interrupted update is reported and stale backup removed",
+            interrupted != null && interrupted.Contains("interrumpida") &&
+            !Directory.Exists(Path.Combine(root, "Launcher.bak")) &&
+            !File.Exists(Path.Combine(root, UpdateRecovery.InProgressFileName)), interrupted ?? "null");
+
+        File.WriteAllText(Path.Combine(root, UpdateRecovery.ResultFileName), "OK\r\n");
+        string? ok = UpdateRecovery.RecoverOnStartup(root, now);
+        Check("successful update result is shown once",
+            ok != null && ok.Contains("Actualización completada") &&
+            !File.Exists(Path.Combine(root, UpdateRecovery.ResultFileName)) &&
+            UpdateRecovery.RecoverOnStartup(root, now) == null, ok ?? "null");
+
+        File.WriteAllText(Path.Combine(root, UpdateRecovery.ResultFileName), "FAIL\r\n");
+        string? fail = UpdateRecovery.RecoverOnStartup(root, now);
+        Check("failed update result reports the restore",
+            fail != null && fail.Contains("restauró") && fail.Contains("datos"), fail ?? "null");
+    }
+    finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+
+    string newerLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.9-alfa\Launcher\PVZ2 PC Native Launcher.exe";
+    string olderLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.8-alfa\Launcher\PVZ2 PC Native Launcher.exe";
+    if (File.Exists(newerLauncher))
+        Check("current 0.3.9 launcher is accepted as self-update",
+            LauncherSelfUpdate.IsCompatibleCandidate(newerLauncher, newerLauncher, out string sameReason), sameReason);
+    if (File.Exists(olderLauncher))
+        Check("older 0.3.8 launcher is rejected as a downgrade",
+            !LauncherSelfUpdate.IsCompatibleCandidate(olderLauncher, newerLauncher, out string oldReason) &&
+            oldReason.Contains("anterior"), oldReason);
+}
+
+/* 19. FASE 2: settings catalogue covers every GameSettings value and the
+ * search box finds every setting by title and by common keywords. */
+{
+    var covered = new HashSet<string>(SettingsCatalog.Entries.SelectMany(e => e.Properties), StringComparer.Ordinal);
+    var properties = typeof(GameSettings)
+        .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+        .Where(p => p.CanRead && p.CanWrite)
+        .Select(p => p.Name)
+        .ToList();
+    /* ActiveDataMod is a legacy stored field kept for old state.json files: the
+     * Mods tab uses per-profile EnabledModIds, no engine key or UI reads it. */
+    string[] legacyOnly = ["ActiveDataMod"];
+    var missing = properties.Where(p => !covered.Contains(p) && !legacyOnly.Contains(p)).ToList();
+    Check("settings catalogue covers every user-facing GameSettings property",
+          missing.Count == 0 && covered.Contains("PerformanceProfile") && covered.Contains("FpsLimit"),
+          "missing=" + string.Join(",", missing));
+    Check("catalogue categories and ids are valid and unique",
+          SettingsCatalog.Entries.All(e => SettingsCatalog.Categories.Any(c => c.Id == e.CategoryId)) &&
+          SettingsCatalog.Entries.Select(e => e.Id).Distinct().Count() == SettingsCatalog.Entries.Length &&
+          SettingsCatalog.Categories.Select(c => c.Id).Distinct().Count() == SettingsCatalog.Categories.Length,
+          "entries=" + SettingsCatalog.Entries.Length + " categories=" + SettingsCatalog.Categories.Length);
+    int foundByTitle = SettingsCatalog.Entries.Count(e => SettingsCatalog.Search(e.Title).Any(r => r.Id == e.Id));
+    Check("search finds every setting by its title", foundByTitle == SettingsCatalog.Entries.Length,
+          foundByTitle + "/" + SettingsCatalog.Entries.Length);
+    foreach (var (query, id) in new[]
+    {
+        ("fps 144", "fps"), ("monedas", "exchange"), ("cursor", "cursor"), ("perfil", "profile"),
+        ("vsync", "vsync"), ("maximizada", "maximized"), ("pantalla completa", "fullscreen"),
+        ("fastmem", "fastmem"), ("idioma", "language"), ("registro detallado", "detailedlog"),
+        ("canal beta", "updatechannel"), ("motor registrado", "engine"), ("carpeta datos", "datapath")
+    })
+    {
+        var results = SettingsCatalog.Search(query);
+        Check("search '" + query + "' finds " + id, results.Any(e => e.Id == id),
+              string.Join(",", results.Select(e => e.Id)));
+    }
+    Check("search ignores accents and case",
+          SettingsCatalog.Search("GRAFICOS").Any(e => e.Id == "profile") &&
+          SettingsCatalog.Search("rapido").Any(e => e.Id == "fastmem"), "folded");
+    Check("unknown search returns no results", SettingsCatalog.Search("zzzz-no-existe").Count == 0, "empty");
+    Check("blank search returns no filtered list", SettingsCatalog.Search("   ").Count == 0, "empty");
+}
+
+/* 20. FASE 1.5: a cancelled download removes its .part and leaves no installer. */
+{
+    string dir = Path.Combine(Path.GetTempPath(), "pvz2pc-cancel-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        var candidate = new UpdateCandidate(
+            "v0.4.0-alfa", new SemanticVersion(0, 4, 0, "alfa"), "PvZ2 PC Native 0.4.0-alfa", "", true,
+            "https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.4.0-alfa",
+            "Instalar_PvZ2PCNative_0.4.0-alfa.exe",
+            "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.4.0-alfa/Instalar_PvZ2PCNative_0.4.0-alfa.exe",
+            2_000_000, new string('a', 64), "test");
+        using var handler = new InterruptedDownloadHandler(new InterruptedDownloadStream(100_000));
+        using var client = new HttpClient(handler);
+        bool interrupted = false;
+        try
+        {
+            await GitHubUpdater.DownloadAndVerifyInstallerAsync(candidate, dir, null, CancellationToken.None, client);
+        }
+        catch (Exception) { interrupted = true; }
+        Check("cancelled download leaves no .part and no final installer",
+              interrupted && Directory.GetFiles(dir).Length == 0,
+              "interrupted=" + interrupted + " files=" + Directory.GetFiles(dir).Length);
+    }
+    finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+}
+
 Console.WriteLine(Environment.ExitCode == 0 ? "ALL PASS" : "FAILURES");
+
+sealed class InterruptedDownloadStream : Stream
+{
+    private readonly int _failAfter;
+    private int _sent;
+    public InterruptedDownloadStream(int failAfter) { _failAfter = failAfter; }
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (_sent >= _failAfter)
+            return ValueTask.FromException<int>(new OperationCanceledException("simulated cancel"));
+        int n = Math.Min(buffer.Length, _failAfter - _sent);
+        buffer.Span[..n].Clear();
+        _sent += n;
+        return ValueTask.FromResult(n);
+    }
+}
+
+sealed class InterruptedDownloadHandler : HttpMessageHandler
+{
+    private readonly Stream _stream;
+    public InterruptedDownloadHandler(Stream stream) { _stream = stream; }
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var response = new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StreamContent(_stream)
+        };
+        response.Content.Headers.ContentLength = 2_000_000;
+        return Task.FromResult(response);
+    }
+}
