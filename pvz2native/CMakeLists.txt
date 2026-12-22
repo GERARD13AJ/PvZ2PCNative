@@ -18,6 +18,7 @@ target_link_libraries(pvz2native ${CMAKE_DL_LIBS} ZLIB::ZLIB SDL2::SDL2 SDL2::SD
 # crash black box and the sampling profiler can be named. No effect on code.
 if(MSVC)
     target_link_options(pvz2native PRIVATE /MAP)
+    target_sources(pvz2native PRIVATE src/app_icon.rc) # M0.8.71: .exe and window icon
 endif()
 
 # The zlib target is built as z.dll on Windows. Windows searches the executable

@@ -34,6 +34,15 @@ int pvz2_worldkeys_open_world(const char *world_id);
 int pvz2_worldkeys_live_result(void);
 int pvz2_worldkeys_keys_held(void);
 int pvz2_worldkeys_is_unlocked(const char *world_id);
+/* What the world map should show now (see mods/worldkeys_map.h). */
+enum {
+    PVZ2_WORLDKEYS_MAP_NONE = 0,
+    PVZ2_WORLDKEYS_MAP_COUNTER, /* a map with the coin bar is in front */
+    PVZ2_WORLDKEYS_MAP_USE_KEY  /* a locked world's preview window is open and there is a key */
+};
+int pvz2_worldkeys_map_view(int *keys);
+/* Spends one key on the centred world once its preview window has closed. */
+void pvz2_worldkeys_map_use_key(void);
 /* 1 while the module is active for this session (enabled + supported version). */
 int pvz2_worldkeys_available(void);
 /* 1 once the Keysplosion reward (10 keys) was granted in this save. */

@@ -1976,3 +1976,23 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - El usuario borró `GERARD13AJ/PvZ-2-RE` (API 404). Push de `origin` y `upstream` bloqueado (`NO_PUBLICAR`): el código fuente no se publica hasta que el usuario lo decida.
 - `PvZ2PCNative`: commits y etiqueta v0.3.6-alfa reescritos con el correo noreply; árbol idéntico; copia previa en `DESARROLLO/Backups/PvZ2PCNative_public_antes_correo_20261222.bundle`.
 - Pendiente: los commits del fork borrado siguen visibles por SHA en la red de SrDicov; solo puede quitarlos el soporte de GitHub.
+
+## M0.8.71 (2026-12-22): World Keys en el mapa, icono y carga lenta (sin publicar)
+- World Keys ya no se usan desde F8. Contador junto a las gemas y botón USAR LLAVE dentro de VISTA PREVIA, en el sitio de
+  8.8.1 (`UseKeyButton`/`KeyImage` de su `WORLDPREVIEWDIALOG.RTON`). Al usar la llave se cierra la ventana y se llama a
+  `UniverseMap::UnlockWorlds` (13.5.2, VA 0xa64038, con huella): animación y sonido originales del candado.
+- Imágenes y letra: las originales, leídas al arrancar del OBB del usuario (`rsb_sprite.cpp`; cada imagen se comprueba con
+  CRC-32). El programa no lleva nada de EA. Si faltan, avisa en el log y dibuja formas simples.
+- Los controles los pinta el programa encima del fotograma (`mods/worldkeys_map.cpp`): 13.5.2 ya no tiene esos widgets.
+  El texto «Completa X para desbloquear» se tapa con un trozo liso de la misma ventana.
+- F8 > World Keys queda solo informativa. El launcher sigue pudiendo abrir mundos con el juego cerrado.
+- Pantalla negra tras una carga lenta: `Native_onSurfaceCreated` se paraba al llegar a 20.000 millones de instrucciones.
+  8.8.1 gasta 9.000 millones en una carga buena, esperando al hilo que lee el OBB; con el disco o la memoria saturados
+  llega al límite. Ahora cada límite se anota con su posición y sigue; para a los 16. `PVZ2_TEST_TICK_BUDGET` lo baja en pruebas.
+  Descartado: decidir según el avance de los otros hilos (no cuentan instrucciones y a ratos solo trabaja el principal).
+- Icono propio (`tools/make_app_icon.py` -> `assets_app/app.ico`) en motor, launcher e instalador.
+- Compilación: `cmake -S . -B build-win64`; `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
+  EXE SHA-256 `f511730dc00275b15d89699e9ee45300c84a5e13f7f0d27ed2cb98995d357ab1`.
+### Pendiente
+- Tras reiniciar, la animación del candado de un mundo recién abierto se repite una vez.
+- Premio del Día 6 de Egipto (llavero que cae y pantalla de premio) como en 8.8.1: no hecho.

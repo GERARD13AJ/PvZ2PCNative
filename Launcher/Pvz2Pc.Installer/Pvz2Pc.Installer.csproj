@@ -9,6 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PlatformTarget>x64</PlatformTarget>
+    <ApplicationIcon>..\..\assets_app\app.ico</ApplicationIcon>
     <AssemblyName>Instalar PvZ2 PC Native</AssemblyName>
     <RootNamespace>Pvz2Pc.Installer</RootNamespace>
     <Product>PvZ2 PC Native</Product>

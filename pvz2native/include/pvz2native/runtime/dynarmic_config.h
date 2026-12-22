@@ -141,6 +141,10 @@ public:
     GuestRuntime *rt = nullptr;
     Dynarmic::A32::Jit *jit = nullptr;
     std::uint64_t ticks_used = 0;
+    /* Main thread only: where the runaway guard fires next and how often this
+     * call was given more (see AddTicks). */
+    std::uint64_t budget_end = kTickBudget;
+    int budget_extensions = 0;
     std::uint32_t import_calls = 0;
     std::uint32_t jni_calls = 0;
     /* Index of the currently executing .init_array entry, used only by the

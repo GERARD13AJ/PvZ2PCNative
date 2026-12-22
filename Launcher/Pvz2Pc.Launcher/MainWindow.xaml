@@ -460,7 +460,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"
-                               Text="Los mundos elegidos se abren en tu partida la próxima vez que pulses JUGAR (el juego tiene que estar cerrado). Cada perfil y cada partida tienen sus propias llaves."/>
+                               Text="Lo normal es usarlas dentro del juego, como en la 8.8.1: en el mapa de mundos, VISTA PREVIA y luego USAR LLAVE. Los que abras aquí se abren en tu partida la próxima vez que pulses JUGAR (el juego tiene que estar cerrado). Cada perfil y cada partida tienen sus propias llaves."/>
                     <StackPanel x:Name="MummyMemoryPanel" Margin="0,18,0,0">
                         <TextBlock Text="Mummy Memory (minijuego clásico)" FontSize="22" FontWeight="SemiBold"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"

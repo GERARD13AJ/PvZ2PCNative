@@ -486,8 +486,28 @@ extern "C" void pvz2_mem_scan(std::uint32_t value) {
 
 
 
+namespace {
+
+/* How often one main-thread call may outlive the budget before it is halted: at
+ * ~2 minutes each this is half an hour. */
+constexpr int kMaxBudgetExtensions = 15;
+
+/* PVZ2_TEST_TICK_BUDGET: a small budget, to test the extension without a slow disk. */
+std::uint64_t tick_budget() {
+    static const std::uint64_t budget = [] {
+        const char *env = std::getenv("PVZ2_TEST_TICK_BUDGET");
+        const std::uint64_t wanted = env != nullptr ? std::strtoull(env, nullptr, 10) : 0;
+        return wanted != 0 ? wanted : kTickBudget;
+    }();
+    return budget;
+}
+
+}  // namespace
+
 void Pvz2Env::begin_call() {
     ticks_used = 0;
+    budget_end = tick_budget();
+    budget_extensions = 0;
     import_calls = 0;
     jni_calls = 0;
     diagnostic_ctor_index = 0xFFFFFFFFu;
@@ -1247,7 +1267,7 @@ void Pvz2Env::ExceptionRaised(std::uint32_t pc, Dynarmic::A32::Exception excepti
 
 void Pvz2Env::AddTicks(std::uint64_t ticks) {
     ticks_used += ticks;
-    if (ticks_used < kTickBudget) return;
+    if (ticks_used < budget_end) return;
 
     /* The budget is a runaway-loop guard for the WINDOW thread only. If the main
      * thread spins without yielding, the window stops pumping and the app hangs,
@@ -1273,10 +1293,22 @@ void Pvz2Env::AddTicks(std::uint64_t ticks) {
         return;
     }
 
+    /* While it loads, the game's main thread polls the thread that reads the
+     * .obb. On a slow or busy disk that takes minutes, the polling alone spends
+     * the budget, and halting it left a black screen for good (8.8.1,
+     * 2026-12-22: 118 million import calls in 120 s). A halted call never leaves
+     * a working game, so each budget only notes where the thread is, and the
+     * call goes on until the extensions run out. */
+    const bool halt = budget_extensions >= kMaxBudgetExtensions;
     {
         std::lock_guard<std::mutex> lg(rt->log_lock);
-        std::printf("pvz2: tick budget exhausted (%llu), halting\n",
-                    (unsigned long long)ticks_used);
+        if (halt) {
+            std::printf("pvz2: tick budget exhausted (%llu), halting\n", (unsigned long long)ticks_used);
+        } else {
+            std::printf("pvz2: [budget] main thread busy for %llu ticks -- a slow load or a runaway loop; "
+                        "going on (%d/%d)\n",
+                        (unsigned long long)ticks_used, budget_extensions + 1, kMaxBudgetExtensions);
+        }
         /* Where the main thread was spinning: PC/LR/SP plus the first
          * return-address-looking words on its stack, to locate a runaway loop
          * or recursion in game code with a disassembler. */
@@ -1293,6 +1325,11 @@ void Pvz2Env::AddTicks(std::uint64_t ticks) {
             }
         }
         std::printf("\n");
+    }
+    if (!halt) {
+        ++budget_extensions;
+        budget_end = ticks_used + tick_budget();
+        return;
     }
     should_halt = true;
     jit->HaltExecution();
@@ -1321,8 +1358,8 @@ std::uint64_t Pvz2Env::GetTicksRemaining() {
     }
     std::uint64_t remaining = kPcSampleSlice;
     if (guest_tls::self_id == 1) {
-        if (ticks_used >= kTickBudget) return 0;
-        remaining = kTickBudget - ticks_used;
+        if (ticks_used >= budget_end) return 0;
+        remaining = budget_end - ticks_used;
     }
     if (std::uint32_t slice = g_slice_override.load(std::memory_order_relaxed)) {
         return std::min<std::uint64_t>(remaining, slice);

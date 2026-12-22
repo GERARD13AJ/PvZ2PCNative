@@ -1859,3 +1859,22 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 - 8.8.1 arranca (57 FPS estable, 689 MB) y cierra bien: PASS. 13.5.2 con Mummy Memory: entra en el Día 7, 665 MB en el menú: PASS.
 - Un arranque terminó a los 4 s porque se pulsó la X de la ventana (`WINDOW close`): no es un fallo.
 - NOT TESTED: actualización desde GitHub con el launcher instalado, FPS en el portátil, Días 16 y 23.
+
+## T-M0.8.71 - World Keys en el mapa, icono y carga lenta (2026-12-22, copias desechables)
+| Prueba | Resultado | Evidencia |
+|---|---|---|
+| Imágenes y letra originales leídas del OBB 13.5.2 | PASS | 4 imágenes con CRC correcto + fuente; 0,1-1,4 s |
+| Contador en el mapa, comparado con la captura 07 de 8.8.1 | PASS | Misma llave, letra y sitio; aparece a la vez que las gemas |
+| VISTA PREVIA > USAR LLAVE (Pantano del Jurásico) | PASS | 5 -> 4 llaves, ventana cerrada, animación original, `result=OK` |
+| Igual con ventana 1284x761 (Edad Oscura) | PASS | 4 -> 3 llaves |
+| Soltar fuera del botón / cerrar con la X | PASS | No gasta llave |
+| 0 llaves | PASS | Contador 0, texto original, sin botón |
+| Persistencia tras cerrar y reiniciar | PASS | `unlocked=8/11`; la animación del candado se repite una vez |
+| Límite de carga bajado (700 M, onSurfaceCreated usa 805 M) | FAIL antes, PASS ahora | Antes `did NOT return` y negro; ahora llega al menú y al mapa |
+| Freno final del límite (100 M) | PASS | Para a los 16 avisos |
+| 8.8.1 con M0.8.71 | PASS (arranque) | 61 FPS, llega a la pantalla de edad; no se siguió: hay que aceptar el acuerdo de EA |
+| `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
+| `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` | PASS | 203 PASS, ALL PASS |
+| Instalador con carga de prueba | PASS (compila) | Icono presente en los 3 EXE; no se ejecutó |
+| Un arranque de 13.5.2 terminó solo en el fotograma 1 | SIN EXPLICAR | Sin error en el registro de Windows ni en el log; no se repitió en los 7 arranques siguientes |
+| Otros idiomas del botón, portátil, partida real | NOT TESTED | |

@@ -29,8 +29,9 @@
  * 10 keys (state file); spending a key on a world adds that world's
  * "<world>_stargate_start" id to pp.dat's gf -- the same thing the game does
  * when it awards a world key -- before the game reads the save. Nothing in
- * the game's code is patched. While the game runs, a world opened from F8 is
- * granted at once through the game's own unlock function (unlock_live). The feature ids are 13.5.2-specific; on any
+ * the game's code is patched. While the game runs, a key is used
+ * on the world carousel (carousel_tick) and the world is granted at once through
+ * the game's own unlock functions. The feature ids are 13.5.2-specific; on any
  * other game version the module says so and does nothing.
  *
  * Gated by [mods] keysplosion = 1 (default off = original game). Turning it
@@ -857,6 +858,166 @@ void poll_test_open() {
                 pvz2_worldkeys_open_world(world.c_str()));
 }
 
+/* --- the world carousel (13.5.2) ------------------------------------------
+ *
+ * 8.8.1 spends World Keys on the map itself: a key counter in the top bar and
+ * a "use key" button in a locked world's preview window (UseKeyButton in its
+ * PACKAGES/HOTUI/WORLDPREVIEWDIALOG.RTON). 13.5.2 dropped those two widgets but
+ * kept what they called: UniverseMap::UnlockWorlds(vector<string>), which
+ * scrolls to the world, plays the padlock animation with the sound
+ * "Play_UI_Map_Key_World_Unlock" and marks the world as open.
+ *
+ * Objects, each checked by its vtable before anything else is read:
+ *   LawnApp (static pointer) +0x680 -> WorldMap +0x19c -> UniverseMap
+ *   (the world carousel; null unless it is on screen) +0x17c -> the centred
+ *   UniverseWorldButton, whose +0x130 is its row in WORLDMAPLIST and +0x12c
+ *   its state bits (2 = open, 4 = coming soon). LawnApp +0x684 -> the open
+ *   dialog, here AdaptorWorldPreviewScreen. */
+constexpr std::uint32_t kLawnAppPtrVa = 0x2a34944;
+constexpr std::uint32_t kWorldMapVtable = 0x28c4570;
+constexpr std::uint32_t kUniverseMapVtable = 0x28c3c38;
+constexpr std::uint32_t kWorldButtonVtable = 0x28d4498;
+constexpr std::uint32_t kWorldPreviewVtable = 0x29129e8;
+constexpr std::uint32_t kWorldListGetterVa = 0x1d31c60;
+constexpr std::uint32_t kGuestOperatorNewVa = 0x2896d80;
+constexpr std::uint32_t kUnlockWorldsVa = 0xa64038;
+constexpr std::uint32_t kUnlockWorldsWords[] = {
+    0xe92d4ff0, 0xe28db01c, 0xe24dd024, 0xe1a08000, 0xe59f020c, 0xe08f0000,
+};
+constexpr int kSettledTicks = 3;   /* frames the same view has to last */
+constexpr int kBarTicks = 30;      /* frames a new map takes to show its top bar */
+constexpr int kCloseTicks = 300;   /* frames the preview window gets to close */
+
+struct Carousel {
+    bool top_bar = false;      /* a map with the coin/gem bar is in front */
+    bool preview = false;      /* the preview window of the centred world is open */
+    std::uint32_t world_map = 0;
+    std::uint32_t map = 0;     /* UniverseMap, 0 when it is not on screen */
+    int locked_world = -1;     /* kWorlds index of the centred locked world */
+    std::string feature;       /* its "<world>_stargate_start" */
+};
+Carousel g_carousel;
+int g_settled = 0;
+int g_map_ticks = 0; /* frames since this map was made */
+int g_open_ticks = 0;      /* > 0: a key was used, waiting for the window to close */
+int g_open_world = -1;
+
+bool guest_write(std::uint32_t addr, const void *in, std::uint32_t bytes) {
+    const pvz2_elf_image_t *img = pvz2native::runtime::g_image;
+    if (img == nullptr || addr < 0x1000u || (std::uint64_t)addr + bytes > img->mem_size) return false;
+    std::memcpy(static_cast<std::uint8_t *>(img->mem) + addr, in, bytes);
+    return true;
+}
+
+/* libc++ std::string (32-bit): short form inline, long form {cap|1, size, ptr}. */
+bool guest_string(std::uint32_t addr, std::string *out) {
+    std::uint8_t raw[12];
+    if (!guest_read(addr, raw, sizeof(raw))) return false;
+    if ((raw[0] & 1u) == 0) {
+        const unsigned n = raw[0] >> 1;
+        if (n > 10) return false;
+        out->assign(reinterpret_cast<const char *>(raw + 1), n);
+        return true;
+    }
+    std::uint32_t size = 0, ptr = 0;
+    std::memcpy(&size, raw + 4, 4);
+    std::memcpy(&ptr, raw + 8, 4);
+    if (size > 128) return false;
+    out->resize(size);
+    return guest_read(ptr, &(*out)[0], size);
+}
+
+Carousel read_carousel() {
+    Carousel c;
+    const pvz2_elf_image_t *img = pvz2native::runtime::g_image;
+    if (img == nullptr || img->is_64bit) return c;
+    const std::uint32_t so = static_cast<std::uint32_t>(img->so_base);
+    const auto is_a = [&](std::uint32_t obj, std::uint32_t vtable) {
+        std::uint32_t v = 0;
+        return obj != 0 && guest_u32(obj, &v) && v == so + vtable;
+    };
+    std::uint32_t app = 0, world_map = 0, map = 0, dialog = 0, manager = 0, modal = 0;
+    if (!guest_u32(so + kLawnAppPtrVa, &app) || app == 0 || !guest_u32(app + 0x680, &world_map) ||
+        !is_a(world_map, kWorldMapVtable) || !guest_u32(world_map + 0x19c, &map)) {
+        return c;
+    }
+    c.world_map = world_map;
+    /* Not under a dialog (LawnApp's current one, the widget manager's modal
+     * one), and only while the map is attached to the widget manager. */
+    if (map != 0 && !is_a(map, kUniverseMapVtable)) return c;
+    if (!guest_u32(app + 0x684, &dialog) || !guest_u32(map != 0 ? map + 0x18 : world_map + 0x10, &manager) ||
+        manager == 0 || !guest_u32(manager + 0x8c, &modal)) {
+        return c;
+    }
+    c.preview = map != 0 && is_a(dialog, kWorldPreviewVtable);
+    c.top_bar = dialog == 0 && modal == 0;
+    if (map == 0 || (!c.preview && !c.top_bar)) return c;
+    c.map = map;
+    std::uint32_t button = 0, row = 0, state = 0;
+    if (!guest_u32(map + 0x17c, &button) || !is_a(button, kWorldButtonVtable) ||
+        !guest_u32(button + 0x130, &row) || !guest_u32(button + 0x12c, &state) || row > 64 || (state & 6u) != 0) {
+        return c;
+    }
+    static std::uint32_t list = 0;
+    if (list == 0) list = pvz2native::call_guest_between_frames(so + kWorldListGetterVa, 0, 0);
+    std::uint32_t rows = 0;
+    if (list == 0 || !guest_u32(list + 4, &rows) || !guest_string(rows + row * 0x98u + 0xc, &c.feature)) return c;
+    for (int i = 0; i < kWorldCount; ++i) {
+        if (kStargateFeatureId[i] >= 0 && c.feature == std::string(kWorlds[i]) + "_stargate_start") c.locked_world = i;
+    }
+    return c;
+}
+
+/* Runs the game's own unlock of the centred world. */
+const char *play_original_unlock(const Carousel &c) {
+    const std::uint32_t so = static_cast<std::uint32_t>(pvz2native::runtime::g_image->so_base);
+    std::uint32_t words[sizeof(kUnlockWorldsWords) / 4] = {};
+    if (!guest_read(so + kUnlockWorldsVa, words, sizeof(words)) ||
+        std::memcmp(words, kUnlockWorldsWords, sizeof(words)) != 0) {
+        return "UnlockWorlds fingerprint differs";
+    }
+    /* One guest block, kept for the session: vector, its string, the text. */
+    static std::uint32_t block = 0;
+    if (block == 0) block = pvz2native::call_guest_between_frames(so + kGuestOperatorNewVa, 96, 0);
+    if (block == 0) return "no guest memory";
+    const std::uint32_t str = block + 16, text = block + 32;
+    const std::uint32_t vec[3] = {str, str + 12, str + 12};
+    const std::uint32_t rep[3] = {49u, (std::uint32_t)c.feature.size(), text};
+    if (c.feature.size() > 47 || !guest_write(block, vec, sizeof(vec)) || !guest_write(str, rep, sizeof(rep)) ||
+        !guest_write(text, c.feature.c_str(), (std::uint32_t)c.feature.size() + 1)) {
+        return "guest memory not writable";
+    }
+    pvz2native::call_guest_between_frames(so + kUnlockWorldsVa, c.map, block);
+    return nullptr;
+}
+
+void carousel_tick() {
+    const Carousel now = read_carousel();
+    g_map_ticks = (now.world_map != 0 && now.world_map == g_carousel.world_map) ? g_map_ticks + 1 : 0;
+    g_settled = (now.map != 0 && now.map == g_carousel.map && now.locked_world == g_carousel.locked_world &&
+                 now.preview == g_carousel.preview)
+                    ? g_settled + 1 : 0;
+    g_carousel = now;
+    if (g_open_ticks == 0) return;
+    /* The window goes first (worldkeys_map.cpp taps its close button), so that
+     * the padlock animation is seen. No key is spent if it does not. */
+    const int idx = g_open_world;
+    if (!now.top_bar || now.locked_world != idx || g_settled < kSettledTicks) {
+        if (--g_open_ticks == 0) {
+            std::printf("pvz2: [worldkeys] [!] the preview window did not close; no key was spent\n");
+            pvz2_event_log_printf("WORLDKEYS", "map_unlock", "world=%s result=WINDOW_NOT_CLOSED", kWorlds[idx]);
+        }
+        return;
+    }
+    g_open_ticks = 0;
+    if (is_unlocked(g_state, idx) || pvz2_worldkeys_open_world(kWorlds[idx]) != 1) return;
+    /* Before the feature is granted: UnlockWorlds skips worlds already open. */
+    const char *why = play_original_unlock(now);
+    std::printf("pvz2: [worldkeys] key used on the map: '%s' (%s)\n", kWorlds[idx],
+                why == nullptr ? "original unlock played" : why);
+    pvz2_event_log_printf("WORLDKEYS", "map_unlock", "world=%s result=%s", kWorlds[idx], why == nullptr ? "OK" : why);
+}
+
 }  // namespace
 
 extern "C" int pvz2_worldkeys_session_begin(const char *userdata_dir) {
@@ -884,6 +1045,7 @@ extern "C" int pvz2_worldkeys_session_begin(const char *userdata_dir) {
 extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
     if (!g_session_active || !pvz2_config()->worldkeys_keysplosion) return;
     if (frame_index % 30 == 0) poll_test_open();
+    carousel_tick();
     if (!g_live_queue.empty()) run_live_queue();
     if (frame_index <= 0 || frame_index % 600 != 0) return; /* every ~10 s */
     /* Mid-session: the game rewrites pp.dat after a level. When the first
@@ -900,7 +1062,7 @@ extern "C" void pvz2_worldkeys_frame_tick(int frame_index) {
     if (save_state(g_userdata, state)) {
         g_state = state;
         std::printf("pvz2: [worldkeys] Keysplosion! Egypt Gargantuar (Day 6) defeated: +%d World Keys "
-                    "(open worlds with F8, or in the launcher for the next start)\n",
+                    "(use them on the world map)\n",
                     kKeysplosionKeys);
         pvz2_event_log_printf("WORLDKEYS", "keysplosion", "detected in pp.dat during play: +%d keys (total=%d)",
                               kKeysplosionKeys, state.keys);
@@ -911,6 +1073,8 @@ extern "C" void pvz2_worldkeys_session_end(void) {
     if (!g_session_active) return;
     g_session_active = false;
     g_live_queue.clear();
+    g_carousel = Carousel{};
+    g_open_ticks = 0;
     /* Nothing is written into the game's save here: the game owns pp.dat
      * while it runs, and opened worlds are applied before the next start. */
 }
@@ -941,6 +1105,20 @@ extern "C" int pvz2_worldkeys_open_world(const char *world_id) {
     pvz2_event_log_end("WORLDKEYS", "open_world_end", "world=%s result=%d keys_left=%d",
                        world_id != nullptr ? world_id : "?", rc, g_state.keys);
     return rc;
+}
+
+extern "C" int pvz2_worldkeys_map_view(int *keys) {
+    if (!g_session_active || !g_state.claimed) return PVZ2_WORLDKEYS_MAP_NONE;
+    *keys = g_state.keys;
+    if (g_carousel.top_bar) return g_map_ticks >= kBarTicks ? PVZ2_WORLDKEYS_MAP_COUNTER : PVZ2_WORLDKEYS_MAP_NONE;
+    return g_carousel.preview && g_open_ticks == 0 && g_state.keys > 0 &&
+                   g_carousel.locked_world >= 0 && !is_unlocked(g_state, g_carousel.locked_world)
+               ? PVZ2_WORLDKEYS_MAP_USE_KEY : PVZ2_WORLDKEYS_MAP_NONE;
+}
+
+extern "C" void pvz2_worldkeys_map_use_key(void) {
+    g_open_world = g_carousel.locked_world;
+    if (g_open_world >= 0) g_open_ticks = kCloseTicks;
 }
 
 extern "C" int pvz2_worldkeys_live_result(void) { return g_live_result; }

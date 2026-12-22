@@ -1,0 +1,3 @@
+/* Application icon: original artwork from tools/make_app_icon.py (no EA assets).
+ * SDL uses the first icon of the .exe for the game window as well. */
+1 ICON "../../assets_app/app.ico"

@@ -29,6 +29,7 @@ __declspec(dllimport) void __stdcall RaiseException(unsigned long code, unsigned
 #include <pvz2native/gfx/video_mode.h>
 #include <pvz2native/input/input_queue.h>
 #include <pvz2native/mods/sandbox_toolkit.h>
+#include <pvz2native/mods/worldkeys_map.h>
 #include <pvz2native/mods/mod_menu_resources.h>
 #include <pvz2native/pvz2_session.h>
 #include <pvz2native/surface.h>
@@ -95,6 +96,12 @@ static int to_render_y(int y) {
     return (int)((int64_t)(py - oy) * g_game_h / vh);
 }
 
+/* Every touch goes through here: the World Keys button on the map takes its own. */
+static void push_game_touch(int action, int x, int y) {
+    if (g_game_w > 0 && pvz2_worldkeys_map_touch(action, x, y, g_game_w, g_game_h)) return;
+    pvz2_input_push_touch(action, x, y);
+}
+
 /* M0.8.45: a test window that ignores the real mouse (PVZ2_IGNORE_HOST_INPUT)
  * says so in its title -- otherwise someone trying to play it just sees seed
  * packets that cannot be picked up and takes it for a game bug. */
@@ -137,12 +144,12 @@ static void test_touch_file_tick(void) {
     }
     const int *t = d[current];
     if (k == 0) {
-        pvz2_input_push_touch(PVZ2_TOUCH_DOWN, t[0], t[1]);
+        push_game_touch(PVZ2_TOUCH_DOWN, t[0], t[1]);
     } else if (k <= t[4]) {
-        pvz2_input_push_touch(PVZ2_TOUCH_MOVE, t[0] + (t[2] - t[0]) * k / t[4],
+        push_game_touch(PVZ2_TOUCH_MOVE, t[0] + (t[2] - t[0]) * k / t[4],
                               t[1] + (t[3] - t[1]) * k / t[4]);
     } else if (k == t[4] + 1) {
-        pvz2_input_push_touch(PVZ2_TOUCH_UP, t[2], t[3]);
+        push_game_touch(PVZ2_TOUCH_UP, t[2], t[3]);
         pvz2_event_log_printf("INPUT", "test_touch_file", "(%d,%d)->(%d,%d)", t[0], t[1], t[2], t[3]);
     } else if (k > t[4] + 12) {
         ++current;
@@ -178,13 +185,13 @@ static void test_drag_tick(void) {
         const int k = (int)frame - f0[i];
         if (k < 0 || k > steps[i] + 1) continue;
         if (k == 0) {
-            pvz2_input_push_touch(PVZ2_TOUCH_DOWN, x1[i], y1[i]);
+            push_game_touch(PVZ2_TOUCH_DOWN, x1[i], y1[i]);
             pvz2_event_log_printf("INPUT", "test_drag_down", "x=%d y=%d steps=%d", x1[i], y1[i], steps[i]);
         } else if (k <= steps[i]) {
-            pvz2_input_push_touch(PVZ2_TOUCH_MOVE, x1[i] + (x2[i] - x1[i]) * k / steps[i],
+            push_game_touch(PVZ2_TOUCH_MOVE, x1[i] + (x2[i] - x1[i]) * k / steps[i],
                                   y1[i] + (y2[i] - y1[i]) * k / steps[i]);
         } else {
-            pvz2_input_push_touch(PVZ2_TOUCH_UP, x2[i], y2[i]);
+            push_game_touch(PVZ2_TOUCH_UP, x2[i], y2[i]);
             printf("pvz2: [test-drag] (%d,%d)->(%d,%d) done at frame %u\n", x1[i], y1[i], x2[i],
                    y2[i], frame);
             fflush(stdout);
@@ -352,7 +359,7 @@ static void feed_input_event(const SDL_Event *e) {
         case SDL_MOUSEBUTTONDOWN:
             if (e->button.button == SDL_BUTTON_LEFT) {
                 const int gx = to_render_x(e->button.x), gy = to_render_y(e->button.y);
-                pvz2_input_push_touch(PVZ2_TOUCH_DOWN, gx, gy);
+                push_game_touch(PVZ2_TOUCH_DOWN, gx, gy);
                 pvz2_event_log_printf("INPUT", "touch_down", "window=%d,%d game=%d,%d", e->button.x,
                                       e->button.y, gx, gy);
             }
@@ -360,7 +367,7 @@ static void feed_input_event(const SDL_Event *e) {
         case SDL_MOUSEBUTTONUP:
             if (e->button.button == SDL_BUTTON_LEFT) {
                 const int gx = to_render_x(e->button.x), gy = to_render_y(e->button.y);
-                pvz2_input_push_touch(PVZ2_TOUCH_UP, gx, gy);
+                push_game_touch(PVZ2_TOUCH_UP, gx, gy);
                 pvz2_event_log_printf("INPUT", "touch_up", "window=%d,%d game=%d,%d", e->button.x,
                                       e->button.y, gx, gy);
             }
@@ -371,7 +378,7 @@ static void feed_input_event(const SDL_Event *e) {
              * screen at all times. */
             if (e->motion.state & SDL_BUTTON_LMASK) {
                 const int gx = to_render_x(e->motion.x), gy = to_render_y(e->motion.y);
-                pvz2_input_push_touch(PVZ2_TOUCH_MOVE, gx, gy);
+                push_game_touch(PVZ2_TOUCH_MOVE, gx, gy);
                 pvz2_event_log_printf("INPUT", "touch_move", "window=%d,%d game=%d,%d", e->motion.x,
                                       e->motion.y, gx, gy);
             }
@@ -1103,7 +1110,7 @@ int main(int argc, char **argv) {
         pvz2_event_log_path(active_event_log_path, sizeof(active_event_log_path));
         pvz2_crash_set_event_log_path(active_event_log_path, pvz2_event_log_session_id());
 #endif
-        pvz2_event_log_identity("M0.8.70 (build m0870)", exe_path, NULL, cfg->so_path);
+        pvz2_event_log_identity("M0.8.71 (build m0871)", exe_path, NULL, cfg->so_path);
         if (log_mode == PVZ2_EVENT_LOG_DEEP)
             printf("log: event_log_mode=deep -- more events and arguments are recorded; "
                    "this can cost performance\n");
@@ -1335,6 +1342,12 @@ int main(int argc, char **argv) {
                 ++gl_probe_frames;
             }
             if (!present_game_texture(window)) present_scaled(window);
+            {
+                int dw = 0, dh = 0, ox, oy, vw, vh;
+                SDL_GL_GetDrawableSize(window, &dw, &dh);
+                letterbox(dw, dh, &ox, &oy, &vw, &vh);
+                pvz2_worldkeys_map_render(dw, dh, ox, oy, vw, vh);
+            }
             test_drag_tick();
             test_touch_file_tick();
             ++snapshot_frame;
