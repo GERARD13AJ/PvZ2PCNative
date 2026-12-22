@@ -400,6 +400,8 @@ Check("catalog versions are unique and sources are absolute https",
     File.WriteAllText(Path.Combine(runtimeDir, "log.log"), "event");
     File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.log"), "session event");
     File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.part-001.log"), "rotated event");
+    File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.jsonl"), "{\"event\":\"structured\"}");
+    File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.part-001.jsonl"), "{\"event\":\"structured part\"}");
     File.WriteAllText(Path.Combine(runtimeDir, "crash_abcdef01_20261219_214900_5124.dmp"), "dump");
     string? archived = PlaySessionRecorder.ArchiveEventLog(runtimeDir, session, start);
     string[] copies = Directory.GetFiles(Path.Combine(session, "guardados"), "*_pp.dat");
@@ -412,6 +414,30 @@ Check("catalog versions are unique and sources are absolute https",
           File.Exists(Path.Combine(session, "log_abcdef01.part-001.log")) &&
           File.Exists(Path.Combine(session, "crash_abcdef01_20261219_214900_5124.dmp")),
           "all parts and the session-matched dump are present");
+    Check("recorder archives the structured JSONL parts and still reports the text log",
+          File.Exists(Path.Combine(session, "log_abcdef01.jsonl")) &&
+          File.Exists(Path.Combine(session, "log_abcdef01.part-001.jsonl")) &&
+          archived != null && archived.EndsWith(".log", StringComparison.OrdinalIgnoreCase),
+          archived ?? "null");
+    {
+        var viewerStore = new LauncherStore(Path.Combine(root, "Datos"));
+        var viewerProfile = new PlayerProfile { Id = "p1" };
+        var viewerBuild = new GameBuild { Id = "b1" };
+        string run = Path.Combine(viewerStore.SessionsDirectory, "p1", "b1", "runs", "r1");
+        Directory.CreateDirectory(run);
+        File.WriteAllText(Path.Combine(run, "runtime.log"), "console");
+        string? onlyConsole = viewerStore.GetMostRecentSessionLog(viewerProfile, viewerBuild);
+        File.WriteAllText(Path.Combine(run, "log_abcdef01.log"), "text");
+        string? textLog = viewerStore.GetMostRecentSessionLog(viewerProfile, viewerBuild);
+        File.WriteAllText(Path.Combine(run, "log_abcdef01.jsonl"), "{}");
+        File.WriteAllText(Path.Combine(run, "log_abcdef01.part-001.jsonl"), "{}");
+        string? structured = viewerStore.GetMostRecentSessionLog(viewerProfile, viewerBuild);
+        Check("viewer opens the event log of the last game, not the console output",
+              Path.GetFileName(onlyConsole) == "runtime.log" &&
+              Path.GetFileName(textLog) == "log_abcdef01.log" &&
+              Path.GetFileName(structured) == "log_abcdef01.jsonl",
+              onlyConsole + " | " + textLog + " | " + structured);
+    }
     File.WriteAllText(Path.Combine(runtimeDir, "log_abcdef01.log"), "changed source");
     PlaySessionRecorder.ArchiveEventLog(runtimeDir, session, start);
     Check("recorder never overwrites an earlier archived part",
@@ -425,7 +451,8 @@ Check("catalog versions are unique and sources are absolute https",
     string? diary = PlaySessionRecorder.WriteGameDiary(session);
     string diaryText = diary != null ? File.ReadAllText(diary) : "";
     Check("game diary keeps GAME and INPUT and drops engine noise",
-          diaryText.Contains("Play_Plant") && diaryText.Contains("INPUT deliver") && !diaryText.Contains("noise"),
+          diaryText.Contains("Play_Plant") && diaryText.Contains("INPUT deliver") && !diaryText.Contains("noise") &&
+          !diaryText.Contains("structured"),
           diary ?? "null");
     try { Directory.Delete(root, true); } catch (IOException) { }
 }
@@ -892,7 +919,7 @@ foreach (var (label, text, first, second) in new[]
         EngineRuntime? rt = state.EngineRuntimes.SingleOrDefault();
         Check("engine covers both versions: " + label,
               rt != null && rt.SupportedBuildIds.Contains("b881") && rt.SupportedBuildIds.Contains("b1352") &&
-              state.Profiles[0].PreferredEngineRuntimeId == rt.Id,
+              rt.Version.Contains("M0.8.6") && state.Profiles[0].PreferredEngineRuntimeId == rt.Id,
               "status=" + status + " ids=" + (rt == null ? "none" : string.Join(",", rt.SupportedBuildIds)));
     }
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
@@ -1267,6 +1294,148 @@ foreach (var (label, text, first, second) in new[]
               "interrupted=" + interrupted + " files=" + Directory.GetFiles(dir).Length);
     }
     finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+}
+
+/* Mummy Memory: levels built from a synthetic RSB, no game data. With
+ * PVZ2_TEST_OBB + PVZ2_TEST_MUMMY_REFERENCE (output of tools/build_mummy_memory.py)
+ * it also compares the real files byte by byte. */
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2pc-mummy-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        string fakeObb = Path.Combine(root, "fake.obb");
+        File.WriteAllBytes(fakeObb, MakeLevelsRsb(["EGYPT7", "EGYPT16", "EGYPT23"]));
+        byte[] before = File.ReadAllBytes(fakeObb);
+        string outDir = Path.Combine(root, "out");
+        MummyMemoryMod.Build(fakeObb, outDir);
+        var day16 = Rton.Decode(File.ReadAllBytes(Path.Combine(outDir, "levels", "egypt16.rton")));
+        var objects = (List<object>)day16["objects"];
+        var header = (Dictionary<string, object>)((Dictionary<string, object>)objects[0])["objdata"];
+        var camel = (Dictionary<string, object>)((Dictionary<string, object>)objects[1])["objdata"];
+        Check("mummy memory builds the three levels and keeps the level header",
+              Directory.GetFiles(Path.Combine(outDir, "levels")).Length == 3 && objects.Count == 4 + 7 &&
+              (string)header["Description"] == "Día EGYPT16" && (long)header["LevelNumber"] == 7 &&
+              !header.ContainsKey("SunDropper") && (long)camel["CardTypesUsed"] == 4 &&
+              (double)camel["CardNoMatchTime"] == 1.5, "objects=" + objects.Count);
+        Check("mummy memory only reads the OBB", before.AsSpan().SequenceEqual(File.ReadAllBytes(fakeObb)), "unchanged");
+
+        string shortObb = Path.Combine(root, "short.obb");
+        File.WriteAllBytes(shortObb, MakeLevelsRsb(["EGYPT7", "EGYPT16"]));
+        string missing = "";
+        try { MummyMemoryMod.Build(shortObb, Path.Combine(root, "none")); }
+        catch (InvalidDataException ex) { missing = ex.Message; }
+        Check("mummy memory fails clearly when a level is missing",
+              missing.Contains("egypt23") && !Directory.Exists(Path.Combine(root, "none")), missing);
+
+        var values = new Dictionary<string, object>
+        {
+            ["n"] = -300L, ["d"] = 0.33, ["b"] = true, ["s"] = "Día ñ", ["id"] = "RTID(a@b)", ["zero"] = "RTID(0)",
+            ["list"] = new List<object> { 1L, "x", new Dictionary<string, object> { ["k"] = false } }
+        };
+        var again = Rton.Decode(Rton.Encode(values));
+        Check("rton round trip keeps every value",
+              System.Text.Json.JsonSerializer.Serialize(values) == System.Text.Json.JsonSerializer.Serialize(again), "7 kinds");
+    }
+    finally
+    {
+        Directory.Delete(root, true);
+    }
+
+    Check("mummy memory needs engine M0.8.69 or newer",
+          MummyMemoryMod.SupportsEngine("M0.8.69 (build m0869)") && MummyMemoryMod.SupportsEngine("0.3.10-alfa | motor M0.8.70") &&
+          !MummyMemoryMod.SupportsEngine("M0.8.68") && !MummyMemoryMod.SupportsEngine("0.9.0-launcher | M0.8.64") &&
+          !MummyMemoryMod.SupportsEngine("Versión no declarada") && !MummyMemoryMod.SupportsEngine(null), "version gate");
+    Check("mummy memory is only offered for 13.5.2 ARM32",
+          MummyMemoryMod.SupportsBuild(new GameBuild { Architecture = "ARM32", PackageName = "com.ea.game.pvz2_row", VersionCode = 1064 }) &&
+          !MummyMemoryMod.SupportsBuild(new GameBuild { Architecture = "ARM32", PackageName = "com.ea.game.pvz2_row", VersionCode = 563 }) &&
+          !MummyMemoryMod.SupportsBuild(null), "build gate");
+    var mummyOn = new StringBuilder();
+    var mummyOff = new StringBuilder();
+    new GameSettings().AppendEngineSettings(mummyOn, false, false, null, "/session/MummyMemory");
+    new GameSettings().AppendEngineSettings(mummyOff, false, false);
+    Check("mummy memory reaches config.ini only when it is on",
+          mummyOn.ToString().Contains("hotpackage_overlay = /session/MummyMemory") &&
+          !mummyOff.ToString().Contains("hotpackage_overlay") && !new PlayerProfile().MummyMemoryEnabled, "off by default");
+
+    string? realObb = Environment.GetEnvironmentVariable("PVZ2_TEST_OBB");
+    string? reference = Environment.GetEnvironmentVariable("PVZ2_TEST_MUMMY_REFERENCE");
+    if (realObb != null && reference != null)
+    {
+        string realOut = Path.Combine(Path.GetTempPath(), "pvz2pc-mummy-real-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            MummyMemoryMod.Build(realObb, realOut);
+            foreach (string level in new[] { "egypt7", "egypt16", "egypt23" })
+                Check("real OBB: " + level + " equals the Python tool output",
+                      File.ReadAllBytes(Path.Combine(realOut, "levels", level + ".rton")).AsSpan().SequenceEqual(
+                          File.ReadAllBytes(Path.Combine(reference, "levels", level + ".rton"))), "byte by byte");
+        }
+        finally
+        {
+            if (Directory.Exists(realOut))
+                Directory.Delete(realOut, true);
+        }
+    }
+}
+
+/* Smallest RSB the reader accepts: one packet with a zlib part and a name trie. */
+static byte[] MakeLevelsRsb(string[] names)
+{
+    var part = new MemoryStream();
+    var trie = new MemoryStream();
+    var tw = new BinaryWriter(trie);
+    var ends = new List<(int Offset, int Length)>();
+    foreach (string name in names)
+    {
+        byte[] level = Rton.Encode(new Dictionary<string, object>
+        {
+            ["objects"] = new List<object>
+            {
+                new Dictionary<string, object>
+                {
+                    ["objclass"] = "LevelDefinition",
+                    ["objdata"] = new Dictionary<string, object>
+                    {
+                        ["Description"] = "Día " + name, ["LevelNumber"] = 7L, ["SunDropper"] = "RTID(x@y)"
+                    }
+                }
+            }
+        });
+        ends.Add(((int)part.Length, level.Length));
+        part.Write(level);
+    }
+    /* Every name spelled in full; the first letter of each links to the next. */
+    var starts = new List<long>();
+    for (int i = 0; i < names.Length; i++)
+    {
+        starts.Add(trie.Length);
+        foreach (char ch in "PACKAGES\\LEVELS\\" + names[i] + ".RTON")
+            tw.Write((uint)ch);
+        tw.Write(0u);
+        tw.Write(0u);
+        tw.Write(ends[i].Offset);
+        tw.Write(ends[i].Length);
+    }
+    byte[] list = trie.ToArray();
+    for (int i = 0; i + 1 < starts.Count; i++)
+        BitConverter.GetBytes((uint)'P' | (uint)(starts[i + 1] / 4) << 8).CopyTo(list, (int)starts[i]);
+
+    var packed = new MemoryStream();
+    using (var z = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Fastest, true))
+        z.Write(part.ToArray());
+    const int infoAt = 0x40, stride = 0xCC, rsgAt = infoAt + stride;
+    var file = new byte[rsgAt + 0x60 + list.Length + (int)packed.Length];
+    void Put(int at, int value) => BitConverter.GetBytes(value).CopyTo(file, at);
+    Encoding.ASCII.GetBytes("1bsr").CopyTo(file, 0);
+    Put(0x28, 1); Put(0x2C, infoAt); Put(0x30, stride);
+    Put(infoAt + 0x80, rsgAt);
+    Encoding.ASCII.GetBytes("pgsr").CopyTo(file, rsgAt);
+    Put(rsgAt + 0x18, 0x60 + list.Length); Put(rsgAt + 0x1C, (int)part.Length); Put(rsgAt + 0x20, (int)packed.Length);
+    Put(rsgAt + 0x48, list.Length); Put(rsgAt + 0x4C, 0x60);
+    list.CopyTo(file, rsgAt + 0x60);
+    packed.ToArray().CopyTo(file, rsgAt + 0x60 + list.Length);
+    return file;
 }
 
 Console.WriteLine(Environment.ExitCode == 0 ? "ALL PASS" : "FAILURES");

@@ -1929,3 +1929,22 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - Descarga real desde GitHub, instalador autentico e interrupcion forzada (requieren autorizacion/Release).
 - Prueba en PC antiguo y clic real en las demas categorias (no se automatizo el clic).
 - No se ha tocado GitHub, PUBLICAR ni instalaciones reales. Version sin cambiar (0.3.9).
+
+## 2026-12-22 — M0.8.69: Mummy Memory jugable (experimental), toques fantasma fuera, visor de logs
+### Cambios
+- `game/patches.cpp`: parches con huella, todo o nada, solo 13.5.2 y solo con `hotpackage_overlay`:
+  `mummy_memory_touch_init` (0xeb7954.., falta el byte +0x341 del camello táctil) y `mummy_memory_placement`
+  (0x954fdc..0x954ff0: el módulo llamaba al virtual genérico +0xf4, que volvía a avisar al mismo módulo; ahora
+  llama a 0xeb7d24, la función propia del camello táctil para posición + retardo).
+- `main.c`: eliminados los toques fijos de prueba en los frames 200, 500 y 800. Afectan a los motores de los paquetes
+  0.3.6 a 0.3.9 (commit dd2670a1). Nuevo `PVZ2_TEST_TOUCH_FILE`, apagado de serie; con él las capturas se piden cada 3 frames.
+- Launcher: `MummyMemoryMod.cs` crea los 3 niveles leyendo el OBB del usuario; interruptor por perfil, apagado de serie,
+  exige motor M0.8.69. `LocalEngineRuntime` toma la versión de la línea «Motor:» de VERSION.txt.
+- Launcher: el visor prefiere el Event Log de la última partida y el archivo de sesión copia los JSONL.
+- Mod Menu F8: la fila MUMMY MEMORY indica ACTIVO/APAGADO.
+### Pendiente
+- Mummy Memory: ver una victoria. En la última oleada del Día 7 aparece un zombi abanderado normal; sin plantas podría
+  hacer imposible ganar (no comprobado). Días 16 y 23 sin jugar.
+- World Keys sin reiniciar: `PlayerInfo::UnlockGameFeature(this,id)` = 0x1aa1b2c (vector de features en +0x14c, avisa al
+  resto del juego); jugador actual = singleton 0x29fd264, virtual +0xc. Hallado por análisis estático, sin llamar aún.
+- Tienda 13.5.2 en partida y rendimiento del traductor: sin trabajo en esta ronda.

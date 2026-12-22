@@ -6,14 +6,11 @@
 
 namespace pvz2native {
 
-/* Entry point kept for the session's initialization sequence.
- *
- * No executable patches are currently enabled. Purchase connectivity,
+/* Applies the version-fingerprinted offline gameplay repairs (patches.cpp).
+ * Must run before the first guest instruction. Purchase connectivity,
  * receipts, payment state and validation paths are explicitly out of scope:
  * the runtime does not impersonate a store, generate receipts, or bypass EA
- * verification. A future offline gameplay patch system must be separate,
- * version-fingerprinted, reversible, and must not affect purchase verification.
- */
+ * verification. */
 void game_apply_patches(pvz2_elf_image_t *img);
 
 }  // namespace pvz2native

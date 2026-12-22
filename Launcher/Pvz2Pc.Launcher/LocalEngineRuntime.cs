@@ -76,7 +76,10 @@ public static class LocalEngineRuntime
         {
             RejectReparsePoint(versionPath, "VERSION.txt no puede ser un enlace.");
             files.Add(new(VersionFileName, HashFile(versionPath), new FileInfo(versionPath).Length, versionPath));
-            string? firstLine = File.ReadLines(versionPath).FirstOrDefault()?.Trim();
+            /* Packages from 0.3.6 on start with a title; the engine number is in "Motor: M0.8.69 (...)". */
+            string[] lines = File.ReadLines(versionPath).Take(20).Select(l => l.Trim()).ToArray();
+            string? firstLine = lines.FirstOrDefault(l => l.StartsWith("Motor:", StringComparison.OrdinalIgnoreCase))
+                ?["Motor:".Length..].Trim() ?? lines.FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(firstLine) && firstLine.Length <= 96)
                 version = firstLine;
         }

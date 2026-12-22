@@ -1817,3 +1817,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Descarga real desde GitHub, instalador auténtico, corte de luz y PC antiguo | NO PROBADO | requieren autorización/Release o hardware no disponible; no se inventa que estén superadas |
 | GitHub / PUBLICAR / instalación real / datos del usuario | PASS (sin cambios) | No se publicó nada, no se modificó GitHub ni `D:\PVZ2PC\PUBLICAR`, no se instaló ni ejecutó el juego sobre datos reales; las capturas usaron una carpeta temporal borrada al terminar |
 
+## 2026-12-22 — M0.8.69 (build m0869), exe SHA-256 f07eea5c8c8424604f84804a7e6716710b853a2139fc1666d76a9154d904819a
+- Motor: `cmake --build build-win64 --config Release --target pvz2native` -> correcto.
+- Launcher: `dotnet build Launcher/Pvz2Pc.Launcher -c Release` -> 0 advertencias, 0 errores.
+- `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` -> 199 PASS, ALL PASS. Con `PVZ2_TEST_OBB` y
+  `PVZ2_TEST_MUMMY_REFERENCE`, los 3 niveles son idénticos byte a byte a `tools/build_mummy_memory.py`.
+- `python -m pytest -q tools` -> 105 passed.
+- Mummy Memory Día 7 (copia desechable de la partida, toques por script): PASS entra sin bloqueo, camellos por oleadas,
+  las cartas giran, las parejas se destruyen, derrota y REINTENTAR. NO PROBADO: victoria, Días 16 y 23, el interruptor
+  del launcher pulsado a mano en un arranque real.
+- Pruebas nativas de event_log/crash: no repetidas tras M0.8.69.

@@ -461,6 +461,17 @@
                     </ItemsControl>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"
                                Text="Los mundos elegidos se abren en tu partida la próxima vez que pulses JUGAR (el juego tiene que estar cerrado). Cada perfil y cada partida tienen sus propias llaves."/>
+                    <StackPanel x:Name="MummyMemoryPanel" Margin="0,18,0,0">
+                        <TextBlock Text="Mummy Memory (minijuego clásico)" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
+                                   Text="Toca los carteles de los camellos momia y empareja los símbolos. El juego lo quitó en la 6.7.1, pero la 13.5.2 conserva su código. Los tres niveles se preparan con los datos de tu propio juego."/>
+                        <CheckBox x:Name="MummyMemorySwitch" Style="{StaticResource SwitchCheckBox}" Click="MummyMemorySwitch_Click">
+                            <StackPanel>
+                                <TextBlock Text="Activar Mummy Memory en este perfil (experimental)" FontWeight="SemiBold"/>
+                                <TextBlock Text="Sustituye los Días 7, 16 y 23 de Antiguo Egipto mientras esté activado. Apagado = niveles originales. Probado el Día 7: se juega, pero aún no se ha comprobado que se pueda ganar. Necesita el motor M0.8.69 o posterior." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>

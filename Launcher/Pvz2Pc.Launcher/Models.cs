@@ -238,7 +238,7 @@ public sealed class GameSettings
      * exact keys the engine reads can be checked by the test harness.
      * safeResourceOverlay is the already-sanitised path, or null. */
     public void AppendEngineSettings(StringBuilder config, bool modMenuEnabled, bool worldKeysEnabled,
-        string? safeResourceOverlay = null)
+        string? safeResourceOverlay = null, string? safeHotpackageOverlay = null)
     {
         config.AppendLine();
         config.AppendLine("[video]");
@@ -269,6 +269,8 @@ public sealed class GameSettings
         config.AppendLine("keysplosion = " + (worldKeysEnabled ? "1" : "0"));
         if (safeResourceOverlay != null)
             config.AppendLine("resource_overlay = " + safeResourceOverlay);
+        if (safeHotpackageOverlay != null)
+            config.AppendLine("hotpackage_overlay = " + safeHotpackageOverlay);
         config.AppendLine();
         config.AppendLine("[log]");
         config.AppendLine("verbose = " + (DetailedLog ? "1" : "0"));
@@ -305,6 +307,9 @@ public sealed class PlayerProfile
      * default (user request); off = original game. Switching it off never
      * closes worlds already opened: they live in the game's own save. */
     public bool WorldKeysEnabled { get; set; } = true;
+    /* Mummy Memory on Ancient Egypt Day 7, 16 and 23 (13.5.2). Off by default:
+     * it replaces those three levels while it is on. */
+    public bool MummyMemoryEnabled { get; set; }
     /* Resource overlays are independently selected and enabled per profile and game build. */
     public Dictionary<string, string> ResourceOverlayIdsByBuild { get; set; } = [];
     public HashSet<string> EnabledResourceOverlayBuildIds { get; set; } = [];

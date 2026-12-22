@@ -123,11 +123,18 @@ internal sealed class PlaySessionRecorder : IDisposable
         (name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) &&
          Path.GetExtension(name).Equals(".log", StringComparison.OrdinalIgnoreCase));
 
-    private static string[] EventLogFiles(string directory)
+    /* log_<session>.jsonl and its rotated parts: same events, structured. Archived
+     * with the text log, but never read by the diary (it would repeat every line). */
+    private static bool IsStructuredLogName(string name) =>
+        name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) &&
+        Path.GetExtension(name).Equals(".jsonl", StringComparison.OrdinalIgnoreCase);
+
+    private static string[] EventLogFiles(string directory, bool includeStructured = false)
     {
         var files = new List<string>();
         foreach (string path in Directory.EnumerateFiles(directory))
-            if (IsEventLogName(Path.GetFileName(path)))
+            if (IsEventLogName(Path.GetFileName(path)) ||
+                (includeStructured && IsStructuredLogName(Path.GetFileName(path))))
                 files.Add(path);
         files.Sort(StringComparer.OrdinalIgnoreCase);
         return files.ToArray();
@@ -138,7 +145,7 @@ internal sealed class PlaySessionRecorder : IDisposable
     {
         string? copied = null;
         var sessionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (string source in EventLogFiles(runtimeDirectory))
+        foreach (string source in EventLogFiles(runtimeDirectory, includeStructured: true))
         {
             try
             {
@@ -148,7 +155,8 @@ internal sealed class PlaySessionRecorder : IDisposable
                 string target = Path.Combine(sessionDirectory, name);
                 if (!File.Exists(target))
                     File.Copy(source, target, overwrite: false);
-                copied ??= target;
+                if (IsEventLogName(name))
+                    copied ??= target;
                 if (name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) && name.Length >= 12)
                     sessionIds.Add(name.Substring(4, 8));
             }

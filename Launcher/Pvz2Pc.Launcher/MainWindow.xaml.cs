@@ -726,6 +726,9 @@ public partial class MainWindow : Window
         WorldKeysWorldsList.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
         WorldKeysSwitch.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
         WorldKeysSwitch.IsEnabled = !originalKeys;
+        MummyMemoryPanel.Visibility = MummyMemoryMod.SupportsBuild(BuildList.SelectedItem as GameBuild)
+            ? Visibility.Visible : Visibility.Collapsed;
+        MummyMemorySwitch.IsChecked = profile?.MummyMemoryEnabled == true;
         if (originalKeys)
         {
             WorldKeysWorldsList.ItemsSource = Array.Empty<WorldKeyCard>();
@@ -782,6 +785,17 @@ public partial class MainWindow : Window
         SetStatus(profile.WorldKeysEnabled
             ? "World Keys activado para «" + profile.Name + "»."
             : "World Keys desactivado para «" + profile.Name + "». Los mundos ya abiertos siguen abiertos.");
+    }
+
+    private void MummyMemorySwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || ActiveProfile is not PlayerProfile profile)
+            return;
+        profile.MummyMemoryEnabled = MummyMemorySwitch.IsChecked == true;
+        SaveState();
+        SetStatus(profile.MummyMemoryEnabled
+            ? "Mummy Memory activado para «" + profile.Name + "»: Días 7, 16 y 23 de Antiguo Egipto."
+            : "Mummy Memory desactivado para «" + profile.Name + "». Vuelven los niveles originales.");
     }
 
     private void OpenWorldWithKey_Click(object sender, RoutedEventArgs e)
@@ -1785,6 +1799,16 @@ public partial class MainWindow : Window
             if (modMenuEnabled)
                 Directory.CreateDirectory(sandboxData);
 
+            string? mummyMemoryPath = null;
+            if (profile.MummyMemoryEnabled && MummyMemoryMod.SupportsBuild(build))
+            {
+                if (!MummyMemoryMod.SupportsEngine(runtime.Version))
+                    throw new InvalidDataException("Mummy Memory necesita el motor M0.8.69 o posterior; con uno anterior el juego se queda bloqueado al entrar en el Día 7. Actualiza el motor o apaga Mummy Memory en la pestaña World Keys.");
+                SetStatus("Preparando los niveles de Mummy Memory…");
+                mummyMemoryPath = Path.Combine(sessionDirectory, MummyMemoryMod.FolderName);
+                await Task.Run(() => MummyMemoryMod.Build(build.ObbPath, mummyMemoryPath));
+            }
+
             string so = PackageProbe.SafeConfigValue(build.SoPath, "so");
             string obb = PackageProbe.SafeConfigValue(build.ObbPath, "obb");
             string save = PackageProbe.SafeConfigValue(preferences, "save");
@@ -1808,7 +1832,8 @@ public partial class MainWindow : Window
             /* Shared with the tests: exact [video], [game], [mods], [log] and
              * [cpu] keys the engine reads. */
             settings.AppendEngineSettings(config, modMenuEnabled, profile.WorldKeysEnabled,
-                resourceOverlayPath != null ? PackageProbe.SafeConfigValue(resourceOverlayPath, "resource_overlay") : null);
+                resourceOverlayPath != null ? PackageProbe.SafeConfigValue(resourceOverlayPath, "resource_overlay") : null,
+                mummyMemoryPath != null ? PackageProbe.SafeConfigValue(mummyMemoryPath, "hotpackage_overlay") : null);
 
             if (configPath.Length >= 1000)
                 throw new PathTooLongException("La ruta del archivo de configuración supera el límite seguro.");
@@ -1838,6 +1863,7 @@ public partial class MainWindow : Window
                 "[launcher] modMenu=" + (modMenuEnabled ? "enabled (mod-menu)" : "disabled") + "\n" +
                 "[launcher] enabledMods=" + (profile.EnabledModIds.Count == 0 ? "(none)" : string.Join(", ", profile.EnabledModIds.OrderBy(x => x, StringComparer.Ordinal))) + "\n" +
                 "[launcher] resourceOverlay=" + (overlayValidation?.OverlayId ?? "disabled") + "\n" +
+                "[launcher] mummyMemory=" + (mummyMemoryPath ?? "disabled") + "\n" +
                 "[launcher] sandboxOutput=" + sandboxData + "\n" +
                 "[launcher] automaticInput=disabled; PVZ2_IGNORE_HOST_INPUT and PVZ2_TEST_DRAG removed\n",
                 new UTF8Encoding(false));

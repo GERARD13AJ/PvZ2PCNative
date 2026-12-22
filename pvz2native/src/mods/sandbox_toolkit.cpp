@@ -24,6 +24,7 @@
  * pipeline is isolated, and every value is restored before returning. */
 
 #include <pvz2native/mods/sandbox_toolkit.h>
+#include <pvz2native/config.h>
 #include <pvz2native/mods/mod_menu_resources.h>
 #include <pvz2native/runtime/worldkeys.h>
 
@@ -809,6 +810,7 @@ void draw_gameplay_page(float x, float &y, float width) {
         const char *detail;
         Color color;
     };
+    const bool mummy = pvz2_config()->hotpackage_overlay_dir[0] != '\0';
     const GameplayRow rows[4] = {
         {"SALTAR NIVEL", "PENDIENTE", "Necesita hook de nivel verificado (tambien niveles de mods).",
          kWarning},
@@ -816,7 +818,9 @@ void draw_gameplay_page(float x, float &y, float width) {
          kWarning},
         {"WORLD KEYS CLASSIC", "PESTANA 6", "Keysplosion 5.3.1 en la pestana WORLD KEYS (13.5.2).",
          kGood},
-        {"MUMMY MEMORY", "PENDIENTE", "Recursos historicos no verificados.", kWarning},
+        {"MUMMY MEMORY", mummy ? "ACTIVO" : "APAGADO",
+         "Egipto dias 7, 16 y 23 (13.5.2). Se activa en el launcher, World Keys.",
+         mummy ? kGood : kMuted},
     };
     for (const GameplayRow &row : rows) {
         draw_rect(x, y, width, px(48.0f), Color(20, 38, 29, 235));

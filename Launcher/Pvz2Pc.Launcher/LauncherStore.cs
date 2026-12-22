@@ -223,6 +223,24 @@ public sealed class LauncherStore
         return directory;
     }
 
+    /* The engine's event log archived next to runtime.log (console output). The
+     * structured .jsonl is preferred, then the text log; runtime.log is what is
+     * left when the engine never got to write one. */
+    private static string PreferEventLog(string runtimeLog)
+    {
+        string directory = Path.GetDirectoryName(runtimeLog)!;
+        foreach (string pattern in new[] { "log_*.jsonl", "log_*.log" })
+        {
+            string? eventLog = Directory.GetFiles(directory, pattern)
+                .Where(path => !Path.GetFileName(path).Contains(".part-", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
+            if (eventLog != null)
+                return eventLog;
+        }
+        return runtimeLog;
+    }
+
     public string? GetMostRecentSessionLog(PlayerProfile profile, GameBuild build)
     {
         string runs = Path.Combine(SessionsDirectory, profile.Id, build.Id, "runs");
@@ -234,7 +252,7 @@ public sealed class LauncherStore
                 .OrderByDescending(path => File.GetLastWriteTimeUtc(path))
                 .FirstOrDefault();
             if (latest != null)
-                return latest;
+                return PreferEventLog(latest);
         }
 
         string legacy = Path.Combine(SessionsDirectory, profile.Id, build.Id, "runtime.log");

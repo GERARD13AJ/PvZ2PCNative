@@ -105,6 +105,52 @@ static const char *test_title_suffix(void) {
     return ignore ? " [PRUEBA: rat\xc3\xb3n desactivado]" : "";
 }
 
+/* Interactive form of PVZ2_TEST_DRAG: with PVZ2_TEST_TOUCH_FILE=<path>, that file
+ * is polled; when it appears its lines "x1,y1,x2,y2,steps" (game coordinates) are
+ * played one after another and the file is removed, so a tester can look at a
+ * snapshot before choosing the next touch. Off unless the variable is set. */
+static void test_touch_file_tick(void) {
+    static const char *path = NULL;
+    static int parsed = 0, count = 0, current = 0, k = 0;
+    static int d[16][5];
+    if (!parsed) {
+        parsed = 1;
+        path = getenv("PVZ2_TEST_TOUCH_FILE");
+    }
+    if (path == NULL || path[0] == '\0') return;
+    if (current >= count) {
+        static unsigned poll = 0;
+        if (++poll % 6 != 0) return;
+        FILE *f = fopen(path, "r");
+        if (f == NULL) return;
+        count = 0;
+        while (count < 16 && fscanf(f, "%d,%d,%d,%d,%d", &d[count][0], &d[count][1], &d[count][2],
+                                    &d[count][3], &d[count][4]) == 5) {
+            if (d[count][4] < 1) d[count][4] = 1;
+            ++count;
+        }
+        fclose(f);
+        remove(path);
+        current = 0;
+        k = 0;
+        if (count == 0) return;
+    }
+    const int *t = d[current];
+    if (k == 0) {
+        pvz2_input_push_touch(PVZ2_TOUCH_DOWN, t[0], t[1]);
+    } else if (k <= t[4]) {
+        pvz2_input_push_touch(PVZ2_TOUCH_MOVE, t[0] + (t[2] - t[0]) * k / t[4],
+                              t[1] + (t[3] - t[1]) * k / t[4]);
+    } else if (k == t[4] + 1) {
+        pvz2_input_push_touch(PVZ2_TOUCH_UP, t[2], t[3]);
+        pvz2_event_log_printf("INPUT", "test_touch_file", "(%d,%d)->(%d,%d)", t[0], t[1], t[2], t[3]);
+    } else if (k > t[4] + 12) {
+        ++current;
+        k = -1;
+    }
+    ++k;
+}
+
 /* M0.8.44 test tool: PVZ2_TEST_DRAG="frame,x1,y1,x2,y2[,steps]" queues one
  * touch drag in GAME coordinates -- DOWN at `frame`, one MOVE per frame, UP
  * after the last -- straight into the input queue, so a test can play without
@@ -117,9 +163,7 @@ static void test_drag_tick(void) {
     ++frame;
     if (!parsed) {
         parsed = 1;
-        static char hardcoded[] = "200,960,955,960,955,1;500,367,490,367,490,1;800,1700,560,1700,560,1";
         const char *spec = getenv("PVZ2_TEST_DRAG");
-        if (spec == NULL) spec = hardcoded;
         while (spec != NULL && *spec != '\0' && count < 8) {
             int st = 10, n = 0;
             if (sscanf(spec, "%d,%d,%d,%d,%d,%d%n", &f0[count], &x1[count], &y1[count],
@@ -674,7 +718,10 @@ static void maybe_snapshot_backbuffer(SDL_Window *window, unsigned frame, int sa
      * 30 frames, then deleted). Reads the GL back buffer, so it works while the
      * display is off and window captures only return stale or black images. */
     static int snapshot_request_disabled = 0;
-    if (!snapshot_request_disabled && frame % 30 == 0) {
+    static unsigned snapshot_poll = 0; /* scripted tests look more often */
+    if (snapshot_poll == 0)
+        snapshot_poll = getenv("PVZ2_TEST_TOUCH_FILE") != NULL ? 3 : 30;
+    if (!snapshot_request_disabled && frame % snapshot_poll == 0) {
         FILE *req = fopen("snapshot.request", "rb");
         if (req != NULL) {
             fclose(req);
@@ -1047,7 +1094,7 @@ int main(int argc, char **argv) {
         pvz2_event_log_path(active_event_log_path, sizeof(active_event_log_path));
         pvz2_crash_set_event_log_path(active_event_log_path, pvz2_event_log_session_id());
 #endif
-        pvz2_event_log_identity("M0.8.68 (build m0868)", exe_path, NULL, cfg->so_path);
+        pvz2_event_log_identity("M0.8.69 (build m0869)", exe_path, NULL, cfg->so_path);
         if (log_mode == PVZ2_EVENT_LOG_DEEP)
             printf("log: event_log_mode=deep -- more events and arguments are recorded; "
                    "this can cost performance\n");
@@ -1280,6 +1327,7 @@ int main(int argc, char **argv) {
             }
             if (!present_game_texture(window)) present_scaled(window);
             test_drag_tick();
+            test_touch_file_tick();
             ++snapshot_frame;
             char sandbox_status[160];
             pvz2_session_status(sandbox_status, sizeof(sandbox_status));

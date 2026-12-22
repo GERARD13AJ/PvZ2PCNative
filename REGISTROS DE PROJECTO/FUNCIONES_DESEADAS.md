@@ -265,3 +265,7 @@ Capturas propias del usuario, guardadas fuera de Git en
 Conclusión: en 8.8.1 la Keysplosion (10 llaves de golpe) se da al ganar **Egipto Día 6**. Coincide con lo que ya usa nuestro
 motor en 13.5.2 (`egypt6`, evento 6 de `wmed`). Lo que falta es la parte visual original: el contador del HUD, el llavero que cae,
 la pantalla de premio y el botón del carrusel. Se está investigando qué queda de eso en 13.5.2 (INVESTIGACION_20261216).
+
+## Estado 2026-12-22 — Mummy Memory (M0.8.69)
+Se juega el Día 7 en 13.5.2 con el código original; interruptor en el launcher (World Keys), experimental y apagado de
+serie. Falta comprobar una victoria y los Días 16 y 23. Detalle en IMPLEMENTATION_LOG.md.
