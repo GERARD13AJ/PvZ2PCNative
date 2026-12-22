@@ -28,6 +28,7 @@ __declspec(dllimport) void __stdcall RaiseException(unsigned long code, unsigned
 #include <pvz2native/gfx/gl_requirements.h>
 #include <pvz2native/gfx/video_mode.h>
 #include <pvz2native/input/input_queue.h>
+#include <pvz2native/input/host_controls.h>
 #include <pvz2native/mods/sandbox_toolkit.h>
 #include <pvz2native/mods/worldkeys_map.h>
 #include <pvz2native/mods/mod_menu_resources.h>
@@ -96,6 +97,19 @@ static int to_render_y(int y) {
     return (int)((int64_t)(py - oy) * g_game_h / vh);
 }
 
+/* The wheel at game position (x,y). The maps go sideways, everything else up
+ * and down; Shift turns it. */
+static void wheel_at(int x, int y, float dx, float dy) {
+    int keys = 0;
+    if (!g_booted) return;
+    if (dx == 0 && ((SDL_GetModState() & KMOD_SHIFT) != 0 ||
+                    pvz2_worldkeys_map_view(&keys) == PVZ2_WORLDKEYS_MAP_COUNTER)) {
+        dx = dy;
+        dy = 0;
+    }
+    pvz2_controls_wheel(x, y, dx, dy);
+}
+
 /* Every touch goes through here: the World Keys button on the map takes its own. */
 static void push_game_touch(int action, int x, int y) {
     if (g_game_w > 0 && pvz2_worldkeys_map_touch(action, x, y, g_game_w, g_game_h)) return;
@@ -119,7 +133,7 @@ static const char *test_title_suffix(void) {
 static void test_touch_file_tick(void) {
     static const char *path = NULL;
     static int parsed = 0, count = 0, current = 0, k = 0;
-    static int d[16][5];
+    static int d[16][5], same_frame_up[16], wheel_dy[16];
     if (!parsed) {
         parsed = 1;
         path = getenv("PVZ2_TEST_TOUCH_FILE");
@@ -133,6 +147,11 @@ static void test_touch_file_tick(void) {
         count = 0;
         while (count < 16 && fscanf(f, "%d,%d,%d,%d,%d", &d[count][0], &d[count][1], &d[count][2],
                                     &d[count][3], &d[count][4]) == 5) {
+            /* Negative steps: UP in the same frame as the last MOVE, as a real
+             * mouse does it. */
+            wheel_dy[count] = d[count][4];
+            same_frame_up[count] = d[count][4] < 0;
+            if (d[count][4] < 0) d[count][4] = -d[count][4];
             if (d[count][4] < 1) d[count][4] = 1;
             ++count;
         }
@@ -143,11 +162,22 @@ static void test_touch_file_tick(void) {
         if (count == 0) return;
     }
     const int *t = d[current];
+    /* "-1,scancode,frames,0,0" holds a key; "-2,x,y,dx,dy" turns the wheel. */
+    if (t[0] == -1 || t[0] == -2) {
+        if (k == 0 && t[0] == -1) pvz2_controls_test_key(t[1], t[2]);
+        if (k == 0 && t[0] == -2) wheel_at(t[1], t[2], (float)t[3], (float)wheel_dy[current]);
+        if (++k > (t[0] == -1 ? t[2] + 6 : 30)) { ++current; k = 0; }
+        return;
+    }
     if (k == 0) {
         push_game_touch(PVZ2_TOUCH_DOWN, t[0], t[1]);
     } else if (k <= t[4]) {
         push_game_touch(PVZ2_TOUCH_MOVE, t[0] + (t[2] - t[0]) * k / t[4],
                               t[1] + (t[3] - t[1]) * k / t[4]);
+        if (k == t[4] && same_frame_up[current]) {
+            push_game_touch(PVZ2_TOUCH_UP, t[2], t[3]);
+            ++k;
+        }
     } else if (k == t[4] + 1) {
         push_game_touch(PVZ2_TOUCH_UP, t[2], t[3]);
         pvz2_event_log_printf("INPUT", "test_touch_file", "(%d,%d)->(%d,%d)", t[0], t[1], t[2], t[3]);
@@ -354,8 +384,20 @@ static void feed_input_event(const SDL_Event *e) {
      * of the game, so an automated run is not mixed with someone's clicks. */
     static int ignore = -1;
     if (ignore < 0) ignore = getenv("PVZ2_IGNORE_HOST_INPUT") != NULL;
-    if (ignore) return;
+    if (ignore) {
+        /* What the test's own keys made still counts. */
+        const int ours = (e->type == SDL_MOUSEMOTION && e->motion.which == PVZ2_CONTROLS_MOUSE_ID) ||
+                         ((e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP) &&
+                          e->button.which == PVZ2_CONTROLS_MOUSE_ID);
+        if (!ours) return;
+    }
     switch (e->type) {
+        case SDL_MOUSEWHEEL: {
+            int mx = 0, my = 0;
+            SDL_GetMouseState(&mx, &my);
+            wheel_at(to_render_x(mx), to_render_y(my), (float)e->wheel.x, (float)e->wheel.y);
+            break;
+        }
         case SDL_MOUSEBUTTONDOWN:
             if (e->button.button == SDL_BUTTON_LEFT) {
                 const int gx = to_render_x(e->button.x), gy = to_render_y(e->button.y);
@@ -391,7 +433,8 @@ static void feed_input_event(const SDL_Event *e) {
         case SDL_KEYUP: {
             int code = 0;
             if (e->key.keysym.sym == SDLK_RETURN || e->key.keysym.sym == SDLK_KP_ENTER) {
-                code = PVZ2_KEY_ENTER;
+                /* Only while writing: otherwise Enter is the pointer's click. */
+                if (SDL_IsTextInputActive()) code = PVZ2_KEY_ENTER;
             } else if (e->key.keysym.sym == SDLK_BACKSPACE) {
                 code = PVZ2_KEY_DEL;
             }
@@ -612,6 +655,7 @@ static void log_sdl_event(const SDL_Event *e) {
  * change in one function rather than two that have to be kept in sync. */
 static void handle_sdl_event(const SDL_Event *e) {
     log_sdl_event(e);
+    if (pvz2_controls_handle_event(e)) return;
     if (e->type == SDL_WINDOWEVENT &&
         (e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
          e->window.event == SDL_WINDOWEVENT_FOCUS_LOST)) {
@@ -959,6 +1003,7 @@ static void print_usage(const char *argv0) {
     printf("Options:\n");
     printf("  --config <path>  use a specific config.ini (default: next to this executable)\n");
     printf("  --worldkeys-selftest <dir>  run the Keysplosion host self-test on a disposable dir\n");
+    printf("  --controls-selftest       run the wheel/pointer host self-test and exit\n");
     printf("  --crash-dump-test <path>  write a controlled test minidump and exit\n");
     printf("  --help, -h       show this help\n");
     printf("\n");
@@ -990,6 +1035,7 @@ static int parse_command_line(int argc, char **argv, char *config_path, size_t c
             memcpy(g_crash_dump_test, value, strlen(value) + 1);
             continue;
         }
+        if (strcmp(argv[i], "--controls-selftest") == 0) exit(pvz2_controls_selftest());
         if (strcmp(argv[i], "--worldkeys-selftest") == 0) {
             if (g_worldkeys_selftest[0] != '\0' || i + 1 >= argc || argv[i + 1][0] == '\0') {
                 fprintf(stderr, "ERROR: --worldkeys-selftest requires one disposable directory.\n");
@@ -1265,6 +1311,7 @@ int main(int argc, char **argv) {
 
     /* Boot is done: from here the title shows FPS, not boot progress. */
     g_booted = 1;
+    pvz2_controls_init(getenv("PVZ2_IGNORE_HOST_INPUT") == NULL);
 
     /* M0.8.44: one more onSurfaceChanged at the SAME fixed size, which is what
      * the window's post-boot SIZE_CHANGED used to trigger before the surface
@@ -1348,8 +1395,10 @@ int main(int argc, char **argv) {
                 letterbox(dw, dh, &ox, &oy, &vw, &vh);
                 pvz2_worldkeys_map_render(dw, dh, ox, oy, vw, vh);
             }
+            pvz2_input_next_frame();
             test_drag_tick();
             test_touch_file_tick();
+            pvz2_controls_tick(window, (float)(frame_interval_ms / 1000.0), g_game_w, g_game_h, push_game_touch);
             ++snapshot_frame;
             char sandbox_status[160];
             pvz2_session_status(sandbox_status, sizeof(sandbox_status));

@@ -269,3 +269,37 @@ la pantalla de premio y el botón del carrusel. Se está investigando qué queda
 ## Estado 2026-12-22 — Mummy Memory (M0.8.69)
 Se juega el Día 7 en 13.5.2 con el código original; interruptor en el launcher (World Keys), experimental y apagado de
 serie. Falta comprobar una victoria y los Días 16 y 23. Detalle en IMPLEMENTATION_LOG.md.
+
+## Idea del usuario 2026-12-23 — el último mundo (portal al primer juego)
+**Estado: idea apuntada. Nada implementado ni probado.**
+
+Lo que pidió:
+- **Historia:** al terminar el 2 hay un *glitch* en la historia, de tanto ir y volver en los viajes. Se abre un portal al
+  juego 1 y el final da un giro.
+- **Jefe final:** el Zomboss del primer juego.
+- **Plantas:** casi todas las del primer juego, con aspecto de "mala calidad" como guiño al primero, pero con efectos
+  superpotentes. Es el *endgame*: fin de la historia.
+- **Zombis:** nuevos (en su mensaje anterior).
+- **Dificultad:** los demás mundos tienen chiles rojos; este tiene **uno solo, negro o morado**, "chamuscado", porque pica
+  más que cualquiera.
+- **Llave:** una World Key extra (la 11.ª) solo para este mundo.
+- **Último nivel:** lo relacionó con el primer nivel del 2; la frase llegó cortada por el dictado. Preguntado, sin respuesta.
+
+Cómo encaja con AGENTS.md:
+- Primero los sistemas originales: mapa, World Key, chiles de dificultad y niveles de la 13.5.2, en la carpeta `mods` y con
+  su propio interruptor (sección de prioridades, punto 7).
+- No se copian ni se reparten dibujos, sonidos ni archivos del primer juego. Aspecto propio, o lo que ya traiga la 13.5.2
+  instalada por el usuario.
+
+Por comprobar antes de prometer nada: si la 13.5.2 admite una fila de mundo más en `WORLDMAPLIST`, cuántas plantas del
+primer juego ya trae, y si un jefe Zomboss existente admite otro aspecto y otros ataques solo con datos.
+
+Pedido el mismo día:
+- Terminar el menú de mods (F8).
+- Arrastrar en el almanaque: hecho en M0.8.72.
+- Rueda del ratón, teclado y mando: hecho en M0.8.72; falta probar un mando real.
+- Registrar todavía más en el log: ventanas con su nombre original, hecho en M0.8.72.
+
+Primera búsqueda en `libPVZ2.so` 13.5.2 (nombres en el código; no prueba que cada planta se pueda usar): 40 de las 49 plantas del
+primer juego dejan rastro. Sin rastro: plantern, flower pot, coffee bean, umbrella leaf, gatling pea, gloom-shroom, cattail,
+gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_ICON` y 12 jefes `ZombieZombossMech_*`.

@@ -1514,6 +1514,8 @@ extern "C" void pvz2_sandbox_toolkit_set_userdata(const char *userdata_dir) {
     g_resource_sample_frame = 0;
 }
 
+extern "C" int pvz2_sandbox_toolkit_visible(void) { return g_visible ? 1 : 0; }
+
 extern "C" int pvz2_sandbox_toolkit_handle_event(const SDL_Event *event) {
     if (event == nullptr) return 0;
     if (event->type == SDL_KEYUP && event->key.keysym.sym == SDLK_ESCAPE &&

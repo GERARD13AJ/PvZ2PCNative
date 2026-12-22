@@ -78,6 +78,12 @@ std::atomic<int> g_keyboard_wanted{0};
  * is worthless anyway. */
 constexpr std::size_t kMaxQueued = 256;
 
+/* The last MOVE the game took, for the release rule in drain(); under g_lock. */
+constexpr double kReleaseWaitMs = 250.0;
+unsigned g_frame = 0, g_moved_frame = 0;
+bool g_moved = false, g_release_held = false;
+double g_moved_ms = 0;
+
 void push(Event ev) {
     /* M0.8.44: the 13.5.2 Java stamps touches with GetTimeStamp() =
      * System.nanoTime() / 1e9 -- SECONDS on a monotonic clock. This port's
@@ -244,6 +250,11 @@ void pvz2_input_push_touch(int phase, int x, int y) {
     push(std::move(ev));
 }
 
+void pvz2_input_next_frame(void) {
+    std::lock_guard<std::mutex> lk(g_lock);
+    ++g_frame;
+}
+
 void pvz2_input_push_key(int android_keycode, int down) {
     Event ev;
     ev.kind = Event::Kind::Key;
@@ -286,6 +297,26 @@ std::size_t drain(std::vector<std::uint8_t> &out, std::size_t capacity) {
         const std::size_t need = record_size(ev);
         if (need == 0) { g_queue.pop_front(); continue; }
         if (out.size() + need > capacity) break; /* leave it queued for next frame */
+        /* A release never goes in the same frame as a move. A mouse gives both
+         * within microseconds; with no time between them the game's scroll lists
+         * lose their position when the glide ends and jump back to the top (the
+         * almanac, reported 2026-12-23). One frame later they glide and stay. The
+         * game asks for events twice a frame, so the frame is what counts; the
+         * time limit is for the boot, where no frame is counted. */
+        if (ev.kind == Event::Kind::Touch) {
+            if (ev.a == PVZ2_TOUCH_UP && g_moved && g_moved_frame == g_frame &&
+                now_ms() - g_moved_ms < kReleaseWaitMs) {
+                g_release_held = true;
+                break;
+            }
+            if (ev.a == PVZ2_TOUCH_UP && g_release_held) g_queue.front().time_ms = now_ms() / 1000.0;
+            if (ev.a != PVZ2_TOUCH_MOVE) g_moved = g_release_held = false;
+            if (ev.a == PVZ2_TOUCH_MOVE) {
+                g_moved = true;
+                g_moved_frame = g_frame;
+                g_moved_ms = now_ms();
+            }
+        }
         if (ev.kind == Event::Kind::Touch) {
             const char *phase = ev.a == PVZ2_TOUCH_DOWN ? "down" : ev.a == PVZ2_TOUCH_UP ? "up" : "move";
             pvz2_event_log_printf("INPUT", "deliver", "type=touch phase=%s x=%d y=%d id=%u", phase, ev.b,

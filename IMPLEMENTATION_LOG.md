@@ -2019,3 +2019,21 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - El usuario confirmó en su partida que USAR LLAVE funciona: 10 -> 8 llaves (`future`, `dino`), `result=OK` en su log.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
   EXE SHA-256 `483a4fd7e59e57d7137b4b502a25622739b210d330867d1883bb7735b3f06757`.
+
+## M0.8.72 — arrastrar sin saltos, rueda, teclado, mando y registro por pantallas — 2026-12-23
+- **Almanaque que vuelve arriba (aviso del usuario).** Causa: un ratón da «mover» y «soltar» con microsegundos de diferencia y al
+  juego le llegaban en el mismo fotograma; sus listas pierden la posición al frenar. `input_queue.cpp`: el «soltar» espera al
+  fotograma siguiente al último «mover» y lleva la hora de su entrega. El juego pide los toques dos veces por fotograma, por eso
+  separarlos solo por lotes no bastaba (primer intento, fallido).
+- **`input/host_controls.cpp` (nuevo).** Rueda -> arrastre de un dedo (de lado en los mapas; Mayús la gira). Teclado: flechas o WASD
+  mueven el puntero, Mayús izq. despacio, Espacio/Intro clic, Re Pág/Av Pág desplazan, Esc atrás (ya estaba). Mando: stick izq. o
+  cruceta puntero, A clic, B/Start atrás, stick der. desplaza, LB despacio, RB rápido, Back/View panel F8.
+  Intro solo se envía como tecla cuando el juego pide texto.
+- **Registro.** `diagnostics/screen_watch.cpp` (nuevo, solo 13.5.2): apunta `SCREEN opened/closed` con el nombre original de cada
+  ventana. Los fotogramas normales van en una línea por cada 600 (`NATIVE frames`); los de 33 ms o más conservan la suya. En la partida
+  del usuario esas dos líneas eran 32 de 39 MB. El modo profundo las mantiene.
+- **Hallazgos para el menú de mods (13.5.2, comprobados en memoria):** `LawnApp+0x5c4` = `Board`; `Board+0x73c` = `SeedChooser`;
+  `SeedPacket` en `Board+0x754 + 0x18*i`; `WidgetManager+4` = lista de ventanas. `CheatManager` y `CheatUIPanel` existen pero sin
+  ningún truco registrado (compilación `NonCheats`). `m_cheatKillZombie` pertenece a una clase con aturdimiento, no a `Zombie`.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
+  EXE SHA-256 `5d9c5e0994fe64487f502e11d7c8b9719a2a3bbf26544687eff448fcb60cddef`.

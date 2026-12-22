@@ -15,6 +15,7 @@ extern "C" {
 void pvz2_sandbox_toolkit_init(int enabled, const char *profile_data_dir);
 void pvz2_sandbox_toolkit_set_userdata(const char *userdata_dir);
 int pvz2_sandbox_toolkit_handle_event(const SDL_Event *event);
+int pvz2_sandbox_toolkit_visible(void);
 int pvz2_sandbox_toolkit_consume_capture_request(void);
 void pvz2_sandbox_toolkit_capture_result(int success, const char *detail);
 void pvz2_sandbox_toolkit_render(SDL_Window *window, unsigned frame_number,

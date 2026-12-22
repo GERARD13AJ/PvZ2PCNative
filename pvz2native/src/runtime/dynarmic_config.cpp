@@ -2164,6 +2164,29 @@ void run_guest_call(pvz2_elf_image_t *img, GuestRuntime *rt, const char *label,
                          ctx.jit.Regs()[0]};
     /* M0.8.54: every native game function the host calls (lifecycle and each
      * onDrawFrame) goes into the real-time log with its result and cost. */
+    /* M0.8.72: the plain frames were a third of the file and hid the rest. They
+     * go as one line per 600; a slow or odd frame still gets its own. */
+    static int frames = 0;
+    static double frames_ms = 0, frames_worst = 0;
+    static unsigned long long frames_imports = 0;
+    const bool plain_frame = std::strncmp(label, "Native_onDrawFrame[", 19) == 0 && ms < 33.0 &&
+                             ctx.jit.Regs()[13] == setup.sp &&
+                             (static_cast<unsigned>(hr) == 0 || hr == Dynarmic::HaltReason::UserDefined1) &&
+                             pvz2_event_log_mode() != PVZ2_EVENT_LOG_DEEP;
+    if (plain_frame) {
+        ++frames;
+        frames_ms += ms;
+        frames_worst = ms > frames_worst ? ms : frames_worst;
+        frames_imports += ctx.env.import_calls;
+        if (frames >= 600) {
+            pvz2_event_log_printf("NATIVE", "frames",
+                                  "last=%s plain_frames=%d guest_ms_avg=%.3f guest_ms_max=%.3f imports_avg=%llu",
+                                  label, frames, frames_ms / frames, frames_worst, frames_imports / frames);
+            frames = 0;
+            frames_ms = frames_worst = 0;
+            frames_imports = 0;
+        }
+    } else
     pvz2_event_log_printf("NATIVE", label,
                           "offset=0x%llx result=0x%08x guest_ms=%.3f imports=%u jni=%u ticks=%llu "
                           "returned=%d halt_reason=0x%08x",

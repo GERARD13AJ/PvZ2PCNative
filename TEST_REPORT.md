@@ -1896,3 +1896,16 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Volver al mapa | PASS | La llave sale a la vez que las gemas |
 | USAR LLAVE con ratón real, partida del usuario | PASS | 10 -> 8; `future` y `dino` abiertos; nivel de `future` ganado |
 | `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
+
+## M0.8.72 — arrastre, rueda, teclado, mando y registro — 2026-12-23 (copia desechable de la partida del usuario)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Arrastre del usuario en el almanaque, soltando en el mismo fotograma | FAIL antes (2 de 2 vuelve arriba), PASS ahora | Los gestos exactos de su registro; cuadrícula y ficha de planta |
+| Primer intento (separar solo por lotes) | FAIL | El juego pide toques dos veces por fotograma |
+| Rueda en almanaque, ficha de planta y mapa | PASS | Enviada por la herramienta de prueba, no con una rueda física |
+| Puntero por teclado: abrir una planta y volver | PASS | Teclas simuladas por la herramienta de prueba |
+| Mando | PASS solo con mando virtual de SDL | Ningún mando real probado |
+| Registro: ventanas con nombre y fotogramas resumidos | PASS | `AdaptorAlmanacTabbedDialog` apuntado; 34 líneas de fotograma en vez de ~2000 |
+| `pvz2native.exe --controls-selftest` | PASS | 18 comprobaciones, 0 fallos |
+| `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
+| Mummy Memory Días 8 y 9 | NO PROBADO | |

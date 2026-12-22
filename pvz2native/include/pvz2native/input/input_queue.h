@@ -59,6 +59,8 @@ extern "C" {
  * (sub_9D9390, integer arithmetic -- these really are pixels, not floats). */
 void pvz2_input_push_touch(int phase, int x, int y);
 
+/* Once per presented frame: a release waits for the frame after the last move. */
+void pvz2_input_next_frame(void);
 void pvz2_input_push_key(int android_keycode, int down);
 
 /* UTF-8, as SDL_TEXTINPUT delivers it. */

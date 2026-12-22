@@ -216,7 +216,9 @@ void dispatch_call(GuestCall &c, std::uint32_t thiz, char ret_kind, std::uint64_
     if (c.rt->lookup_method(method_id, class_name, method_name)) {
         MethodHook hook = hook_table().find(class_name, method_name);
         census_record(class_name, method_name, ret_kind, hook != nullptr);
-        if (pvz2_event_log_enabled()) {
+        /* The game polls this twice a frame; NATIVE frames counts it. */
+        if (pvz2_event_log_enabled() &&
+            (pvz2_event_log_mode() == PVZ2_EVENT_LOG_DEEP || method_name != "UI_ProcessEvents")) {
             pvz2_event_log_printf("JAVA", method_name.c_str(), "class=%s hooked=%d ret=%c",
                                   class_name.c_str(), hook != nullptr ? 1 : 0, ret_kind);
         }
