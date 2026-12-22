@@ -47,6 +47,8 @@
 
 #include "runtime_internal.h"
 
+#include <algorithm>
+#include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -879,6 +881,8 @@ constexpr std::uint32_t kUniverseMapVtable = 0x28c3c38;
 constexpr std::uint32_t kWorldButtonVtable = 0x28d4498;
 constexpr std::uint32_t kWorldPreviewVtable = 0x29129e8;
 constexpr std::uint32_t kWorldListPtrVa = 0x2a351f0; /* what the getter at 0x1d31c60 returns */
+constexpr std::uint32_t kTransitionVtable = 0x298128c; /* TransitionOverlayWidget, LawnApp +0x698 */
+constexpr std::uint32_t kGameTimePtrVa = 0x29fd2cc;    /* -> clock object, seconds at +0x18 */
 constexpr std::uint32_t kGuestOperatorNewVa = 0x2896d80;
 constexpr std::uint32_t kUnlockWorldsVa = 0xa64038;
 constexpr std::uint32_t kUnlockWorldsWords[] = {
@@ -927,6 +931,33 @@ bool guest_string(std::uint32_t addr, std::string *out) {
     if (size > 128) return false;
     out->resize(size);
     return guest_read(ptr, &(*out)[0], size);
+}
+
+/* How much of the screen the game's own fade covers now, 0 to 1: its overlay's
+ * Draw (VA 0x1bc83d4) done again. +0xb8 running, +0x84 way (1 covers, 2
+ * uncovers), +0x88 style (1 paints nothing over the map), +0xa0 length, +0xa4 start, +0xa8 elapsed when paused. */
+float read_fade() {
+    const pvz2_elf_image_t *img = pvz2native::runtime::g_image;
+    if (img == nullptr || img->is_64bit) return 0.0f;
+    const std::uint32_t so = static_cast<std::uint32_t>(img->so_base);
+    std::uint32_t app = 0, overlay = 0, vtable = 0, way = 0, style = 0, clock = 0;
+    std::uint8_t running = 0;
+    float t[3] = {0, 0, 0}, now = 0.0f;
+    if (!guest_u32(so + kLawnAppPtrVa, &app) || app == 0 || !guest_u32(app + 0x698, &overlay) || overlay == 0 ||
+        !guest_u32(overlay, &vtable) || vtable != so + kTransitionVtable || !guest_read(overlay + 0xb8, &running, 1) ||
+        running != 1 || !guest_u32(overlay + 0x84, &way) || (way != 1 && way != 2) ||
+        !guest_u32(overlay + 0x88, &style) || style == 1 ||
+        !guest_read(overlay + 0xa0, t, sizeof(t)) || !(t[0] > 0.0f)) {
+        return 0.0f;
+    }
+    float elapsed = t[2];
+    if (elapsed == FLT_MAX) {
+        if (!guest_u32(so + kGameTimePtrVa, &clock) || clock == 0 || !guest_read(clock + 0x18, &now, 4)) return 0.0f;
+        elapsed = now - t[1];
+    }
+    float x = std::clamp(elapsed / t[0], 0.0f, 1.0f);
+    for (int i = 0; i < 2; ++i) x = x * x * (3.0f - 2.0f * x);
+    return way == 1 ? x : 1.0f - x;
 }
 
 Carousel read_carousel() {
@@ -1133,6 +1164,8 @@ extern "C" int pvz2_worldkeys_open_world(const char *world_id) {
                        world_id != nullptr ? world_id : "?", rc, g_state.keys);
     return rc;
 }
+
+extern "C" float pvz2_worldkeys_map_fade(void) { return g_session_active ? read_fade() : 0.0f; }
 
 extern "C" int pvz2_worldkeys_map_view(int *keys) {
     if (!g_session_active || !g_state.claimed) return PVZ2_WORLDKEYS_MAP_NONE;

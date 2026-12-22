@@ -1888,3 +1888,11 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
 | Tras GANAR un nivel (lo que hizo el usuario), ratón real | NOT TESTED | |
 | `JUGAR_PRUEBA.bat` abierto por el usuario | FAIL antes, PASS ahora | Ruta de AppData -> ruta de D:; comprobado desde la terminal, fuera de la app |
+
+## M0.8.71 (revisión c) — fundido del contador — 2026-12-22 (copia desechable; entrar y salir de Cuevas congeladas 1)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Entrar en un nivel | FAIL antes (captura del usuario), PASS ahora | La llave se desvanece con la barra; en blanco no se ve |
+| Volver al mapa | PASS | La llave sale a la vez que las gemas |
+| USAR LLAVE con ratón real, partida del usuario | PASS | 10 -> 8; `future` y `dino` abiertos; nivel de `future` ganado |
+| `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |

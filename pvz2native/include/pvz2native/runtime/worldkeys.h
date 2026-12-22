@@ -41,6 +41,8 @@ enum {
     PVZ2_WORLDKEYS_MAP_USE_KEY  /* a locked world's preview window is open and there is a key */
 };
 int pvz2_worldkeys_map_view(int *keys);
+/* How much the game's own white fade covers the screen now, 0 to 1. */
+float pvz2_worldkeys_map_fade(void);
 /* Spends one key on the centred world once its preview window has closed. */
 void pvz2_worldkeys_map_use_key(void);
 /* 1 while the module is active for this session (enabled + supported version). */

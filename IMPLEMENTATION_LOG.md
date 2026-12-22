@@ -2011,3 +2011,11 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 
 - `PROBAR_0.3.11` no abría con doble clic (`MISSING IMPORT __cxa_guard_acquire`): el AppData real del usuario no tiene `libNimble.so` ni
   `libc++_shared.so`; Claude veía otra carpeta. `config.ini` apunta ahora a `D:/PVZ2PC/PVZ2PCNative`. Abierto desde la terminal del usuario: PASS (460/461 imports, 46 FPS).
+
+## M0.8.71 (revisión c) — la llave no se fundía al entrar en un nivel — 2026-12-22
+- Aviso del usuario con captura: al entrar en un nivel la pantalla se funde a blanco y el contador de llaves quedaba encima.
+- El contador se pinta sobre el fotograma ya hecho. Ahora lee el fundido del juego (`TransitionOverlayWidget`, `LawnApp+0x698`:
+  sentido, estilo, duración e inicio), repite su curva y baja la opacidad igual. El estilo 1 (vuelta al mapa) no tapa y se ignora.
+- El usuario confirmó en su partida que USAR LLAVE funciona: 10 -> 8 llaves (`future`, `dino`), `result=OK` en su log.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
+  EXE SHA-256 `483a4fd7e59e57d7137b4b502a25622739b210d330867d1883bb7735b3f06757`.

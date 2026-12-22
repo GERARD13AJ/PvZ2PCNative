@@ -382,7 +382,9 @@ extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x,
     glLoadIdentity();
     glEnable(GL_TEXTURE_2D);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1, 1, 1, 1);
+    /* Under the game's own fade to and from white, like the rest of the bar. */
+    const float light = 1.0f - pvz2_worldkeys_map_fade();
+    glColor4f(light, light, light, light);
 
     const float s = h / 540.0f;
     if (g_button_shown) {
