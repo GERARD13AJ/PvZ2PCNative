@@ -1996,3 +1996,15 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 ### Pendiente
 - Tras reiniciar, la animación del candado de un mundo recién abierto se repite una vez.
 - Premio del Día 6 de Egipto (llavero que cae y pantalla de premio) como en 8.8.1: no hecho.
+
+## M0.8.71 (revisión b) — «No está la opción» de usar llave — 2026-12-22
+- Aviso del usuario tras jugar en `PROBAR_0.3.11`. Su log (`log_a98e17a4`): 10 llaves, imágenes cargadas; tras ganar el Día 7 abrió
+  tres veces la ventana de un mundo (por el número de llamadas, Mares piratas) y no usó ninguna llave. La primera apertura congeló
+  el juego 2,9 s (fotogramas 79521-79522) y la X pulsada entre medias la cerró al aparecer.
+- NO REPRODUCIDO: con su partida, sus gestos y su tamaño de ventana el botón sale siempre. Causa sin demostrar.
+- Punto débil corregido (hipótesis, sin prueba de que fuera la causa): la dirección de la lista de mundos se guardaba una vez
+  por sesión; ahora se lee de nuevo cada vez (`kWorldListPtrVa`).
+- El log apunta en cada ventana `WORLDKEYS world_window` (mundo, estado, llaves y motivo) y `button_drawn` (sitio, color leído
+  de la pantalla y error de OpenGL).
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
+  EXE SHA-256 `899c7694bec5e939f60c7a3c59ae07fae1d7f2336445c37364706904c67a5b1b` (copiado a `PROBAR_0.3.11`, partida intacta).

@@ -1878,3 +1878,12 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instalador con carga de prueba | PASS (compila) | Icono presente en los 3 EXE; no se ejecutó |
 | Un arranque de 13.5.2 terminó solo en el fotograma 1 | SIN EXPLICAR | Sin error en el registro de Windows ni en el log; no se repitió en los 7 arranques siguientes |
 | Otros idiomas del botón, portátil, partida real | NOT TESTED | |
+
+## M0.8.71 (revisión b) — botón USAR LLAVE — 2026-12-22 (copia de la partida del usuario, toques por script)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Reproducir «no está la opción» (motor anterior) | NO REPRODUCIDO | VISTA PREVIA, tocar la isla, ventana grande, y sus gestos exactos tras salir de un nivel: el botón sale |
+| Llaves dadas en el mismo arranque, ventana 1936x1048 (motor nuevo) | PASS | Piratas, Oeste y Cuevas: `USE_KEY_SHOWN` y `button_drawn` sin error |
+| USAR LLAVE en Cuevas congeladas | PASS | 10 -> 9 llaves, `original unlock played` |
+| `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
+| Tras GANAR un nivel (lo que hizo el usuario), ratón real | NOT TESTED | |

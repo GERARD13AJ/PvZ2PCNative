@@ -10,6 +10,7 @@
 #include <pvz2native/config.h>
 #include <pvz2native/input/input_queue.h>
 #include <pvz2native/runtime/rsb_sprite.h>
+#include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/runtime/worldkeys.h>
 
 #include <glad/gl.h>
@@ -280,6 +281,7 @@ Texture g_counter_tex, g_button_tex;
 GLuint g_wood_tex = 0;
 bool g_button_shown = false;
 bool g_button_held = false;
+bool g_button_logged = false; /* this window's button is already in the log */
 int g_close_step = 0; /* frames left of the tap on the window's close button */
 int g_close_x = 0, g_close_y = 0;
 
@@ -307,6 +309,22 @@ void cover_label(int drawable_h, float centre, float top, float s) {
     glEnd();
 }
 
+/* Once per window: where the button went and what is really on the screen
+ * there, read back, so a "there is no button" report can be checked. */
+void log_button(float x, float y, int drawable_w, int drawable_h) {
+    g_button_logged = true;
+    std::uint8_t px[4] = {0, 0, 0, 0};
+    const int cx = (int)(x + g_button_tex.w * 0.35f), cy = (int)(y + g_button_tex.h * 0.80f);
+    glReadPixels(cx, drawable_h - 1 - cy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    const unsigned error = glGetError();
+    std::printf("pvz2: [worldkeys] USE KEY button drawn at %d,%d size %dx%d in a %dx%d window; pixel %d,%d = "
+                "%d,%d,%d gl_error=0x%x\n", (int)x, (int)y, g_button_tex.w, g_button_tex.h, drawable_w, drawable_h,
+                cx, cy, px[0], px[1], px[2], error);
+    pvz2_event_log_printf("WORLDKEYS", "button_drawn", "x=%d y=%d w=%d h=%d window=%dx%d rgb=%d,%d,%d gl_error=0x%x",
+                          (int)x, (int)y, g_button_tex.w, g_button_tex.h, drawable_w, drawable_h, px[0], px[1], px[2],
+                          error);
+}
+
 }  // namespace
 
 extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x, int y, int w, int h) {
@@ -319,7 +337,7 @@ extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x,
     int keys = 0;
     const int view = g_art->ready.load(std::memory_order_acquire) ? pvz2_worldkeys_map_view(&keys) : PVZ2_WORLDKEYS_MAP_NONE;
     g_button_shown = view == PVZ2_WORLDKEYS_MAP_USE_KEY;
-    if (!g_button_shown) g_button_held = false;
+    if (!g_button_shown) g_button_held = g_button_logged = false;
     if (view == PVZ2_WORLDKEYS_MAP_NONE || h < 100 || w < 100) return;
 
     GLint read_fbo = 0, draw_fbo = 0, array_buffer = 0, program = 0, vao = 0, matrix_mode = GL_MODELVIEW;
@@ -370,7 +388,9 @@ extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x,
     if (g_button_shown) {
         cover_label(drawable_h, x + w * 0.5f, (float)y, s);
         g_button_tex.ensure(g_button_held ? 1 : 0, s, paint_use_key);
-        g_button_tex.draw(x + w * 0.5f + kUseKey.x * s, y + kUseKey.y * s);
+        const float bx = x + w * 0.5f + kUseKey.x * s, by = y + kUseKey.y * s;
+        g_button_tex.draw(bx, by);
+        if (!g_button_logged) log_button(bx, by, drawable_w, drawable_h);
     } else {
         g_counter_tex.ensure(keys, s, paint_counter);
         g_counter_tex.draw(x + w + kCounter.x * s, y + kCounter.y * s);

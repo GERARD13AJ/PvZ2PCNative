@@ -878,7 +878,7 @@ constexpr std::uint32_t kWorldMapVtable = 0x28c4570;
 constexpr std::uint32_t kUniverseMapVtable = 0x28c3c38;
 constexpr std::uint32_t kWorldButtonVtable = 0x28d4498;
 constexpr std::uint32_t kWorldPreviewVtable = 0x29129e8;
-constexpr std::uint32_t kWorldListGetterVa = 0x1d31c60;
+constexpr std::uint32_t kWorldListPtrVa = 0x2a351f0; /* what the getter at 0x1d31c60 returns */
 constexpr std::uint32_t kGuestOperatorNewVa = 0x2896d80;
 constexpr std::uint32_t kUnlockWorldsVa = 0xa64038;
 constexpr std::uint32_t kUnlockWorldsWords[] = {
@@ -893,6 +893,8 @@ struct Carousel {
     bool preview = false;      /* the preview window of the centred world is open */
     std::uint32_t world_map = 0;
     std::uint32_t map = 0;     /* UniverseMap, 0 when it is not on screen */
+    int row = -1;              /* centred world: its row in WORLDMAPLIST, -1 not read */
+    std::uint32_t state = 0;   /* and its state bits */
     int locked_world = -1;     /* kWorlds index of the centred locked world */
     std::string feature;       /* its "<world>_stargate_start" */
 };
@@ -955,13 +957,19 @@ Carousel read_carousel() {
     c.map = map;
     std::uint32_t button = 0, row = 0, state = 0;
     if (!guest_u32(map + 0x17c, &button) || !is_a(button, kWorldButtonVtable) ||
-        !guest_u32(button + 0x130, &row) || !guest_u32(button + 0x12c, &state) || row > 64 || (state & 6u) != 0) {
+        !guest_u32(button + 0x130, &row) || !guest_u32(button + 0x12c, &state) || row > 64) {
         return c;
     }
-    static std::uint32_t list = 0;
-    if (list == 0) list = pvz2native::call_guest_between_frames(so + kWorldListGetterVa, 0, 0);
-    std::uint32_t rows = 0;
-    if (list == 0 || !guest_u32(list + 4, &rows) || !guest_string(rows + row * 0x98u + 0xc, &c.feature)) return c;
+    /* Read again every time: a kept address goes stale if the game makes the
+     * list again. */
+    std::uint32_t list = 0, rows = 0;
+    c.row = static_cast<int>(row);
+    c.state = state;
+    if (!guest_u32(so + kWorldListPtrVa, &list) || list == 0 || !guest_u32(list + 4, &rows) ||
+        !guest_string(rows + row * 0x98u + 0xc, &c.feature)) {
+        return c;
+    }
+    if ((state & 6u) != 0) return c; /* open, or coming soon */
     for (int i = 0; i < kWorldCount; ++i) {
         if (kStargateFeatureId[i] >= 0 && c.feature == std::string(kWorlds[i]) + "_stargate_start") c.locked_world = i;
     }
@@ -991,8 +999,27 @@ const char *play_original_unlock(const Carousel &c) {
     return nullptr;
 }
 
+/* One line per window opened: which world it is and why the key button is
+ * there or not, so that a report can be read from the log alone. */
+void log_preview(const Carousel &c) {
+    const bool locked = c.locked_world >= 0;
+    const char *why = !g_state.claimed                          ? "NO_KEYS_YET"
+                      : locked && is_unlocked(g_state, c.locked_world) ? "ALREADY_OPENED_WITH_A_KEY"
+                      : locked && g_state.keys <= 0              ? "NO_KEYS_LEFT"
+                      : locked                                   ? "USE_KEY_SHOWN"
+                      : c.row < 0                                ? "WORLD_NOT_READ"
+                      : (c.state & 2u) != 0                      ? "WORLD_OPEN"
+                      : (c.state & 4u) != 0                      ? "COMING_SOON"
+                                                                 : "NOT_A_KEY_WORLD";
+    std::printf("pvz2: [worldkeys] world window: row=%d state=0x%x feature='%s' keys=%d -> %s\n", c.row, c.state,
+                c.feature.c_str(), g_state.keys, why);
+    pvz2_event_log_printf("WORLDKEYS", "world_window", "row=%d state=0x%x feature=\"%s\" keys=%d result=%s", c.row,
+                          c.state, c.feature.c_str(), g_state.keys, why);
+}
+
 void carousel_tick() {
     const Carousel now = read_carousel();
+    if (now.preview && (!g_carousel.preview || now.locked_world != g_carousel.locked_world)) log_preview(now);
     g_map_ticks = (now.world_map != 0 && now.world_map == g_carousel.world_map) ? g_map_ticks + 1 : 0;
     g_settled = (now.map != 0 && now.map == g_carousel.map && now.locked_world == g_carousel.locked_world &&
                  now.preview == g_carousel.preview)
