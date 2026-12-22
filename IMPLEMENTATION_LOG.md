@@ -1971,3 +1971,8 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - Compilacion: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `CB52F39DD66924062DE19B3C7B0E92D47C449903BE443A2B79DE4C289A2FC2FE` (despues solo cambio un comentario).
 ### 0.3.10-alfa publicada (2026-12-22, motor M0.8.70)
 - Paquete e instalador rehechos con el EXE `C2A18673…F599F7`. Instalador SHA-256 `941168df…7f9851`, zip `fd8a759f…f7453d`. Release: https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.10-alfa (docs `dec4476`).
+
+### Limpieza de GitHub (2026-12-22)
+- El usuario borró `GERARD13AJ/PvZ-2-RE` (API 404). Push de `origin` y `upstream` bloqueado (`NO_PUBLICAR`): el código fuente no se publica hasta que el usuario lo decida.
+- `PvZ2PCNative`: commits y etiqueta v0.3.6-alfa reescritos con el correo noreply; árbol idéntico; copia previa en `DESARROLLO/Backups/PvZ2PCNative_public_antes_correo_20261222.bundle`.
+- Pendiente: los commits del fork borrado siguen visibles por SHA en la red de SrDicov; solo puede quitarlos el soporte de GitHub.
