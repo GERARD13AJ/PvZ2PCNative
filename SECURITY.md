@@ -9,7 +9,7 @@ Este repositorio público (`GERARD13AJ/PvZ2PCNative`) **no contiene código fuen
 - Comprueba siempre la huella **SHA-256** publicada en la Release (y en `release-manifest.json`):
 
 ```powershell
-Get-FileHash .\Instalar_PvZ2PCNative_0.3.6-alfa.exe -Algorithm SHA256
+Get-FileHash .\Instalar_PvZ2PCNative_0.3.10-alfa.exe -Algorithm SHA256
 ```
 
 ## Seguridad del actualizador integrado

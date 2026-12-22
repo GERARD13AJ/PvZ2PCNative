@@ -1,5 +1,26 @@
 # Historial de versiones — PvZ2 PC Native
 
+## 0.3.10-alfa (Motor M0.8.69) — 2026-12-22 *(Pre-release)*
+
+### Corregido
+
+- **Toques fantasma:** las versiones 0.3.6 y 0.3.7 tocaban la pantalla solas tres veces al arrancar. Actualiza si usas una de ellas.
+- El instalador y el launcher usan el paquete 0.3.10 y rechazan volver a una versión anterior por error.
+
+### Nuevo
+
+- **Mummy Memory (experimental, solo 13.5.2, apagado de serie):** el minijuego clásico de las cartas en los Días 7, 16 y 23 de Antiguo Egipto. Se activa por perfil en la pestaña World Keys.
+- Registro JSONL de cada sesión y visor en el launcher, con filtros y búsqueda.
+- Ajustes con buscador y categorías.
+
+### Lo que aún no está comprobado
+
+- Mummy Memory: el Día 7 está jugado y ganado. Los Días 16 y 23 no se han probado todavía.
+- En portátiles modestos el juego puede ir lento.
+- World Keys: un mundo abierto con llave aparece la próxima vez que pulses JUGAR.
+
+No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.
+
 ## 0.3.6-alfa (Motor M0.8.67) — 2026-12-19 *(Pre-release)*
 - **Distribución oficial unificada:** migración a repositorio público independiente `GERARD13AJ/PvZ2PCNative` (solo presentación, documentación, licencias y Releases; sin código fuente).
 - **Motor `M0.8.67 (build m0867)`:** recompilado en Release x64 junto con `z.dll` (`zlib 1.3.1.1-motley`).
