@@ -1854,3 +1854,8 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | onSurfaceCreated | INFO | 8,0-8,6 s antes, 7,5 s despues (1 medicion) |
 | FPS en el portatil, sesion larga con M0.8.70, 8.8.1 con M0.8.70 | NOT TESTED | |
 | Cierre de la prueba PID 54908 | SIN EXPLICAR | Termino a los 41 s, a la vez que el comando que la lanzo; sin volcado ni registro de Windows. No se repitio en los 2 arranques siguientes |
+### Publicación 0.3.10-alfa con M0.8.70 (2026-12-22)
+- Instalación limpia y actualización desde el instalador 0.3.7: exit 0, 29 ficheros coinciden con el manifiesto, `Datos` conservados: PASS.
+- 8.8.1 arranca (57 FPS estable, 689 MB) y cierra bien: PASS. 13.5.2 con Mummy Memory: entra en el Día 7, 665 MB en el menú: PASS.
+- Un arranque terminó a los 4 s porque se pulsó la X de la ventana (`WINDOW close`): no es un fallo.
+- NOT TESTED: actualización desde GitHub con el launcher instalado, FPS en el portátil, Días 16 y 23.

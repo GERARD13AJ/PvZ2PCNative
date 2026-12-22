@@ -1969,3 +1969,5 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - Memoria: la busqueda del catalogo de la tienda recorria los 1,5 GB del espacio del juego y los dejaba residentes; ahora se limita a la parte del heap usada (`GuestHeap::high_water`).
 - dynarmic: la tabla de accesos fastmem pasa de hash map a bloques compactos (`fastmem_patch_table.h`); al vaciar la cache de codigo se devuelve la memoria y se avisa en el log. Cache del hilo principal: 128 -> 256 MB (`PVZ2_JIT_CACHE_MB` para medir).
 - Compilacion: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `CB52F39DD66924062DE19B3C7B0E92D47C449903BE443A2B79DE4C289A2FC2FE` (despues solo cambio un comentario).
+### 0.3.10-alfa publicada (2026-12-22, motor M0.8.70)
+- Paquete e instalador rehechos con el EXE `C2A18673…F599F7`. Instalador SHA-256 `941168df…7f9851`, zip `fd8a759f…f7453d`. Release: https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.10-alfa (docs `dec4476`).
