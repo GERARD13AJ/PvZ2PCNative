@@ -63,7 +63,7 @@ constexpr std::uint32_t kLoopEndVa = 0xd613c8;   /* after it, or without it */
 constexpr std::uint32_t kLookUpVa = 0x751dc4;    /* the holder's id, from its name if 0 */
 constexpr std::uint32_t kNewVa = 0x2896d80;      /* operator new */
 constexpr std::uint32_t kChileHolderVa = 0x2a0ff80, kHolderName = 0xc, kHolderId = 0x10;
-constexpr std::uint32_t kDifficulty = 0x18, kScorched = 6;
+constexpr std::uint32_t kDifficulty = 0x18, kPlaces = 0x14, kScorched = 6;
 /* A leftover of the UI editor that no screen uses; the overlay repaints it. */
 constexpr char kSparePicture[] = "IMAGE_UI_UNITYDEFAULTS_BORDER";
 constexpr std::uint32_t kAppVa = 0x2a34944, kAppSize = 0x48, kAppBoard = 0x5c4, kBoardZoom = 0x354;
@@ -71,7 +71,8 @@ constexpr float kGameZoom = 1.2f;
 /* In a 768 pixel high lawn picture: where its middle part starts, the first
  * column that is not made up, and the grid's top and height. */
 constexpr float kMiddle = 278.f, kEdge = 268.f, kGridTop = 205.f, kGridHeight = 486.4f;
-constexpr float kMaxZoom = 1.33f, kSpaceAbove = 0.545f;
+constexpr float kMaxZoom = 1.43f, kSpaceAbove = 0.545f; /* 1.43: windows up to 1.92 wide per high */
+constexpr float kUsualZoom = 1.33f, kMostAbove = 0.75f; /* closer than it, the first lane keeps its room under the edge */
 constexpr float kRoofTop = 0.068f, kRoofHeight = 0.93f, kRoofRight = 1302.f; /* where the part seen while playing ends */
 struct Word { std::uint32_t va, value; };
 constexpr Word kCode[] = {{0xd6134c, 0xe1500008}, {0xd612e8, 0xe1500008}, {kLookUpVa, 0xe92d4bf0},
@@ -213,7 +214,9 @@ void camera() {
     if (roof) k = std::min(k, h * kRoofHeight / (rows * row));
     if (!roof && !(k > zoom[0] + 0.005f)) return;                     /* a narrow screen does not show the edge */
     const float x = w - k * (roof ? kRoofRight * s : right);
-    const float y = roof ? h * kRoofTop - (kGridTop * s - up * row) * k : (h - kGridHeight * s * k) * kSpaceAbove - kGridTop * s * k;
+    const float rest = h - kGridHeight * s * k;
+    const float above = std::max(rest * kSpaceAbove, std::min(rest * kMostAbove, (h - kGridHeight * s * kUsualZoom) * kSpaceAbove));
+    const float y = roof ? h * kRoofTop - (kGridTop * s - up * row) * k : above - kGridTop * s * k;
     const float ours[3] = {k, (x - k * scroll) / (1 - k), y / (1 - k)};
     if (write(board + kBoardZoom, ours, sizeof(ours)))
         pvz2_event_log_printf("MODS", "lawn_camera", "zoom=%.4f x=%.1f y=%.1f screen=%dx%d", ours[0], ours[1], ours[2], size[0], size[1]);
@@ -485,8 +488,9 @@ extern "C" void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned i
     if (index != 0 || g_swapped || g_black_state != 1 || !read(sp + kDifficulty, &difficulty, 4) || difficulty != kScorched) return;
     if (!read(holder, &g_red, sizeof(g_red)) || !write(holder, &g_black, sizeof(g_black))) return;
     g_swapped = true;
-    const std::uint32_t one = 1;
+    const std::uint32_t one = 1, places = 5;
     write(sp + kDifficulty, &one, 4);
+    write(sp + kPlaces, &places, 4);                 /* the game made room for six */
 }
 
 extern "C" void pvz2_extra_world_on_level(const char *name) {

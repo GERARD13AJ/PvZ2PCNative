@@ -2026,3 +2026,14 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Forma de la cruz en la cuesta | PASS (simulación) | la misma fórmula pintada sobre la foto del usuario sigue las baldosas |
 | Cruz y planta en la mano dentro del juego | NOT TESTED | construido, esperando la prueba del usuario |
 | JUGAR con el perfil PRUEBAS | NOT TESTED | esperando la prueba del usuario |
+
+## M0.8.82 — 2026-12-23
+| Check | Result | Evidence |
+|---|---|---|
+| Motor x64 Release | PASS | `comp.sh`, código 0 |
+| `--controls-selftest` | PASS | 21 comprobaciones, 0 fallos |
+| `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
+| Datos y paquete de Los orígenes | PASS | `build_last_world.py`, código 0: 50 datos, 10 zombis, 40 plantas, 6 céspedes |
+| Instrucciones de los ganchos nuevos | PASS | 5 de 5 iguales en `libPVZ2.so` 13.5.2 |
+| Causa de la música doble | PASS | registro del usuario: `Play_Music_World result=OK` al entrar en el nivel |
+| Pantalla de elegir, una sola música, cámara, chiles y tamaños dentro del juego | NOT TESTED | lo prueba el usuario |

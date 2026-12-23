@@ -2141,3 +2141,13 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - `tools/install_test_profile.py`: `--active`. Regla nueva en AGENTS.md: el usuario prueba, el agente construye.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `4b34ecf1237441c08ccf6c80367d1cf2de79c03c38c272bf9de83f27bf786ac3`.
 - Estado: construido, esperando la prueba del usuario.
+
+## M0.8.82 — Los orígenes: elegir tus propias plantas, una sola música y tamaños del primer juego — 2026-12-23
+Compilado; **pendiente de que lo pruebe el usuario**.
+- **Elegir plantas.** Los días sin cinta usaban `"SelectionMethod": "preset"` (ocho plantas fijas). Ahora usan la pantalla de elegir del propio juego (`chooser`, `AlwaysUseChooser`), con las plantas que la partida posee. Las del primer juego no están en ninguna partida: `first_rules.cpp` responde por ellas en 0x1aa1ef4 (nombre en r1 por 0x1aa1f08) y en la rejilla antigua (0xc806bc) mientras hay un nivel nuestro abierto. Fuera de este mundo no aparecen y la partida no se toca. Se conocen hasta el día del nivel o el más avanzado ganado (player+0x140); las de su tienda, tras ganar el día 32. `textures/rules.txt` lleva ahora el día de cada nivel y de cada planta.
+- La zona infinita usa también `chooser`; las del primer juego están desde el principio y las cartas pueden traer las del jugador.
+- **Música doble.** Causa: el juego pide `Play_Music_World` en los niveles normales aunque `LoadDefaultMusic` sea falso; solo estaba callada la del jefe. Ahora también es silencio en estos niveles (`last_world_music.py`).
+- **Franja negra a la izquierda.** La ventana maximizada mide 1.90 de ancho por alto y la cámara tenía el tope en 1.33. Tope nuevo 1.43 (hasta 1.92); más ancho que eso, sigue la franja.
+- **Chiles.** El juego hacía sitio para seis con dificultad 6; se escriben cinco sitios ([sp+0x14]).
+- **Tamaños.** Zombis, plantas y cortacéspedes iban a 1.34; las casillas del primer juego miden 100 de alto y aquí 152: escala 1.52.
+- La baldosa verde de la calle es del dibujo original del primer juego (`background1`): se queda.

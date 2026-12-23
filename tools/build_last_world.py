@@ -201,8 +201,11 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         f"{f} {w[0]} {len(w)}\n" for f, w in [(f, mowers.WATER_LANES.get(V.area(d))) for d, f in enumerate(V.FILE, 1)] + [(V.ENDLESS, mowers.WATER_LANES["pool"])] if w), encoding="utf-8")
     (folder / "roof.txt").write_text("# level, pixels down per column, pixels per row, pixels up\n" + "".join(
         f"{f} 20 85 {last_world_lawns.ROOF_UP}\n" for d, f in enumerate(V.FILE, 1) if V.area(d) in ("roof", "boss")), encoding="utf-8")
-    (folder / "rules.txt").write_text("# level, and what the first game asks there\n" + "".join(
-        f"{f} pots\n" if d is not None and V.area(d) in V.POTS else f"{f}\n" for d, f in [*enumerate(V.FILE, 1), (None, V.ENDLESS)]), encoding="utf-8")
+    from last_world_package import PLANT_GROUP
+    asks = lambda d, f: "pots" if f != V.ENDLESS and V.area(d) in V.POTS else "-"
+    (folder / "rules.txt").write_text("# level, what the first game asks there, and its day\n" + "".join(
+        f"{f} {asks(d, f)} {d}\n" for d, f in [*enumerate(V.FILE, 1), (V.LEVELS + 1, V.ENDLESS)])
+        + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
@@ -296,6 +299,7 @@ def cast(obb: Obb) -> dict[str, dict]:
         # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
         add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"]],
             PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial")
+        out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
             sheet = f"Classic{kind.title()}Default"
             add("plantproperties", old["Properties"][5:].split("@")[0], sheet, **RULES[kind])

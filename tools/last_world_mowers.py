@@ -12,7 +12,7 @@ from __future__ import annotations
 import last_world_anim as L
 import last_world_levels as V
 
-SCALE = 1.34
+SCALE = 1.52
 FLOOR, MIDDLE = 247, 205            # where a machine of PvZ 2 stands in its 390x390 space
 # kind: (reanim, idle frames, starting, running, group it borrows, its animation, event of its sound, which only last_world_music has)
 MOWERS = {

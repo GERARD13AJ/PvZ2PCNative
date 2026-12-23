@@ -17,7 +17,7 @@ BODY = {  # track of the first game -> body part of PvZ 2
 }
 
 
-SCALE = 1.34      # first game pixels -> PAM units for zombies and plants
+SCALE = 1.52      # first game pixels -> PAM units for zombies and plants: its lanes are 100 high and here 152
 FLOOR, MIDDLE = 260, 197   # where a PvZ 2 zombie stands in its 390x390 space
 Clip = tuple      # (label, reanim range as (first, last), is it the walk, {fraction: [commands]})
 

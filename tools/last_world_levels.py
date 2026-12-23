@@ -50,10 +50,6 @@ BELT = {  # days where plants come on a conveyor belt
     32: "flowerpot*22 cabbagepult*12 kernelpult*9 melonpult*12 jalapeno*9 iceshroom*7",
 }
 GRAVES = {8: 2, 9: 3, 10: 5, 11: 4, 12: 5, 13: 5, 14: 6}      # the first game's night
-SHOOT = "melonpult starfruit threepeater repeater snowpea splitpea cabbagepult kernelpult cactus peashooter".split()
-SHOOT_DARK = "fumeshroom scaredyshroom puffshroom".split()      # mushrooms sleep by day in the first game
-HELP = "tallnut torchwood squash jalapeno cherry_bomb pumpkin spikeweed chomper wallnut potatomine".split()
-SHROOMS = "puffshroom sunshroom fumeshroom hypnoshroom scaredyshroom iceshroom doomshroom seashroom magnetshroom".split()
 WATER = ("pool", "fog")
 POTS = ("roof", "boss")                          # nothing grows on tiles
 POTTED = {27: 5}                                 # columns that already have one: five in 5-1, three later
@@ -64,20 +60,16 @@ def area(day: int) -> str:
     return next(name for last, name in AREAS if day <= last)
 
 
-def seeds(day: int) -> list[str]:
-    """Up to eight packets among what the first game has given by that day; always the newest."""
-    where, new = area(day), NEW.get(day, "").split()
-    dark = where in SUNLESS
-    known = [p for d in sorted(NEW) if d <= day for p in NEW[d].split() if dark or p not in SHROOMS or p in new]
-    pick = ["sunshroom" if dark else "sunflower"] + (["lilypad"] if where in WATER else ["flowerpot"] if where in POTS else []) + new + (["gravebuster"] if where == "night" else [])
-    if where == "roof":                            # what is lobbed goes over the slope
-        pick += ["melonpult", "cabbagepult", "kernelpult"]
-    if dark:
-        pick += SHOOT_DARK[:1 if where == "fog" else 3]
-    pick += [p for p in SHOOT if p in known][:2] + [p for p in HELP if p in known][:3]
-    pick += list(reversed(known))
-    useless = (("tanglekelp", "seashroom", "lilypad") if where not in WATER else ()) + (("spikeweed", "spikerock") if where in POTS else ("flowerpot",))
-    return [p for p in dict.fromkeys(pick) if p in known and p not in useless and (p != "gravebuster" or where == "night")][:8]
+def useless(day: int) -> list[str]:
+    """Plants of the first game that can do nothing in that day's lawn."""
+    where = area(day)
+    return ([] if where in WATER else ["tanglekelp", "seashroom", "lilypad"]) + ([] if where in POTS else ["flowerpot"]) \
+        + (["spikeweed", "spikerock"] if where in POTS else []) + ([] if day in GRAVES else ["gravebuster"])
+
+
+def met(kind: str) -> int:
+    """The day a plant of the first game is met; those of its shop, after the last."""
+    return next((d for d, new in NEW.items() if kind in new.split()), LEVELS + 1)
 
 
 def waves(day: int) -> list[str]:
@@ -162,7 +154,8 @@ def level(day: int, the_stage: dict, mowers: dict) -> dict:
         head["StartingSun"] = 200 if sunless else 100
         if not sunless:
             modules.append("DefaultSunDropper@LevelModules")
-        objects.append(obj("SeedBankProperties", {"PresetPlantList": [{"PlantType": "classic_" + p, "Level": -1} for p in seeds(day)], "SelectionMethod": "preset"}, "SeedBank"))
+        # The player's own plants and, by the engine (mods/first_rules.cpp), the first game's met by then.
+        objects.append(obj("SeedBankProperties", {"SelectionMethod": "chooser", "AlwaysUseChooser": True, "PlantExcludeList": ["classic_" + p for p in useless(day)]}, "SeedBank"))
     if boss:
         head.update(VictoryModule="RTID(ZombossVictoryOutro@LevelModules)", SuppressSunSpawn=True, LoadDefaultMusic=False)
         modules.append("ZombossBattle@CurrentLevel")
@@ -193,10 +186,7 @@ def endless(source: dict, the_stage: dict, mowers: dict) -> dict:
         elif o["objclass"] == "DangerRoomModuleProperties":
             d.update(WorldSpecificProperties=f"RTID({RULES}@PropertySheets)", LevelDesigners=["RTID(ModernDangerRoomWaveGenerator@CurrentLevel)"])
         elif o["objclass"] == "SeedBankProperties":
-            # Cards only deal plants the save owns, and it owns none of these: they are all
-            # there from the start and the cards bring sun, plant food, mowers and powers.
-            o["objdata"] = {"SelectionMethod": "preset", "PresetPlantList": [
-                {"PlantType": "classic_" + p, "Level": -1} for p in "twinsunflower sunflower lilypad wintermelon repeater torchwood tallnut cherry_bomb".split()]}
+            o["objdata"] = {"SelectionMethod": "chooser", "AlwaysUseChooser": True, "PlantExcludeList": ["classic_flowerpot", "classic_gravebuster"]}
         elif o["objclass"] == "DangerRoomJitteredWaveGenerator":
             d["ZombiePool"] = [f"RTID({t}@ZombieTypes)" for z, t in ZOMBIE.items() if z != "F"]
     root["objects"] += [the_stage, mowers, tide()]
@@ -205,8 +195,11 @@ def endless(source: dict, the_stage: dict, mowers: dict) -> dict:
 
 
 def endless_rules(sheets: dict, plants: list[str]) -> dict:
-    """The property sheets with the endless zone's own, that keep the second game's plants out
-    of its cards. plants: every plant type the game has."""
-    sheets["objects"].append(obj("WorldSpecificDangerRoomProperties", {"StartingPlants": [], "ExcludeList": [p for p in plants if not p.startswith("classic_")]}, RULES))
+    """The property sheets with the endless zone's own: the first game's plants are there from the
+    start and the cards bring the player's, but those the game keeps out of its endless zones.
+    plants: every plant type the game has."""
+    own = [p for p in plants if p.startswith("classic_")]
+    sheets["objects"].append(obj("WorldSpecificDangerRoomProperties", {"StartingPlants": [p for p in own if p not in ("classic_flowerpot", "classic_gravebuster")],
+                                 "ExcludeList": ["gravebuster", "hotpotato", "goldleaf", "thymewarp"]}, RULES))
     next(o for o in sheets["objects"] if o.get("objclass") == "TreasureYetiExcludelistProps")["objdata"]["LevelExcludelist"].append(ENDLESS)
     return sheets

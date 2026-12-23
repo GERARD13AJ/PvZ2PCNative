@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* See first_rules.h. textures/rules.txt in the mod folder has every level of the world, a line
- * each, and "pots" after those where plants need one:
- *   <level> [pots]
+ * each, "pots" in those where plants need one, and the first game's plants with the day they come:
+ *   <level> <pots|-> <day>
+ *   plant <type> <day>
  * Read from libPVZ2.so 13.5.2 (versionCode 1064, ARM32), refused for any other:
  * - 0xccb004(planter, cell{column,row}*, type ref*, bool, int) says why a plant cannot go in a
  *   cell, 0 if it can. The type itself is at sl by 0xccb524, and the answer at r4 when it ends
@@ -9,6 +10,12 @@
  * - A flower pot is a type of ours with PvZ 2's lily pad for body: both hold a plant on them.
  * - A zombie killed by an ice bloom (what our ice-shroom is made of) becomes a block of ice:
  *   by 0x1070b60 r0 says if the plant that hit it was one.
+ * - 0x1aa1ef4(player, type's name*) says if the save owns a plant: the player is at r0 by 0x1aa1f00
+ *   and the name at r1 by 0x1aa1f08. The save owns none of the first game's, so while one of our
+ *   levels is open those already met are asked for as its peashooter, and the game's own screen for
+ *   choosing plants offers them beside the player's. The save itself is not touched. Its older grid
+ *   compares numbers instead: the type is at r4 by 0xc806a4 and what is owned at r3 by 0xc806bc.
+ * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is.
  * - 0x1405014 says if a zombie can eat a lily pad: never on dry land. By 0x14050dc r8 says if
  *   its cell is under water, and then only what stands on it is eaten before. 0x1404f08 asks the
  *   same, at r6 by 0x1404f84. */
@@ -34,17 +41,27 @@ namespace {
 constexpr const char *kVersion = "13.5.2-row-arm32";
 struct Word { std::uint32_t va, value; };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood };
-constexpr Hook kHooks[] = {{0, 0, false}, {0xccb004, 1, false}, {0xccb524, 10, false}, {0xccb1d0, 4, true}, {0xe266ec, 1, true}, {0x1070b60, 0, true}, {0x14050dc, 8, true}, {0x1404f84, 6, true}};
+enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned };
+constexpr Hook kHooks[] = {{0, 0, false}, {0xccb004, 1, false}, {0xccb524, 10, false}, {0xccb1d0, 4, true}, {0xe266ec, 1, true}, {0x1070b60, 0, true}, {0x14050dc, 8, true}, {0x1404f84, 6, true},
+                            {0x1aa1f00, 0, false}, {0x1aa1f08, 1, true}, {0xc806a4, 4, false}, {0xc806bc, 3, true}};
 constexpr Word kCode[] = {{0xccb004, 0xe92d4ff0}, {0xccb520, 0xeb4b9f97}, {0xccb524, 0xe5970000}, {0xccb1d0, 0xe59d0020}, {0xccb1e8, 0x01a00004},
                           {0xe266e8, 0xe08f1001}, {0x1070b5c, 0xe12fff32}, {0x1070b60, 0xe5967064}, {0x1070b64, 0xe3500000},
-                          {0x14050dc, 0xe3580000}, {0x14050e0, 0x0a000003}, {0x1404f84, 0xe3560000}, {0x1404f88, 0x0a000006}};
+                          {0x14050dc, 0xe3580000}, {0x14050e0, 0x0a000003}, {0x1404f84, 0xe3560000}, {0x1404f88, 0x0a000006},
+                          {0x1aa1f00, 0xe1a04000}, {0x1aa1f08, 0xe1a05001}, {0x1aa0888, 0xe5951140}, {0xc806a4, 0xe5941010}, {0xc806bc, 0xe1530001}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantKind = 0x64, kPlantCell = 0x98, kPotBody = 0x2928818, kPotType = 0x29329d8,
                         kOwner = 0xc, kNewVa = 0x2896d80, kNeedsLilyPad = 0x22;
 constexpr char kWords[] = "[ADVICE_CLASSIC_NEEDS_POT]";
 constexpr int kColumns = 9, kRows = 5;
+constexpr std::uint32_t kAppVa = 0x2a34944, kAppBoard = 0x5c4, kDaysWon = 0x140, kWorldSize = 0x14, kTypeName = 4, kTypeNumber = 0x10;
+constexpr std::uint8_t kOurWorld = 13;
+constexpr int kLastDay = 32;                       /* once it is won, the first game's shop plants too */
+constexpr char kAlwaysOwned[12] = "\x14peashooter"; /* the game's short text: twice its length, and itself */
 
-std::map<std::string, bool> g_levels;              /* ours, and whether plants need a pot */
+struct Level { bool pots = false; int day = 0; };
+std::map<std::string, Level> g_levels;             /* ours */
+std::map<std::string, int> g_plants;               /* the first game's, and the day each comes */
+int g_day = 0;
+std::uint32_t g_player = 0, g_type = 0, g_owned = 0; /* g_owned: kAlwaysOwned in the game's memory */
 bool g_loaded = false, g_ours = false, g_needed = false, g_no_memory = false;
 std::uint32_t g_words = 0;                         /* our words in the game's memory */
 struct Asked { std::uint32_t sp = 0, type = 0; std::int32_t cell[2] = {-1, -1}; } g_asked;
@@ -78,6 +95,38 @@ bool supported() {
     return known != 0;
 }
 
+/* The last day the player knows the plants of: this level's or the furthest one won. */
+int known_day() {
+    int day = g_day;
+    std::uint32_t at = word(g_player + kDaysWon);
+    const std::uint32_t end = word(g_player + kDaysWon + 4);
+    if (g_player == 0 || at == 0 || end < at || end - at > 64 * kWorldSize) return day;
+    for (; at < end; at += kWorldSize) {
+        std::uint8_t world = 0;
+        if (!read(at, &world, 1) || world != kOurWorld) continue;
+        const std::uint32_t from = word(at + 4), to = word(at + 8);
+        if (from == 0 || to < from || to - from > 512) break;
+        for (std::uint32_t p = from; p < to; p += 2) {
+            std::uint16_t won = 0;
+            if (read(p, &won, 2) && won <= kLastDay && won > day) day = won;
+            if (won == kLastDay) return kLastDay + 1;
+        }
+    }
+    return day;
+}
+
+/* Whether the text of the game at this place names a plant of the first game that is known in this level. */
+bool known(std::uint32_t text) {
+    std::uint8_t head = 0;
+    if (!g_ours || g_plants.empty() || !read(text, &head, 1)) return false;
+    const std::uint32_t length = (head & 1) != 0 ? word(text + 4) : head >> 1u, from = (head & 1) != 0 ? word(text + 8) : text + 1;
+    char name[48] = {};
+    if (length < 9 || length >= sizeof(name) || !read(from, name, length) || std::strncmp(name, "classic_", 8) != 0) return false;
+    if (word(word(so() + kAppVa) + kAppBoard) == 0) return false;   /* the map and the almanac stay as they are */
+    const auto it = g_plants.find(name);
+    return it != g_plants.end() && it->second <= known_day();
+}
+
 /* The lawn's cell of a plant, or false. */
 bool cell_of(std::uint32_t thing, int &column, int &row) {
     std::int32_t cell[2] = {};                     /* row, column */
@@ -99,17 +148,27 @@ extern "C" void pvz2_first_rules_on_level(const char *name) {
                 std::istringstream s(line);
                 std::string level, what;
                 if (!(s >> level) || level[0] == '#') continue;
-                s >> what;
-                g_levels[level] = what == "pots";
+                Level l;
+                int day = 0;
+                s >> what >> day;
+                if (level == "plant") {
+                    g_plants[what] = day;
+                    continue;
+                }
+                l.pots = what == "pots";
+                l.day = day;
+                g_levels[level] = l;
             }
         }
     }
     const auto it = g_levels.find(name);
     g_ours = it != g_levels.end();
-    g_needed = g_ours && it->second;
+    g_needed = g_ours && it->second.pots;
+    g_day = g_ours ? it->second.day : 0;
+    g_type = 0;
     g_asked = Asked{};
     std::memset(g_pots, 0, sizeof(g_pots));
-    if (g_ours) pvz2_event_log_printf("MODS", "first_rules", "level=%s pots=%d", name, g_needed ? 1 : 0);
+    if (g_ours) pvz2_event_log_printf("MODS", "first_rules", "level=%s pots=%d day=%d known_day=%d plants=%d", name, g_needed ? 1 : 0, g_day, known_day(), (int)g_plants.size());
 }
 
 extern "C" int pvz2_first_rules_hook_at(unsigned va, int *reg, int *answers) {
@@ -142,6 +201,10 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
         }
     }
     if (g_needed && hook == kAdvice && g_words != 0) answer = g_words;
+    if (hook == kPlayer) g_player = value;
+    if (hook == kOwned && g_owned != 0 && known(value)) answer = g_owned;
+    if (hook == kGridType) g_type = g_ours && known(value + kTypeName) ? value : 0;
+    if (hook == kGridOwned && g_type != 0) answer = word(g_type + kTypeNumber);
     write(sp - 4, &answer, 4);
 }
 
@@ -167,7 +230,16 @@ extern "C" int pvz2_first_rules_on_pot(unsigned thing) {
 }
 
 extern "C" void pvz2_first_rules_tick(void) {
-    if (!g_needed || g_words != 0 || g_no_memory || !supported()) return;
+    if (!g_ours || g_no_memory || !supported()) return;
+    if (g_owned == 0) {
+        g_owned = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kAlwaysOwned), 0);
+        if (g_owned == 0 || !write(g_owned, kAlwaysOwned, sizeof(kAlwaysOwned))) {
+            std::printf("pvz2: [rules] no memory; the first game's plants cannot be chosen\n");
+            g_owned = 0, g_no_memory = true;
+            return;
+        }
+    }
+    if (!g_needed || g_words != 0) return;
     g_words = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kWords), 0);
     if (g_words == 0 || !write(g_words, kWords, sizeof(kWords))) {
         std::printf("pvz2: [rules] no memory for the words about the pot; the ones about the lily pad stay\n");
