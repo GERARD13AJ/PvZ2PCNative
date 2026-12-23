@@ -1934,3 +1934,15 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Nivel 4 saltado con el menú, tras reiniciar | PASS | Seguía ganado y el 5 abierto |
 | `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
 | Mando real; 8.8.1 | NO PROBADO | |
+
+## M0.8.75 y viabilidad del último mundo — 2026-12-23 (copia desechable, 13.5.2, dos niveles propios por hot-package)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Saltar nivel con bobsleigh, sin plantas | PASS | 25 zombis, bolsa de monedas |
+| Saltar nivel con el bobsleigh ya en el césped (2 veces) | PASS | El barrido tardío no llegó a dispararse: ese caso exacto no se ha vuelto a reproducir |
+| Nivel propio en el jardín (`TutorialStage`, `ModernStage`) | PASS | Cinta con 12 plantas del primer juego; 7 oleadas |
+| Zombis: periódico, futbolista, zomboni, bobsleigh, catapulta, globo, Gargantúa | PASS | Todos salieron en la lista del tablero |
+| Nivel propio ganado: premio y siguiente nivel abierto | PASS | |
+| Zomboss (`zombossmech_modern_future`) en el jardín | PASS parcial | Aparece, ataca e invoca; no se jugó hasta vencerlo |
+| Mundo nuevo en el mapa, llave 11, chile negro, dibujos nuevos | NO PROBADO | |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |

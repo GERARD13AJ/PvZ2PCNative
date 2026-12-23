@@ -202,8 +202,11 @@ extern "C" void pvz2_level_tools_tick(void) {
         g_skip_frames = g_clear_frames = g_killed = 0;
         pvz2_event_log_printf("MODS", "skip_level", "result=STARTED waves=%d", g_waves != 0 ? 1 : 0);
     }
-    if (g_skip != PVZ2_SKIP_RUNNING) return;
-    if (++g_skip_frames > kSkipGiveUpFrames) {
+    /* After the win too: some zombies leave others behind a moment later (the
+     * bobsled its crew), and the level only ends when none is left. */
+    if (g_skip != PVZ2_SKIP_RUNNING && g_skip != PVZ2_SKIP_WON) return;
+    const bool won = g_skip == PVZ2_SKIP_WON;
+    if (!won && ++g_skip_frames > kSkipGiveUpFrames) {
         end_skip(PVZ2_SKIP_FAILED, g_waves == 0 ? "NO_WAVES_IN_THIS_LEVEL" : g_wave_started ? "NOT_FINISHED" : "NOT_STARTED");
         return;
     }
@@ -218,7 +221,9 @@ extern "C" void pvz2_level_tools_tick(void) {
         if (is_boss(z) || !read(z + kZombieMowed, &mowed, 1) || mowed != 0) continue;
         pvz2native::call_guest_between_frames(so() + kMowDownVa, z, 0);
         ++g_killed;
+        if (won) pvz2_event_log_printf("MODS", "skip_level", "result=LATE_ZOMBIE killed=%d", g_killed);
     }
+    if (won) return;
     g_clear_frames = g_wave_state == 4 && left == 0 ? g_clear_frames + 1 : 0;
     if (g_clear_frames == 30) end_skip(PVZ2_SKIP_WON, "ALL_WAVES_CLEARED");
 }

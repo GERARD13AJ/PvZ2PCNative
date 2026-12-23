@@ -2058,3 +2058,9 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - **Corrección:** `Board+0x73c` NO es el selector de plantas, como se creía: es un puntero a una ficha (`SeedPacket`). No se usa.
 - Solo 13.5.2. En 8.8.1 no se conoce el estado del tablero y la rueda se comporta como antes.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `337240f7fb430913dd952460c56eabefb4de58a71025e34f7c139f3621620f8f`.
+
+## M0.8.75 — saltar nivel: zombis que aparecen tarde — 2026-12-23
+- **Fallo:** «Saltar nivel» anotó ALL_WAVES_CLEARED y dejó de barrer, pero después aparecieron los 4 tripulantes del bobsleigh y el
+  nivel siguió hasta que las plantas los mataron.
+- **Arreglo:** tras darlo por limpio sigue quitando los zombis que aparezcan hasta que se cierra el tablero (registro LATE_ZOMBIE).
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `d926e8083f4fe3e8a29f31536127952201066f5a60296521ad2f1cbd7d7c5ceb`.

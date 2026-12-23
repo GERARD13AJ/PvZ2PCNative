@@ -303,3 +303,13 @@ Pedido el mismo día:
 Primera búsqueda en `libPVZ2.so` 13.5.2 (nombres en el código; no prueba que cada planta se pueda usar): 40 de las 49 plantas del
 primer juego dejan rastro. Sin rastro: plantern, flower pot, coffee bean, umbrella leaf, gatling pea, gloom-shroom, cattail,
 gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_ICON` y 12 jefes `ZombieZombossMech_*`.
+
+### Viabilidad del último mundo — comprobada en parte el 2026-12-23
+- **Plantas:** 40 de las 49 del primer juego tienen ficha en `PLANTTYPES` de la 13.5.2; 12 se usaron en un nivel de prueba.
+- **Escenario:** `ModernStage` es el jardín con césped; `TutorialStage`, el mismo jardín con tierra.
+- **Jefe:** `ZombossBattleModuleProperties` es solo datos y admite el jardín. Los Zomboss que trae el juego son los del 2; el robot del
+  primero necesitaría dibujos propios.
+- **Niveles:** se hacen con `tools/rton_write.py` y se cargan por hot-package, igual que Mummy Memory. Hay 12 mundos en `WORLDMAPLIST`.
+- **Falta comprobar:** un mundo 13 en el mapa, la llave 11, el chile negro, y plantas más fuertes solo en ese mundo.
+- **Preguntado, sin respuesta:** último nivel, número de niveles, cómo se gana la llave, y dónde sirven las plantas.
+- Pruebas: `D:\PVZ2PC\DESARROLLO\pruebas\ULTIMO_MUNDO` (fuera de Git).
