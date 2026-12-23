@@ -14,6 +14,16 @@ De dónde sale lo que pide la gente: `investigacion/QUE_QUITARON_Y_QUE_PIDEN_202
   pagos. Vía a estudiar primero: premios de los sistemas del propio juego (misiones, piñatas, gemas y monedas ganadas).
 - [x] **A5. Investigar qué quiere la gente que vuelva o que se añada al PvZ 2 original** (no a nuestra versión).
 
+### Concretado por el usuario (23-12-2026, segundo mensaje)
+- **Plata:** vencer a todos los Zomboss (exige haber pasado los niveles anteriores de cada mundo).
+- **Oro (100 %):** todos los niveles de todos los mundos, los secundarios, los jarrones, los minijuegos, «Yo, zombi» y los demás puzles que se
+  añadan, más algún logro propio. **Las zonas infinitas no cuentan**, como en el primer juego.
+- [x] **A6. «Yo, zombi».**
+- [x] **A7. Minijuegos y puzles icónicos del primer juego.** Solo los icónicos.
+- [x] **A8. Logros propios de nuestra aplicación.** Sin Steam, EA ni ningún servicio de fuera.
+- **Las plantas del primer juego solo se usan en «Los orígenes».** Esto cierra la duda de la idea 2: no deben salir en otros mundos.
+- Por confirmar: lista de minijuegos, qué son «niveles secundarios», dónde se entra a ellos y con qué plantas.
+
 Las demás ideas de abajo siguen **sin aprobar**. La publicación de la 0.3.11 y la copia de la partida, sin respuesta.
 
 ## Las que haría primero
