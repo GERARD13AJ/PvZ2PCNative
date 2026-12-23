@@ -92,3 +92,11 @@ Las demás ideas de abajo siguen **sin aprobar**. La publicación de la 0.3.11 y
   i3-6006U, 2 núcleos y 4 hilos a 2,0 GHz), Intel HD 520, 1366x768. RAM y disco exactos sin confirmar. Se mide aquí con el juego limitado
   a 2 núcleos; la prueba real, en ese portátil. PENDIENTE, después del jefe.
 - «Haz las otras cosas que faltan»: las 9 plantas (con maceta en el tejado), minijuegos y puzles, logros, trofeos y tienda.
+
+## Decidido por el usuario (2026-12-23, noche)
+
+- **Los orígenes y todo lo de PvZ 1: aparcado, no borrado.** Con candado en el mapa (pide 11 llaves y solo hay 10; aunque tengas 11 no se
+  abre) hasta que esté pulido y haya una forma legal y gratis de repartirlo. Paran con él: las plantas que faltan de PvZ 1 y su música.
+- **No se publica nada hasta que el juego esté perfecto** y el usuario lo diga.
+- **Ahora toca:** mod menú completo y en directo (hecho en M0.8.84, por probar), Mummy Memory (días 16 y 23 por jugar) y después lo aprobado:
+  trofeos de plata y oro, logros propios, ranura «Minijuegos/Puzles», lo que la tienda solo da por dinero y el portátil viejo.

@@ -203,12 +203,17 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         f"{f} 20 85 {last_world_lawns.ROOF_UP}\n" for d, f in enumerate(V.FILE, 1) if V.area(d) in ("roof", "boss")), encoding="utf-8")
     from last_world_package import PLANT_GROUP
     asks = lambda d, f: "pots" if f != V.ENDLESS and V.area(d) in V.POTS else "-"
-    (folder / "rules.txt").write_text("# level, what the first game asks there, and its day\n" + "".join(
+    # Put away until it is finished (the user, 2026-12-23): the engine keeps its padlock shut, whatever
+    # keys the player has, unless this file says "open".
+    (folder / "rules.txt").write_text(("open\n" if OPEN else "") + "# level, what the first game asks there, and its day\n" + "".join(
         f"{f} {asks(d, f)} {d}\n" for d, f in [*enumerate(V.FILE, 1), (V.LEVELS + 1, V.ENDLESS)])
         + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
+
+
+OPEN = False
 
 
 def world_map(obb: Obb) -> tuple[dict, dict]:

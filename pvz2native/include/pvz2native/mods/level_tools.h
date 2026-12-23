@@ -14,9 +14,16 @@ int pvz2_level_tools_in_level(void);
 int pvz2_level_tools_on_lawn(void);
 
 /* Switches; all off at every start. */
-enum { PVZ2_TOOL_ONE_HIT = 0, PVZ2_TOOL_SUN, PVZ2_TOOL_NO_RECHARGE, PVZ2_TOOL_FREE_PLANTS, PVZ2_TOOL_COUNT };
+enum { PVZ2_TOOL_ONE_HIT = 0, PVZ2_TOOL_SUN, PVZ2_TOOL_NO_RECHARGE, PVZ2_TOOL_FREE_PLANTS,
+       PVZ2_TOOL_PLANT_FOOD, PVZ2_TOOL_STRONG_PLANTS, PVZ2_TOOL_NO_WAVES, PVZ2_TOOL_COUNT };
 int pvz2_level_tools_get(int tool);
 void pvz2_level_tools_set(int tool, int on);
+
+/* The clock of the level: 1 is the game's own, which then decides (it has its fast button). */
+float pvz2_level_tools_speed(void);
+void pvz2_level_tools_set_speed(float speed);
+
+void pvz2_level_tools_kill_all(void); /* the zombies on the lawn now, but no Zomboss */
 
 enum { PVZ2_SKIP_IDLE = 0, PVZ2_SKIP_RUNNING, PVZ2_SKIP_WON, PVZ2_SKIP_FAILED };
 void pvz2_level_tools_skip_level(void);

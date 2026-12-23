@@ -11,7 +11,11 @@
  *    and the seed packets.
  *  - SeedPacket's recharge check compares the clock with m_cooldownEndTime
  *    (+0x140) and makes the packet ready.
- *  - PlantType::GetCost(this, level) is what packets, bar and planting ask. */
+ *  - PlantType::GetCost(this, level) is what packets, bar and planting ask.
+ *  - Plant::TakeDamage(this, DamageInfo *) leaves at once if the amount is below 0. Plant::Kill()
+ *    (the shovel, a bomb that has gone off) comes by it too, with all the health (+0x84) and flag 1.
+ *  - 0xe1cd04(board, count) sets the plant food (+0xcc, at most the byte +0x256) and its counter.
+ *  - The clock object has the speed of the level at +0x30: 1, or 1.5 with the game's fast button. */
 #include <pvz2native/mods/level_tools.h>
 
 #include <algorithm>
@@ -38,6 +42,7 @@ constexpr std::uint32_t kWaveUpdateVa = 0xba06bc;
 constexpr std::uint32_t kSetSunVa = 0xe35be4;
 constexpr std::uint32_t kPacketRechargeVa = 0x1a78508;
 constexpr std::uint32_t kGetCostVa = 0x10a6578;
+constexpr std::uint32_t kPlantDamageVa = 0x1aef584, kSetPlantFoodVa = 0xe1cd04, kClockVa = 0x29fd2cc;
 struct Fingerprint { std::uint32_t va, words[6]; };
 constexpr Fingerprint kCode[] = {
     {kTakeDamageVa, {0xe92d4ff0, 0xe28db01c, 0xe24dd004, 0xed2d8b02, 0xe24ddd0a, 0xe1a04000}},
@@ -46,12 +51,16 @@ constexpr Fingerprint kCode[] = {
     {kSetSunVa, {0xe92d48f0, 0xe28db010, 0xe1a05001, 0xe59f1074, 0xe79f1001, 0xe58050f4}},
     {kPacketRechargeVa, {0xe92d4c10, 0xe28db008, 0xe59f2088, 0xe79f2002, 0xe3520000, 0x1a000015}},
     {kGetCostVa, {0xe92d4c70, 0xe28db010, 0xe3e02000, 0xe3a03000, 0xe1a06001, 0xe1a05000}},
+    {kPlantDamageVa, {0xe92d4ff0, 0xe28db01c, 0xe24ddf47, 0xe1a08000, 0xe59f0298, 0xe08f0000}},
+    {kSetPlantFoodVa, {0xe92d48f0, 0xe28db010, 0xe59f2084, 0xe1c11fc1, 0xe79f2002, 0xe5d05256}},
 };
 constexpr std::uint32_t kGetCostOriginal[2] = {0xe92d4c70, 0xe28db010};
 constexpr std::uint32_t kReturnZero[2] = {0xe3a00000, 0xe12fff1e}; /* mov r0,#0 ; bx lr */
 constexpr std::uint32_t kBoardSun = 0xf4, kPacketReadyAt = 0x140;
 constexpr std::uint32_t kSunRefill = 9990, kSunLow = 9000;
-constexpr const char *kToolName[PVZ2_TOOL_COUNT] = {"one_hit", "infinite_sun", "no_recharge", "free_plants"};
+constexpr const char *kToolName[PVZ2_TOOL_COUNT] = {"one_hit", "infinite_sun", "no_recharge", "free_plants", "infinite_plant_food", "strong_plants", "no_waves"};
+constexpr std::uint32_t kBoardFood = 0xcc, kBoardMostFood = 0x256, kPlantHealth = 0x84, kClockSpeed = 0x30;
+constexpr float kNever = 1.0e9f;
 constexpr std::uint32_t kLawnAppPtrVa = 0x2a34944, kAppBoard = 0x5c4, kBoardZombies = 0x3a0;
 /* The board's own state: 3 while plants are chosen, 5 while the level is played. */
 constexpr std::uint32_t kBoardState = 0x9c, kStateChoosing = 3;
@@ -64,6 +73,10 @@ constexpr int kSkipGiveUpFrames = 60 * 90;
 std::atomic<bool> g_tool[PVZ2_TOOL_COUNT] = {};
 bool g_cost_patched = false;
 int g_board_frames = 0;
+std::atomic<float> g_speed{1.0f};
+std::atomic<bool> g_kill_all{false};
+float g_speed_set = 0.0f;           /* what we left in the clock, 0 if nothing */
+bool g_waves_held = false;
 std::atomic<bool> g_skip_request{false};
 std::atomic<bool> g_on_lawn{false};
 std::atomic<int> g_skip{PVZ2_SKIP_IDLE};
@@ -129,9 +142,9 @@ extern "C" int pvz2_level_tools_supported(void) {
 }
 
 extern "C" int pvz2_level_tools_hook_at(unsigned va) {
-    if (va != kTakeDamageVa && va != kWaveUpdateVa && va != kPacketRechargeVa) return 0;
+    if (va != kTakeDamageVa && va != kWaveUpdateVa && va != kPacketRechargeVa && va != kPlantDamageVa) return 0;
     if (!pvz2_level_tools_supported()) return 0;
-    return va == kTakeDamageVa ? 1 : va == kWaveUpdateVa ? 2 : 3;
+    return va == kTakeDamageVa ? 1 : va == kWaveUpdateVa ? 2 : va == kPacketRechargeVa ? 3 : 4;
 }
 
 extern "C" void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1) {
@@ -148,13 +161,30 @@ extern "C" void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1) {
         if (g_tool[PVZ2_TOOL_NO_RECHARGE] && f32(r0 + kPacketReadyAt) < 1.0e30f) write(r0 + kPacketReadyAt, &ready, 4);
         return;
     }
+    if (hook == 4) {
+        const float amount = f32(r1 + kInfoAmount), nothing = -1.0f;
+        const bool kill = (u32(r1 + kInfoFlags) & kPastArmour) != 0 && amount == f32(r0 + kPlantHealth);
+        if (g_tool[PVZ2_TOOL_STRONG_PLANTS] && amount > 0.0f && !kill) write(r1 + kInfoAmount, &nothing, 4);
+        return;
+    }
     g_waves = r0;
     g_wave_state = u32(r0 + kWaveState);
     g_wave_index = u32(r0 + kWaveIndex);
     /* FLT_MAX until the level really starts, so the seed chooser is left alone. */
     g_wave_started = f32(r0 + kWaveNext) < 1.0e30f;
-    if (g_skip != PVZ2_SKIP_RUNNING || !g_wave_started || g_wave_state == 0 || g_wave_state > 2) return;
+    if (!g_wave_started || g_wave_state == 0 || g_wave_state > 2) return;
     const float past = -1000.0f;
+    if (g_skip != PVZ2_SKIP_RUNNING) {
+        /* No wave comes until 4 s after the last one, so that one is put far ahead. */
+        if (g_tool[PVZ2_TOOL_NO_WAVES] != g_waves_held) {
+            g_waves_held = !g_waves_held;
+            write(r0 + kWaveLast, g_waves_held ? &kNever : &past, 4);
+        } else if (g_waves_held) {
+            write(r0 + kWaveLast, &kNever, 4);
+        }
+        return;
+    }
+    g_waves_held = false;
     write(r0 + kWaveNext, &past, 4);
     write(r0 + kWaveLast, &past, 4);
 }
@@ -169,6 +199,12 @@ extern "C" void pvz2_level_tools_set(int tool, int on) {
     std::fflush(stdout);
     pvz2_event_log_printf("MODS", kToolName[tool], "on=%d", g_tool[tool] ? 1 : 0);
 }
+extern "C" float pvz2_level_tools_speed(void) { return g_speed; }
+extern "C" void pvz2_level_tools_set_speed(float speed) {
+    g_speed = speed;
+    pvz2_event_log_printf("MODS", "speed", "x=%.2f", speed);
+}
+extern "C" void pvz2_level_tools_kill_all(void) { g_kill_all = true; }
 extern "C" void pvz2_level_tools_skip_level(void) { g_skip_request = true; }
 extern "C" int pvz2_level_tools_skip_state(void) { return g_skip; }
 
@@ -182,7 +218,7 @@ extern "C" void pvz2_level_tools_tick(void) {
         g_board = board;
         g_board_frames = 0;
         g_waves = 0;
-        g_wave_started = false;
+        g_wave_started = g_waves_held = false;
         g_wave_state = g_wave_index = 0;
     }
     if (board != 0) ++g_board_frames;
@@ -196,6 +232,34 @@ extern "C" void pvz2_level_tools_tick(void) {
     }
     if (g_tool[PVZ2_TOOL_SUN] && g_board_frames > 120 && sun < kSunLow) {
         pvz2native::call_guest_between_frames(so() + kSetSunVa, board, kSunRefill);
+    }
+    if (g_tool[PVZ2_TOOL_PLANT_FOOD] && g_on_lawn && g_board_frames > 120) {
+        std::uint8_t food = 0, most = 0;
+        if (read(board + kBoardFood, &food, 1) && read(board + kBoardMostFood, &most, 1) && food < most)
+            pvz2native::call_guest_between_frames(so() + kSetPlantFoodVa, board, most);
+    }
+    if (const std::uint32_t clock = u32(so() + kClockVa)) {
+        const float now = f32(clock + kClockSpeed), want = g_speed, own = 1.0f;
+        if (want != 1.0f && g_on_lawn) {
+            /* Only over the game's two speeds or ours: anything else is the game's business. */
+            if ((now == 1.0f || now == 1.5f || now == g_speed_set) && now != want) write(clock + kClockSpeed, &want, 4);
+            g_speed_set = want;
+        } else if (g_speed_set != 0.0f) {
+            if (now == g_speed_set) write(clock + kClockSpeed, &own, 4);
+            g_speed_set = 0.0f;
+        }
+    }
+    if (g_kill_all.exchange(false) && g_on_lawn) {
+        int killed = 0;
+        for (const std::uint32_t z : zombies(board)) {
+            const std::vector<std::uint32_t> now = zombies(board);
+            std::uint8_t mowed = 0;
+            if (std::find(now.begin(), now.end(), z) == now.end() || !(f32(z + kZombieHitpoints) > 0.0f) || is_boss(z) ||
+                !read(z + kZombieMowed, &mowed, 1) || mowed != 0) continue;
+            pvz2native::call_guest_between_frames(so() + kMowDownVa, z, 0);
+            ++killed;
+        }
+        pvz2_event_log_printf("MODS", "kill_all", "killed=%d", killed);
     }
     if (g_skip_request.exchange(false) && board != 0 && g_skip != PVZ2_SKIP_RUNNING) {
         g_skip = PVZ2_SKIP_RUNNING;

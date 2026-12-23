@@ -2157,3 +2157,12 @@ Compilado; **pendiente de que lo pruebe el usuario**.
 - El usuario vio la calle «distorsionada a la parte de abajo y al final». Causa: `last_world_lawns.py` estiraba la calle para llenar los 1975 píxeles del césped de PvZ 2 y ponía una acera cruzándola por debajo.
 - Ahora el dibujo del primer juego va a su tamaño, y la cámara se para donde acaba (columna 1699), como en el primer juego. El sitio de la calle es tablero+0x36c; se corrige en el campo y donde el juego lo lee al empezar el viaje (0xd0d154, 0xd0d15c, 0xd0d188, 0xd0d604).
 - Bajo el dibujo, la carretera, el bordillo y las rayas continúan rectos; en la piscina, la valla y la hierba. Vale para día, noche, piscina, niebla, tejado y jefe.
+
+## M0.8.84 — Los orígenes con candado y trucos en directo en F8 — 2026-12-23
+Compilado; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
+- **Los orígenes, aparcado por decisión del usuario** hasta que esté pulido y haya una forma legal de repartirlo. Sigue en el mapa, con el candado del juego y el texto «Necesitas 11 Llaves del Mundo y en el juego solo hay 10». `first_rules.cpp` responde «cerrado» para `twister` en 0xb8a1cc y 0xa61bac, tenga las llaves que tenga la partida. No se ha borrado nada. Para reabrirlo: `OPEN = True` en `tools/build_last_world.py`, que escribe la línea `open` en `rules.txt`.
+- **`mods/player_tools.cpp` (nuevo)**: monedas y gemas al momento con las funciones del juego (0x1a98b70, 0x1a9f5e4); que no se gasten (0x1a98db0, 0x1a9f830; se recuerda en `sandbox_settings.ini`); desbloquear 210 plantas con 0x1aa15c8, con copia previa de `pp.dat`. Quedan fuera las seis que la tienda solo vende con dinero real.
+- **`mods/level_tools.cpp`**: nutrientes infinitos (0xe1cd04), plantas invencibles (0x1aef584; `Plant::Kill` sigue pasando, así que la pala y las bombas funcionan), parar las oleadas, velocidad 0,5/2/3 (reloj+0x30) y matar a todos los zombis. Todos estos se apagan al cerrar.
+- **F8**: RECURSOS y GAMEPLAY rehechos a dos columnas. En otras versiones del juego queda la página anterior (se aplica al próximo inicio).
+- **Mummy Memory, días 16 y 23**: el módulo del minijuego dice cuántas cartas lleva cada camello (3, 4 y 6). Totales: 52, 74 y 108, todos pares: se pueden terminar. `build_mummy_memory.py` ahora se niega a crear un nivel impar.
+- Compilación: `cmake build-win64` y `cmake --build build-win64 --config Release --target pvz2native`.

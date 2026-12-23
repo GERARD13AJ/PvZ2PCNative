@@ -54,6 +54,20 @@ LEVELS = {
     },
 }
 
+# Cards of each camel, read from the 13.5.2 minigame module (0x955a28, 0x955a4c). Day 7 was won
+# with 52: 7 of the tutorial and these.
+CARDS = {ONE: 3, TWO: 4, MANY: 6}
+TUTORIAL_CARDS = 7
+
+
+def cards(spec: dict) -> int:
+    return sum(CARDS[z] for wave in spec["waves"] for z in wave) + (TUTORIAL_CARDS if spec["tutorial"] else 0)
+
+
+for _name, _spec in LEVELS.items():
+    if cards(_spec) % 2:
+        raise ValueError(f"{_name}: {cards(_spec)} cards; the last one has no partner and the level cannot be won")
+
 KEEP_HEADER = ("Description", "FirstRewardParam", "FirstRewardType", "FirstOutroNarrative",
                "LevelNumber", "Loot", "GameFeaturesToUnlock", "NormalPresentTable",
                "ShinyPresentTable", "StageModule", "Name", "ForceToWorldMap")

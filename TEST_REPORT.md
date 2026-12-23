@@ -2047,3 +2047,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instrucciones de los ganchos de la cámara | PASS | 4 de 4 iguales en `libPVZ2.so` 13.5.2 |
 | Los seis dibujos en la vista final de la calle | PASS | mirados fuera del juego, sin estirar |
 | Viaje de la cámara dentro del juego | NOT TESTED | lo prueba el usuario |
+
+## M0.8.84 — 2026-12-23
+| Check | Result | Evidence |
+|---|---|---|
+| Motor x64 Release | PASS | `cmake --build build-win64 --config Release --target pvz2native`, código 0; EXE SHA-256 empieza por `a06dbdcb859fabc9` |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones, 0 fallos |
+| Instrucciones de las funciones y ganchos | PASS | 105 palabras, 0 distintas en `libPVZ2.so` 13.5.2 |
+| Datos de Los orígenes | PASS | `build_last_world.py`, código 0; solo cambian los textos del candado |
+| Mummy Memory: cartas pares | PASS (cálculo) | días 7, 16 y 23: 52, 74 y 108; el 52 coincide con los 52 `ZombieKilled` del día ganado |
+| Candado, trucos en directo y Mummy Memory 16/23 dentro del juego | NOT TESTED | lo prueba el usuario |

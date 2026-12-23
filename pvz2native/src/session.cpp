@@ -47,6 +47,7 @@
 #include <pvz2native/mods/first_music.h>
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/level_tools.h>
+#include <pvz2native/mods/player_tools.h>
 #include <pvz2native/surface.h>
 
 extern "C" {
@@ -400,6 +401,7 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
     pvz2_worldkeys_frame_tick(s->frames_run);
     pvz2_screen_watch_tick(s->frames_run);
     pvz2_level_tools_tick();
+    pvz2_player_tools_tick();
     pvz2_extra_world_tick();
     pvz2_first_boss_tick();
     pvz2_first_rules_tick();
