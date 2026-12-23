@@ -1,8 +1,20 @@
 # Ideas para aprobar (23-12-2026)
 
-Nada de esto está hecho. Dime los números que quieres («1, 4 y 9») o marca la casilla.
+Nada de esto está hecho todavía. Dime los números que quieres («1, 4 y 9») o marca la casilla.
 **Esfuerzo:** S = una sesión corta · M = una sesión larga · L = varias sesiones.
 De dónde sale lo que pide la gente: `investigacion/QUE_QUITARON_Y_QUE_PIDEN_2026-12-23.md`.
+
+## APROBADO por el usuario (23-12-2026, desde el móvil)
+- [x] **A1. Plantas del primer juego que no están en el 2** (planterna, maceta, grano de café, hoja paraguas, guisantralladora, melancoseta,
+  espadaña, imán de oro, mazorcañón: las 9 sin rastro en el motor). Incluye la planterna de la idea 9.
+- [x] **A2. Música del primer juego en «Los orígenes»** (idea 4).
+- [x] **A3. Trofeos de plata y de oro**, como los girasoles del primer juego: plata al completar el juego y oro al 100 %. Falta fijar qué cuenta
+  como 100 %.
+- [x] **A4. Poder conseguir jugando lo que la tienda solo da pagando.** Límite de AGENTS.md: no se toca la verificación de compras ni se fingen
+  pagos. Vía a estudiar primero: premios de los sistemas del propio juego (misiones, piñatas, gemas y monedas ganadas).
+- [x] **A5. Investigar qué quiere la gente que vuelva o que se añada al PvZ 2 original** (no a nuestra versión).
+
+Las demás ideas de abajo siguen **sin aprobar**. La publicación de la 0.3.11 y la copia de la partida, sin respuesta.
 
 ## Las que haría primero
 - [ ] **1. Niveles de expansión en el mapa.** EA los quitó del mapa en la 7.4.1 y la gente los pide. Comprobado hoy: siguen enteros en la

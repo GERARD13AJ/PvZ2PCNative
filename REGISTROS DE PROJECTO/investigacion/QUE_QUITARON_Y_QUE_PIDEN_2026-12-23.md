@@ -56,3 +56,32 @@ Ojo: «Arena shutting down», fijado en el foro, **no es un cierre**: son cuelgu
 [Dr. Zomboss (PvZ1)](https://plantsvszombies.wiki.gg/wiki/Dr._Zomboss_(PvZ)) ·
 [Marigold en el almanaque](https://forums.ea.com/discussions/plants-vs-zombies-2-en/please-ea-add-marigolds-almanac-entry-back-to-pvz2-12-1-version%F0%9F%99%8F-/10266018) ·
 [Arena, cuelgues](https://forums.ea.com/discussions/plants-vs-zombies-2-en/known-issue-arena-shutting-down/12978889)
+
+## Ampliación: qué piden para el PvZ 2 original (23-12-2026, segunda vuelta)
+Hilos leídos enteros o en su primera parte en la propia página. Reddit sigue sin leer. Los «me gusta» son del mensaje entero, no de cada idea.
+
+| Qué piden | Cómo lo quieren | Hilo |
+|---|---|---|
+| Expansiones en el mapa | Al final de cada mundo, de 10 niveles o más, y también en los mundos que no tienen | [16 me gusta, 2023](https://forums.ea.com/discussions/plants-vs-zombies-2-en/major-content-for-future-updates/10248503) |
+| Plantas y zombis del primer juego | Espadaña, mazorcañón, marina, congelaseta, petaseta; saltador, caja sorpresa y minero | el mismo |
+| Minijuegos | Un apartado propio, como en el primero, con «Yo, zombi» | el mismo |
+| Editor de niveles | Como el de la versión china, para probar plantas que no tienes | el mismo |
+| Mundos de eventos jugables | Roma, Zcorp, circo y Sky City en la Aventura | el mismo |
+| Versión de PC y consola | «accessible to all devices» | el mismo |
+| Menos coste para subir plantas | Muchas semillas y monedas; quieren elegir qué planta mejorar y premios garantizados | [hilo largo sobre la 13.0.1](https://forums.ea.com/discussions/plants-vs-zombies-2-en/welcome-dear-dev-team--players-of-pvz-2-international-please-review-below/12234698) |
+| Gemas en zonas infinitas y jarrones; una gema por cortacésped salvado | Que vuelvan, aunque sean pocas | [12 me gusta](https://forums.ea.com/discussions/plants-vs-zombies-2-en/what-do-we-want/10134607) |
+| Repetir la última selección y plantar varias seguidas | Para ahorrar tiempo | el mismo |
+| Planterna y grano de café | Con efectos nuevos: la planterna da sol; el café acelera una planta | [2 me gusta](https://forums.ea.com/discussions/plants-vs-zombies-2-en/bring-the-old-plants-back/10222201) |
+
+La marina, la congelaseta y la petaseta ya tienen ficha en la 13.5.2.
+
+### Datos del paquete 13.5.2 para lo aprobado
+- **Tienda:** de 229 plantas, 150 son premium. En `PRODUCTS`, 6 tienen precio solo en dinero real (bombegranate, cactus, explodeonut, hotdate,
+  solartomato, strawburst); 91 no tienen producto de planta suelta. **147 de las 150 salen en las tablas de las piñatas**
+  (`PINATACORELOOT`). No está comprobado que sus semillas desbloqueen la planta, ni cuántas hacen falta.
+- **Trofeos:** el motor nombra `worldtrophy` y `world_trophy_<mundo>` para los 11 mundos. No está comprobado que se vean o funcionen.
+  En el primer juego, [plata es acabar la Aventura y oro ganar además todos los minijuegos, puzles y
+  supervivencia](https://plantsvszombies.wiki.gg/wiki/Gold_Sunflower_Trophy).
+- **Copia del usuario del primer juego:** están las animaciones de las 9 plantas que faltan, el dibujo de los trofeos y la música
+  (`mainmusic.mo3`, `mainmusic_hihats.mo3`).
+
