@@ -108,12 +108,12 @@ def stage(source: dict, kind: str, group: str, prefix: str) -> dict:
     return obj("EgyptStageProperties", data, "Stage")
 
 
-def level(day: int, the_stage: dict) -> dict:
+def level(day: int, the_stage: dict, mowers: dict) -> dict:
     boss, sunless = day == BOSS, area(day) in SUNLESS
     head = {"Description": f"[PLAYERS_TRIP_TO_{WORLD.upper()}]", "LevelNumber": day, "Loot": "RTID(DefaultLoot@LevelModules)", "Name": f"[{WORLD.upper()}_LEVEL_NAME]",
             "NormalPresentTable": "egypt_normal_01", "ShinyPresentTable": "egypt_shiny_01", "StageModule": "RTID(Stage@CurrentLevel)"}
-    modules = ["ZombossIntro@LevelModules" if boss else "StandardIntro@LevelModules", "TutorialMowers@LevelModules"]
-    objects = [obj("LevelDefinition", head), the_stage]
+    modules = ["ZombossIntro@LevelModules" if boss else "StandardIntro@LevelModules", "Mowers@CurrentLevel"]
+    objects = [obj("LevelDefinition", head), the_stage, mowers]
     if day in BELT:
         head["MusicType"] = "MiniGame_A"
         modules.append("ConveyorBelt@CurrentLevel")
@@ -146,14 +146,14 @@ def level(day: int, the_stage: dict) -> dict:
     return {"#comment": f"{WORLD}{day}", "objects": objects, "version": 1}
 
 
-def endless(source: dict, the_stage: dict) -> dict:
+def endless(source: dict, the_stage: dict, mowers: dict) -> dict:
     """The game's own endless zone, played with the first game's cast at its pool."""
     root = {**source, "objects": [o for o in source["objects"] if o["objclass"] != "DangerRoomModernDesigner"]}
     for o in root["objects"]:
         d = o["objdata"]
         if o["objclass"] == "LevelDefinition":
             d.update(ForceNextLevel=ENDLESS, Name=f"[DANGER_ROOM_{WORLD.upper()}_LEVEL_NAME]", StageModule="RTID(Stage@CurrentLevel)", StartingSun=150)
-            d["Modules"] = [m.replace("ModernMowers", "TutorialMowers") for m in d["Modules"]]
+            d["Modules"] = [m.replace("ModernMowers@LevelModules", "Mowers@CurrentLevel") for m in d["Modules"]]
         elif o["objclass"] == "DangerRoomModuleProperties":
             d.update(WorldSpecificProperties=f"RTID({RULES}@PropertySheets)", LevelDesigners=["RTID(ModernDangerRoomWaveGenerator@CurrentLevel)"])
         elif o["objclass"] == "SeedBankProperties":
@@ -163,7 +163,7 @@ def endless(source: dict, the_stage: dict) -> dict:
                 {"PlantType": "classic_" + p, "Level": -1} for p in "twinsunflower sunflower wintermelon repeater torchwood tallnut squash cherry_bomb".split()]}
         elif o["objclass"] == "DangerRoomJitteredWaveGenerator":
             d["ZombiePool"] = [f"RTID({t}@ZombieTypes)" for z, t in ZOMBIE.items() if z != "F"]
-    root["objects"].append(the_stage)
+    root["objects"] += [the_stage, mowers]
     root["#comment"] = f"{WORLD} endless"
     return root
 

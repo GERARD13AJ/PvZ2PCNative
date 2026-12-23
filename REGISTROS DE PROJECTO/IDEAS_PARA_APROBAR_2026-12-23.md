@@ -22,7 +22,15 @@ De dónde sale lo que pide la gente: `investigacion/QUE_QUITARON_Y_QUE_PIDEN_202
 - [x] **A7. Minijuegos y puzles icónicos del primer juego.** Solo los icónicos.
 - [x] **A8. Logros propios de nuestra aplicación.** Sin Steam, EA ni ningún servicio de fuera.
 - **Las plantas del primer juego solo se usan en «Los orígenes».** Esto cierra la duda de la idea 2: no deben salir en otros mundos.
-- Por confirmar: lista de minijuegos, qué son «niveles secundarios», dónde se entra a ellos y con qué plantas.
+- **Niveles secundarios** = bolera, «Yo, zombi», jarrones y los demás minijuegos: lo que no hace falta para pasarse el juego. No son las expansiones;
+  la idea 1 sigue sin aprobar.
+- **Dónde:** una ranura nueva en la pantalla de modos, junto a Penny, el torneo y la aventura, como «Minijuegos» y «Puzles» del primer juego.
+- **Logros:** pestaña en el menú de inicio, por donde está el zombi del periódico y los ajustes. Se inspiran en los del primer juego sin
+  copiarlos, pensados para el 2.
+- **Pedido el 2026-12-23, obligatorio y lo primero:** en «Los orígenes», cada carril con su máquina: cortacésped en la hierba (también en los
+  carriles de hierba de los niveles de piscina), limpiapiscinas solo en los carriles de agua y limpiatejados en el tejado. Las plantas se
+  desbloquean en el orden exacto del primer juego. Arreglar los fallos de música y sonido.
+- **Orden del usuario: crear ya todo lo aprobado.** Sin publicar: eso sigue pidiendo su sí.
 
 Las demás ideas de abajo siguen **sin aprobar**. La publicación de la 0.3.11 y la copia de la partida, sin respuesta.
 

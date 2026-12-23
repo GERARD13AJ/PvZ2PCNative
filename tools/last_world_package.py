@@ -13,6 +13,7 @@ import last_world_anim as L
 import last_world_boss
 import last_world_cast as C
 import last_world_lawns
+import last_world_mowers
 import last_world_levels as V
 import popanim
 from last_world_art import bleed
@@ -129,6 +130,7 @@ def build(source: Path, copy: Path, pak) -> None:
         plants[kind] = C.plant(pak, kind, timing(pkg, kinds, kind))
         install(pkg, group, {pop_of("classic_" + kind): plants[kind]})
     packets(pkg, plants)
+    last_world_mowers.install(pkg, pak)
     for kind in last_world_lawns.LAWNS:
         last_world_lawns.install(pkg, pak, kind)
     # The places of the endless zone and of the boss on the map, and the plate with the endless

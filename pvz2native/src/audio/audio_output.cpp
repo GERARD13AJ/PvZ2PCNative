@@ -9,6 +9,7 @@
  */
 
 #include <pvz2native/audio/audio_output.h>
+#include <pvz2native/mods/first_music.h>
 
 #include <SDL.h>
 
@@ -96,7 +97,9 @@ void SDLCALL audio_callback(void * /*user*/, Uint8 *stream, int len) {
      * immediately want g_lock back, and this is SDL's audio thread, which must
      * return in time for the next block. */
     const bool produced = g_completed != completed_before;
+    const int channels = g_channels, rate = g_rate, bits = g_bits;
     lk.unlock();
+    pvz2_first_music_mix(stream, len, channels, rate, bits);
     if (produced) g_completion_cv.notify_one();
 }
 

@@ -39,7 +39,14 @@ class Reanim:
 
     def at(self, track: str, t: float) -> dict | None:
         """The track at a fractional frame, or None while it is hidden."""
-        frames = self.by_name[track]
+        return self._at(self.by_name[track], t)
+
+    def at_index(self, n: int, t: float) -> dict | None:
+        """The same by the track's number: the pool cleaner has two with one name."""
+        return self._at(self.tracks[n][1], t)
+
+    @staticmethod
+    def _at(frames: list[dict], t: float) -> dict | None:
         i = min(int(t), len(frames) - 1)
         a = frames[i]
         if a["f"] < 0:

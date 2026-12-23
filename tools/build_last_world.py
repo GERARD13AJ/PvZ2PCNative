@@ -36,6 +36,7 @@ import last_world_art as art  # noqa: E402
 import rton_dump  # noqa: E402
 import rton_write  # noqa: E402
 import last_world_levels as V  # noqa: E402
+import last_world_mowers as mowers  # noqa: E402
 import last_world_text as words  # noqa: E402
 from rsb_extract import u32, walk_trie  # noqa: E402
 import struct  # noqa: E402
@@ -175,6 +176,7 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     fog.putalpha(Image.open(io.BytesIO(pak.data("images/fog_.jpg"))).convert("L"))
     fog.save(folder / "fog.png")
     (folder / "fog.txt").write_text("# level, columns under fog from the right\n" + "".join(f"{V.FILE[d - 1]} {n}\n" for d, n in V.FOG.items()), encoding="utf-8")
+    (folder / "mowers.txt").write_text(mowers.lanes({f: V.area(d) for d, f in enumerate(V.FILE, 1)} | {V.ENDLESS: "pool"}), encoding="utf-8")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
 
 
@@ -261,6 +263,20 @@ def cast(obb: Obb) -> dict[str, dict]:
     return out
 
 
+def music(pak: art.Pak, game: Path, out: Path, files: dict[str, dict]) -> None:
+    """The first game's songs in every level of the world; the game's own stays quiet there."""
+    import last_world_music as songs
+    which = {file: songs.song_of(day) for day, file in enumerate(V.FILE, 1)} | {V.ENDLESS: "pool"}
+    try:
+        count = songs.render(pak, game, out / "music", which)
+    except (OSError, RuntimeError) as why:
+        print(f"WARNING: without the first game's music, PvZ 2's sounds instead: {why}")
+        return
+    for level in which:
+        next(o for o in files[f"levels/{level}"]["objects"] if o["objclass"] == "LevelDefinition")["objdata"]["LoadDefaultMusic"] = False
+    print(f"{count} songs of the first game for {len(which)} levels")
+
+
 def main() -> int:
     if len(sys.argv) not in (4, 5):
         print(__doc__)
@@ -291,8 +307,9 @@ def main() -> int:
     model = by_alias(obb.data("levelmodules"))["BirthdayStage"]["objdata"]
     stages = {kind: V.stage(model, kind, spec[4], spec[5]) for kind, spec in LAWNS.items()}
     for day, file in enumerate(V.FILE, 1):
-        files[f"levels/{file}"] = V.level(day, stages[V.area(day)])
-    files[f"levels/{V.ENDLESS}"] = V.endless(obb.data("levels\\modern_dangerroom"), stages["pool"])
+        files[f"levels/{file}"] = V.level(day, stages[V.area(day)], mowers.module(V.area(day)))
+    files[f"levels/{V.ENDLESS}"] = V.endless(obb.data("levels\\modern_dangerroom"), stages["pool"], mowers.module("pool"))
+    music(pak, Path(sys.argv[2]).parent, out, files)
     for name, root in files.items():
         (out / f"{name}.rton").write_bytes(rton_write.encode(root))
     pictures(obb, pak, out)
