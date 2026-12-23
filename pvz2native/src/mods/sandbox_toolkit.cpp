@@ -26,6 +26,7 @@
 #include <pvz2native/mods/sandbox_toolkit.h>
 #include <pvz2native/config.h>
 #include <pvz2native/mods/mod_menu_resources.h>
+#include <pvz2native/mods/level_tools.h>
 #include <pvz2native/runtime/worldkeys.h>
 
 #include <glad/gl.h>
@@ -780,23 +781,28 @@ void draw_resources_page(float x, float &y, float width) {
         y += px(30.0f);
     }
 
-    struct PendingRow {
+    if (pvz2_level_tools_supported() == 0) {
+        draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
+                     "Soles, plantas instantaneas y coste cero solo existen para la version 13.5.2.", 2);
+        return;
+    }
+    struct ToolRow {
+        int tool;
         const char *name;
-        const char *status;
         const char *detail;
     };
-    const PendingRow rows[3] = {
-        {"SOLES INFINITOS", "PENDIENTE", "Falta un hook de nivel verificado; no se simula."},
-        {"PLANTAS INSTANTANEAS", "PENDIENTE", "Falta un hook de plantas verificado; no se simula."},
-        {"CERO SOLES DE COSTE", "PENDIENTE", "Falta un hook de coste verificado; no se simula."},
+    const ToolRow rows[3] = {
+        {PVZ2_TOOL_SUN, "SOLES INFINITOS", "Rellena la barra a 9990 durante el nivel."},
+        {PVZ2_TOOL_NO_RECHARGE, "PLANTAS INSTANTANEAS", "Las fichas no tienen que recargarse."},
+        {PVZ2_TOOL_FREE_PLANTS, "CERO SOLES DE COSTE", "Todas las plantas cuestan 0."},
     };
-    for (const PendingRow &row : rows) {
-        const float row_h = px(34.0f);
-        draw_rect(x, y, width, row_h, Color(20, 38, 29, 235));
-        draw_text(x + px(10.0f), y + px(5.0f), row.name, px(1.05f), kText);
-        draw_text(x + px(10.0f), y + px(19.0f), row.detail, px(0.82f), kMuted);
-        draw_pill(x + width - px(112.0f), y + px(8.0f), row.status, kWarning);
-        y += row_h + px(5.0f);
+    for (const ToolRow &row : rows) {
+        bool on = pvz2_level_tools_get(row.tool) != 0;
+        if (ui_toggle(x, y, width, px(40.0f), row.name, row.detail, on)) {
+            pvz2_level_tools_set(row.tool, on ? 1 : 0);
+            add_event("RECURSOS: %s = %s", row.name, bool_text(on));
+        }
+        y += px(45.0f);
     }
 }
 
@@ -810,11 +816,34 @@ void draw_gameplay_page(float x, float &y, float width) {
         Color color;
     };
     const bool mummy = pvz2_config()->hotpackage_overlay_dir[0] != '\0';
-    const GameplayRow rows[4] = {
-        {"SALTAR NIVEL", "PENDIENTE", "Necesita hook de nivel verificado (tambien niveles de mods).",
-         kWarning},
-        {"PASAR DE UN GOLPE", "PENDIENTE", "Debe cubrir el juego original y el contenido de mods.",
-         kWarning},
+    const bool tools = pvz2_level_tools_supported() != 0;
+    if (tools) {
+        bool one_hit = pvz2_level_tools_get(PVZ2_TOOL_ONE_HIT) != 0;
+        if (ui_toggle(x, y, width, px(42.0f), "PASAR DE UN GOLPE",
+                      "Cualquier dano elimina al zombi, con cono o cubo. No afecta a Zomboss.", one_hit)) {
+            pvz2_level_tools_set(PVZ2_TOOL_ONE_HIT, one_hit ? 1 : 0);
+            add_event("GAMEPLAY: PASAR DE UN GOLPE = %s", bool_text(one_hit));
+        }
+        y += px(48.0f);
+        const int skip = pvz2_level_tools_skip_state();
+        const bool ready = pvz2_level_tools_in_level() != 0 && skip != PVZ2_SKIP_RUNNING;
+        if (ui_button(x, y, width, px(34.0f),
+                      skip == PVZ2_SKIP_RUNNING ? "SALTANDO NIVEL..."
+                      : skip == PVZ2_SKIP_WON   ? "NIVEL SUPERADO"
+                      : skip == PVZ2_SKIP_FAILED ? "SALTAR NIVEL (NO SE PUDO; REINTENTAR)"
+                      : ready                   ? "SALTAR NIVEL"
+                                                : "SALTAR NIVEL (ENTRA EN UN NIVEL)",
+                      ready && skip != PVZ2_SKIP_WON, true)) {
+            pvz2_level_tools_skip_level();
+            add_event("GAMEPLAY: SALTAR NIVEL");
+        }
+        y += px(40.0f);
+    } else {
+        draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
+                     "SALTAR NIVEL y PASAR DE UN GOLPE solo existen para la version 13.5.2.", 2);
+        y += px(36.0f);
+    }
+    const GameplayRow rows[2] = {
         {"WORLD KEYS CLASSIC", "PESTANA 6", "Keysplosion 5.3.1 en la pestana WORLD KEYS (13.5.2).",
          kGood},
         {"MUMMY MEMORY", mummy ? "ACTIVO" : "APAGADO",
@@ -829,8 +858,8 @@ void draw_gameplay_page(float x, float &y, float width) {
         y += px(54.0f);
     }
     draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
-                 "Estas funciones necesitan hooks verificados; no se simula exito. Monedas y "
-                 "gemas enormes ya funcionan en RECURSOS (se aplican al reiniciar).",
+                 "SALTAR NIVEL adelanta las oleadas y quita los zombis; el nivel se gana con su premio. "
+                 "Los niveles sin oleadas no se pueden saltar. Monedas y gemas: RECURSOS.",
                  3);
     y += px(54.0f);
 }

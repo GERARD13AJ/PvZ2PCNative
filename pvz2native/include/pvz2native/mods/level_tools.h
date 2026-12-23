@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: MIT */
+/* Mod menu: one-hit zombies, sun, seed packets and skip level (M0.8.73). Local and
+ * offline; they drive the game's own damage, death and wave code. */
+#ifndef PVZ2NATIVE_MODS_LEVEL_TOOLS_H
+#define PVZ2NATIVE_MODS_LEVEL_TOOLS_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int pvz2_level_tools_supported(void); /* 0: other game version, or its code differs */
+int pvz2_level_tools_in_level(void);
+
+/* Switches; all off at every start. */
+enum { PVZ2_TOOL_ONE_HIT = 0, PVZ2_TOOL_SUN, PVZ2_TOOL_NO_RECHARGE, PVZ2_TOOL_FREE_PLANTS, PVZ2_TOOL_COUNT };
+int pvz2_level_tools_get(int tool);
+void pvz2_level_tools_set(int tool, int on);
+
+enum { PVZ2_SKIP_IDLE = 0, PVZ2_SKIP_RUNNING, PVZ2_SKIP_WON, PVZ2_SKIP_FAILED };
+void pvz2_level_tools_skip_level(void);
+int pvz2_level_tools_skip_state(void);
+
+void pvz2_level_tools_tick(void); /* game thread, between frames */
+
+/* Used by the code translator: is there a hook at this address, and run it. */
+int pvz2_level_tools_hook_at(unsigned va);
+void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

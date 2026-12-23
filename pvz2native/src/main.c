@@ -30,6 +30,7 @@ __declspec(dllimport) void __stdcall RaiseException(unsigned long code, unsigned
 #include <pvz2native/input/input_queue.h>
 #include <pvz2native/input/host_controls.h>
 #include <pvz2native/mods/sandbox_toolkit.h>
+#include <pvz2native/mods/level_tools.h>
 #include <pvz2native/mods/worldkeys_map.h>
 #include <pvz2native/mods/mod_menu_resources.h>
 #include <pvz2native/pvz2_session.h>
@@ -163,7 +164,10 @@ static void test_touch_file_tick(void) {
     }
     const int *t = d[current];
     /* "-1,scancode,frames,0,0" holds a key; "-2,x,y,dx,dy" turns the wheel. */
-    if (t[0] == -1 || t[0] == -2) {
+    /* "-3,1,on,tool,0" one of the level tools; "-3,2,0,0,0" skip the level. */
+    if (t[0] == -1 || t[0] == -2 || t[0] == -3) {
+        if (k == 0 && t[0] == -3 && t[1] == 1) pvz2_level_tools_set(t[3], t[2]);
+        if (k == 0 && t[0] == -3 && t[1] == 2) pvz2_level_tools_skip_level();
         if (k == 0 && t[0] == -1) pvz2_controls_test_key(t[1], t[2]);
         if (k == 0 && t[0] == -2) wheel_at(t[1], t[2], (float)t[3], (float)wheel_dy[current]);
         if (++k > (t[0] == -1 ? t[2] + 6 : 30)) { ++current; k = 0; }

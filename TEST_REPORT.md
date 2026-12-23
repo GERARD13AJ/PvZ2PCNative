@@ -1909,3 +1909,17 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | `pvz2native.exe --controls-selftest` | PASS | 18 comprobaciones, 0 fallos |
 | `--worldkeys-selftest` | PASS | 21 comprobaciones, 0 fallos |
 | Mummy Memory Días 8 y 9 | NO PROBADO | |
+
+## M0.8.73 — trucos del menú de mods — 2026-12-23 (copia desechable, 13.5.2, Cuevas congeladas Días 1 a 4)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Referencia sin truco | 9 golpes por zombi básico | 190 de vida, 25 por guisante |
+| Pasar de un golpe | PASS | 190 -> 0 con el primer daño |
+| Saltar nivel a mitad (Día 1) | PASS | Cayeron básicos, conos y cubos; entregó la planta nueva |
+| Saltar nivel (Día 2) | PASS | 46 zombis en 42 fotogramas; saco de monedas |
+| Saltar nivel pedido antes de empezar (Día 3, cinta) | PASS | No tocó a los zombis de la presentación; 89 zombis |
+| Saltar nivel con el botón del panel (Día 4) | PASS | 59 zombis |
+| Coste cero y sin recarga | PASS | 8 plantas de 100 seguidas con 50 soles; al apagar vuelven precio y espera |
+| Soles infinitos | PASS | 9990 en la barra; una planta normal resta 100 |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 18 y 21 comprobaciones |
+| Zomboss, Mummy Memory, minijuegos, 8.8.1 | NO PROBADO | En 8.8.1 el código no se activa |

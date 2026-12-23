@@ -31,8 +31,10 @@ bool read(std::uint32_t addr, void *out, std::uint32_t bytes) {
 }
 bool u32(std::uint32_t addr, std::uint32_t *out) { return (addr & 3u) == 0 && read(addr, out, 4); }
 
+} // namespace
+
 /* "N4Sexy13WidgetManagerE" / "8MainMenu" -> last name in it; "" when unreadable. */
-std::string class_name(std::uint32_t object) {
+std::string pvz2_guest_class_name(std::uint32_t object) {
     std::uint32_t vtable = 0, type = 0, name = 0;
     char raw[96] = {};
     if (!u32(object, &vtable) || !u32(vtable - 4, &type) || !u32(type + 4, &name) ||
@@ -52,6 +54,8 @@ std::string class_name(std::uint32_t object) {
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_')) return "";
     return last;
 }
+
+namespace {
 
 struct Open { int count = 0, since = 0; };
 std::map<std::string, Open> g_open; /* by class: the almanac alone adds hundreds of small widgets */
@@ -75,7 +79,7 @@ extern "C" void pvz2_screen_watch_tick(int frame) {
     for (int i = 0; node != end; ++i) {
         std::uint32_t widget = 0;
         if (node == 0 || i >= kMaxWidgets || !u32(node + 8, &widget) || !u32(node + 4, &node)) return;
-        const std::string name = class_name(widget);
+        const std::string name = pvz2_guest_class_name(widget);
         if (!name.empty()) ++now[name].count;
     }
     std::string all;

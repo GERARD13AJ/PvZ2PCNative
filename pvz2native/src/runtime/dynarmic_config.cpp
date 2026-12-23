@@ -28,6 +28,7 @@
 #include <pvz2native/dex/dex.h>
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/runtime/guest_trace.h>
+#include <pvz2native/mods/level_tools.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
 #include <dynarmic/frontend/A32/a32_types.h>
@@ -727,10 +728,22 @@ void pvz2_guest_trace_host(std::uint64_t env_ptr, std::uint64_t key, std::uint64
     pvz2_guest_trace_event(id, static_cast<unsigned>(env->img->so_base), lr, r, 7, m0, n0, m4,
                            n4, texts);
 }
+void level_tools_host(std::uint64_t hook, std::uint64_t r0_r1) {
+    pvz2_level_tools_on_hook(static_cast<int>(hook), static_cast<unsigned>(r0_r1),
+                             static_cast<unsigned>(r0_r1 >> 32));
+}
 }  // namespace
 
-bool Pvz2Env::PreCodeReadHook(bool /*is_thumb*/, std::uint32_t pc,
+bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
                               Dynarmic::A32::IREmitter &ir) {
+    if (img != nullptr && !is_thumb) {
+        const int hook = pvz2_level_tools_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
+        if (hook != 0) {
+            using Dynarmic::A32::Reg;
+            ir.CallHostFunction(&level_tools_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
+                                ir.Pack2x32To1x64(ir.GetRegister(Reg::R0), ir.GetRegister(Reg::R1)));
+        }
+    }
     if (img != nullptr && pvz2_guest_trace_enabled()) {
         const std::uint32_t va = pc - static_cast<std::uint32_t>(img->so_base);
         unsigned id = 0;
@@ -2300,6 +2313,14 @@ std::uint32_t make_guest_callback(const char *name, ImportHandler fn) {
 
 /* See dependency.h. call_guest_quiet() takes an offset and re-adds so_base, so
  * an absolute address goes in as (fn - so_base). */
+namespace runtime {
+void write_guest_code(std::uint32_t addr, const std::uint32_t *words, int count) {
+    if (g_image == nullptr || g_runtime == nullptr || (std::uint64_t)addr + count * 4u > g_image->mem_size) return;
+    std::memcpy(static_cast<std::uint8_t *>(g_image->mem) + addr, words, count * 4u);
+    main_ctx(g_image, g_runtime).jit.InvalidateCacheRange(addr, count * 4u);
+}
+}  // namespace runtime
+
 std::uint32_t call_guest_between_frames(std::uint32_t fn, std::uint32_t a0, std::uint32_t a1) {
     pvz2_elf_image_t *img = runtime::g_image;
     GuestRuntime *rt = runtime::g_runtime;

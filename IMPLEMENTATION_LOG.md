@@ -2037,3 +2037,15 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
   ningún truco registrado (compilación `NonCheats`). `m_cheatKillZombie` pertenece a una clase con aturdimiento, no a `Zombie`.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0;
   EXE SHA-256 `5d9c5e0994fe64487f502e11d7c8b9719a2a3bbf26544687eff448fcb60cddef`.
+
+## M0.8.73 — menú de mods: los cinco trucos que estaban en PENDIENTE — 2026-12-23
+- `mods/level_tools.cpp` (nuevo; solo 13.5.2 / versionCode 1064, comprueba las primeras instrucciones de cada función y se
+  desactiva si difieren). Usa el código original del juego; todo apagado en cada arranque, local y sin conexión.
+  - **Pasar de un golpe**: `Zombie::TakeDamage` (0x106fb44), por donde pasa todo el daño; sube la cantidad y pone el indicador
+    original «ignora la armadura». Los Zomboss quedan fuera.
+  - **Saltar nivel**: `WaveManager::Update` (0xba06bc) con el reloj de oleadas adelantado, y la muerte del cortacésped (0x1078764)
+    para cada zombi de `Board+0x3a0`. El nivel se gana por su camino normal, con premio. Se rinde a los 90 s si no hay oleadas.
+  - **Soles infinitos**: `Board::SetSun` (0xe35be4) a 9990 cuando baja de 9000. **Plantas instantáneas**: espera de la ficha
+    (0x1a78508, `+0x140`) a 0. **Coste cero**: `PlantType::GetCost` (0x10a6578) devuelve 0; al apagarlo se restaura.
+- Posiciones: `Zombie+0x100` vida, `+0x104` máxima, `+0x321` segado; `Board+0xf4` soles; `WaveManager+0x1c/20/24/30`.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `49315141ef8054ee80adb10d4b11322b31113dd6fa689f05382c955ccd1cc7b8`.

@@ -42,6 +42,7 @@
 #include <pvz2native/runtime/guest_trace.h>
 #include <pvz2native/runtime/worldkeys.h>
 #include <pvz2native/diagnostics/screen_watch.h>
+#include <pvz2native/mods/level_tools.h>
 #include <pvz2native/surface.h>
 
 extern "C" {
@@ -394,6 +395,7 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
 
     pvz2_worldkeys_frame_tick(s->frames_run);
     pvz2_screen_watch_tick(s->frames_run);
+    pvz2_level_tools_tick();
     engine::draw_frame(&s->img, &s->rt, s->frames_run);
     ++s->frames_run;
 

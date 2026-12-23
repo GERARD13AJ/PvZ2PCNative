@@ -10,4 +10,10 @@ void pvz2_screen_watch_tick(int frame_index);
 #ifdef __cplusplus
 }
 #endif
+#ifdef __cplusplus
+#include <cstdint>
+#include <string>
+/* C++ class name of a live game object ("ZombieBasic"); "" when unreadable. */
+std::string pvz2_guest_class_name(std::uint32_t object);
+#endif
 #endif
