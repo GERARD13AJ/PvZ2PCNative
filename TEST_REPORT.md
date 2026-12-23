@@ -1953,3 +1953,16 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 - `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release`: primero 2 FAIL (version escrita a mano), corregidas; repetido 202 PASS, 0 FAIL.
 - Launcher abierto con el acceso directo: ventana 0.3.11, icono propio, motor M0.8.75 registrado y elegido en `Jugador 1`: PASS.
 - NOT TESTED: boton JUGAR del launcher con este motor (el perfil no tiene partida de 13.5.2).
+
+## M0.8.76 — «La grieta» — 2026-12-23 (copia desechable, 13.5.2, 960x540, atlas de 768)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Isla propia al final del mapa, sin el portal | PASS | Dibujo y silueta propios |
+| Un solo chile negro; Tiempos modernos sigue con 5 rojos | PASS | Egipto, 2 rojos y 3 huecos |
+| Nombre, ventana REVISAR y rótulos en español | PASS | Solo español; en otros idiomas faltan los textos |
+| Entrar en un nivel llamado `twister1` | FAIL | El toque no hace nada; corregido con nombres del paquete |
+| Días 1 a 4: entrar, premio y nivel siguiente | PASS | Ganados con «Saltar nivel», no plantando |
+| Día 5, jefe: entra y aparece el Zomboss | PASS parcial | No se jugó hasta vencerlo; es el robot del 2 |
+| Cerrar y volver a abrir: 4/5 y día 5 abierto | PASS | |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
+| Atlas de 1536, partida al quitar el mundo, dificultad real de los niveles, 8.8.1 con este motor | NO PROBADO | |

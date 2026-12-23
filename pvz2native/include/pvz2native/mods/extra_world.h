@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: MIT */
+/* Pictures and the "scorched" difficulty mark for a world supplied by a
+ * hot-package overlay (M0.8.76). Inactive unless the overlay folder has
+ * textures/patches.txt; the game's own files are never written. */
+#ifndef PVZ2NATIVE_MODS_EXTRA_WORLD_H
+#define PVZ2NATIVE_MODS_EXTRA_WORLD_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum { PVZ2_TEXTURE_RGB = 0, PVZ2_TEXTURE_ALPHA = 1, PVZ2_TEXTURE_RGBA = 2 };
+
+/* After an atlas was uploaded to the bound texture: paints the overlay's
+ * pictures over it when `source` is exactly the atlas they were made for.
+ * `target`/`format` are the GL values of that upload. Without `source` the
+ * game fills the texture later, in consecutive pieces: see the next one. */
+void pvz2_texture_patch(int kind, unsigned target, unsigned format, int w, int h, const void *source,
+                        unsigned bytes);
+/* After a piece of the bound texture was uploaded. */
+void pvz2_texture_patch_part(unsigned target, int x, int y, int w, int h, const void *source);
+
+/* Difficulty 6 = one scorched chile instead of five places for red ones. */
+int pvz2_extra_world_hook_at(unsigned va);
+void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned index);
+void pvz2_extra_world_tick(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

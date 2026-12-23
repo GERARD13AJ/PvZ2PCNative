@@ -21,6 +21,7 @@
 #include <pvz2native/config.h>
 #include <pvz2native/gfx/gl_requirements.h>
 #include <pvz2native/surface.h>
+#include <pvz2native/mods/extra_world.h>
 
 #include <glad/gl.h>
 
@@ -1061,6 +1062,7 @@ void gl_glCompressedTexImage2D(GuestCall &c) {
         if (etc1_decode((const std::uint8_t *)data, imageSize, width, height, rgb)) {
             glTexImage2D(c.arg(0), level, 0x8051 /* GL_RGB8 */, width, height, 0,
                          0x1907 /* GL_RGB */, 0x1401 /* GL_UNSIGNED_BYTE */, rgb.data());
+            if (level == 0) pvz2_texture_patch(PVZ2_TEXTURE_RGB, c.arg(0), 0x1907, width, height, data, (unsigned)imageSize);
             report_gl_error(c, "glTexImage2D(ETC1->RGB8)", true);
             return;
         }
@@ -1456,6 +1458,10 @@ void gl_glTexImage2D(GuestCall &c) {
     }
     glTexImage2D(c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg(5),
                               c.arg(6), c.arg(7), pixels);
+    const unsigned texel = texel_bytes(c.arg(6), c.arg(7));
+    if (c.arg(1) == 0 && c.arg(7) == 0x1401 /* GL_UNSIGNED_BYTE */ && (texel == 1 || texel == 4))
+        pvz2_texture_patch(texel == 1 ? PVZ2_TEXTURE_ALPHA : PVZ2_TEXTURE_RGBA, c.arg(0), c.arg(6), (int)c.arg(3), (int)c.arg(4),
+                           c.arg(8) != 0 ? pixels : nullptr, c.arg(3) * c.arg(4) * texel);
 }
 
 void gl_glTexParameteri(GuestCall &c) {
@@ -1465,6 +1471,8 @@ void gl_glTexParameteri(GuestCall &c) {
 void gl_glTexSubImage2D(GuestCall &c) {
     glTexSubImage2D(c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(4), c.arg(5),
                                   c.arg(6), c.arg(7), c.arg(8) != 0 ? c.ptr(c.arg(8)) : nullptr);
+    if (c.arg(1) == 0 && c.arg(8) != 0)
+        pvz2_texture_patch_part(c.arg(0), (int)c.arg(2), (int)c.arg(3), (int)c.arg(4), (int)c.arg(5), c.ptr(c.arg(8)));
 }
 
 void gl_glUniform1i(GuestCall &c) {

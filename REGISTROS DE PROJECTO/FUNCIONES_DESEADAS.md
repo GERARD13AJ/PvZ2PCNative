@@ -271,7 +271,7 @@ Se juega el Día 7 en 13.5.2 con el código original; interruptor en el launcher
 serie. Falta comprobar una victoria y los Días 16 y 23. Detalle en IMPLEMENTATION_LOG.md.
 
 ## Idea del usuario 2026-12-23 — el último mundo (portal al primer juego)
-**Estado: idea apuntada. Nada implementado ni probado.**
+**Estado (2026-12-23, M0.8.76): el mundo existe, se entra y se guarda. Falta lo de «Siguiente», abajo.**
 
 Lo que pidió:
 - **Historia:** al terminar el 2 hay un *glitch* en la historia, de tanto ir y volver en los viajes. Se abre un portal al
@@ -313,3 +313,11 @@ gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_I
 - **Falta comprobar:** un mundo 13 en el mapa, la llave 11, el chile negro, y plantas más fuertes solo en ese mundo.
 - **Preguntado, sin respuesta:** último nivel, número de niveles, cómo se gana la llave, y dónde sirven las plantas.
 - Pruebas: `D:\PVZ2PC\DESARROLLO\pruebas\ULTIMO_MUNDO` (fuera de Git).
+
+### «La grieta» — hecho y decidido el 2026-12-23
+- El usuario decidió: el mundo va en el sitio de la grieta; un solo chile, negro con tono morado; mundo ya abierto para probar; casi
+  literal como el 1. Autorizó usar los archivos de **sus copias** del primer juego. Esos dibujos se generan en su PC y no se reparten.
+- El Remaster no está instalado en este PC (solo quedan restos de mods en Steam); se usó el clásico de `Program Files (x86)`.
+- Hecho: isla, chile, textos, 4 niveles y jefe. Detalle en IMPLEMENTATION_LOG.md (M0.8.76).
+- Siguiente: césped, plantas y zombis con el dibujo del 1; el Zomboss del 1; plantas superpotentes solo aquí; llave 11 y regla para
+  abrirlo; textos en otros idiomas; interruptor en el launcher.

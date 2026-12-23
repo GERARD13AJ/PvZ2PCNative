@@ -2071,3 +2071,19 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - `main.c` se identifica como `M0.8.75 (build m0875)` (seguia diciendo M0.8.71); launcher e instalador pasan a 0.3.11.
 - Dos pruebas del launcher llevaban 0.3.10 escrito como version actual; ahora usan `AppInfo.Version` (`PVZ2_TEST_CURRENT_LAUNCHER` indica el exe si aun no hay paquete).
 - Instalado: `PVZ2PCNative\Launcher\App` (anterior en `App.pre-0.3.11`, `state.json.pre-0.3.11.bak`, `acceso-directo.pre-0.3.11.lnk`) y motor en la carpeta nueva `PVZ2PCNative\JUGAR`, que el launcher encuentra antes que `D:\PVZ2PC\JUGAR` (esa no se toco). Partidas sin tocar.
+
+## M0.8.76 — el último mundo («La grieta») en el mapa — 2026-12-23
+- **Un mundo 13 es solo datos.** Una fila más en `worldmaplist.rton` y un `WorldData` más en `worldmapdata.rton`, servidos por
+  hot-package. El juego busca el dibujo por el nombre (`IMAGE_UI_UNIVERSE_WORLDS_<NOMBRE>`): se usa `TWISTER`, que la 13.5.2 trae y no usa.
+- **La grieta** (portal del final del mapa) es la única fila de `worldmaplist_utility.rton`; con la lista vacía, nuestra isla ocupa su sitio.
+- **Los niveles necesitan un nombre que exista en el paquete.** Con `twister1` el nodo sale abierto pero el toque no hace nada; con
+  `modern35`–`modern39` (vienen en el juego y ningún mundo los usa) entra. La regla se dedujo de esa prueba, no del código.
+- `mods/extra_world.cpp` (nuevo; inactivo sin `hotpackage_overlay` y `textures/patches.txt`):
+  - Dibujos: tras subir un atlas, pinta encima los PNG de `patches.txt` si el CRC-32 del atlas original coincide. El juego sube los
+    atlas grandes por trozos seguidos (`glTexImage2D` sin datos y luego `glTexSubImage2D`); el CRC se acumula por textura.
+  - Chile negro: el bucle de dificultad (0xd612f0–0xd613c8, solo 13.5.2, con comprobación de instrucciones) lee la dificultad en
+    `sp+0x18` y los huecos en `sp+0x14`. Con dificultad 6 pone 1 y 1 y cambia el nombre del dibujo (`0x2a0ff80+0xc`) solo durante el bucle.
+    El dibujo ocupa el hueco de `IMAGE_UI_UNITYDEFAULTS_BORDER`, un resto del editor sin uso conocido.
+- `tools/build_last_world.py` + `tools/last_world_art.py`: generan mapa, textos en español, 4 niveles de cinta, el jefe y los dibujos a
+  partir del OBB y del `main.pak` del primer juego **del propio usuario**. El arte resultante no entra en Git ni en ninguna versión publicada.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `a4c84057ed45747544493d464f3af78982975c01b16d4e49feb1347042b2e540`.

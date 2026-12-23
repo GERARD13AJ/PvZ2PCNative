@@ -28,6 +28,7 @@
 #include <pvz2native/dex/dex.h>
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/runtime/guest_trace.h>
+#include <pvz2native/mods/extra_world.h>
 #include <pvz2native/mods/level_tools.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
@@ -732,6 +733,10 @@ void level_tools_host(std::uint64_t hook, std::uint64_t r0_r1) {
     pvz2_level_tools_on_hook(static_cast<int>(hook), static_cast<unsigned>(r0_r1),
                              static_cast<unsigned>(r0_r1 >> 32));
 }
+void extra_world_host(std::uint64_t hook, std::uint64_t sp_r8) {
+    pvz2_extra_world_on_difficulty(static_cast<int>(hook), static_cast<unsigned>(sp_r8),
+                                   static_cast<unsigned>(sp_r8 >> 32));
+}
 }  // namespace
 
 bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
@@ -742,6 +747,14 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
             using Dynarmic::A32::Reg;
             ir.CallHostFunction(&level_tools_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
                                 ir.Pack2x32To1x64(ir.GetRegister(Reg::R0), ir.GetRegister(Reg::R1)));
+        }
+    }
+    if (img != nullptr && !is_thumb) {
+        const int hook = pvz2_extra_world_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
+        if (hook != 0) {
+            using Dynarmic::A32::Reg;
+            ir.CallHostFunction(&extra_world_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
+                                ir.Pack2x32To1x64(ir.GetRegister(Reg::SP), ir.GetRegister(Reg::R8)));
         }
     }
     if (img != nullptr && pvz2_guest_trace_enabled()) {
