@@ -53,6 +53,8 @@ constexpr std::uint32_t kBoardSun = 0xf4, kPacketReadyAt = 0x140;
 constexpr std::uint32_t kSunRefill = 9990, kSunLow = 9000;
 constexpr const char *kToolName[PVZ2_TOOL_COUNT] = {"one_hit", "infinite_sun", "no_recharge", "free_plants"};
 constexpr std::uint32_t kLawnAppPtrVa = 0x2a34944, kAppBoard = 0x5c4, kBoardZombies = 0x3a0;
+/* The board's own state: 3 while plants are chosen, 5 while the level is played. */
+constexpr std::uint32_t kBoardState = 0x9c, kStateChoosing = 3;
 constexpr std::uint32_t kZombieHitpoints = 0x100, kZombieMowed = 0x321;
 constexpr std::uint32_t kInfoAmount = 0x10, kInfoFlags = 0x18, kPastArmour = 1;
 constexpr std::uint32_t kWaveIndex = 0x1c, kWaveNext = 0x20, kWaveLast = 0x24, kWaveState = 0x30;
@@ -63,6 +65,7 @@ std::atomic<bool> g_tool[PVZ2_TOOL_COUNT] = {};
 bool g_cost_patched = false;
 int g_board_frames = 0;
 std::atomic<bool> g_skip_request{false};
+std::atomic<bool> g_on_lawn{false};
 std::atomic<int> g_skip{PVZ2_SKIP_IDLE};
 std::atomic<std::uint32_t> g_board{0};
 int g_skip_frames = 0, g_clear_frames = 0, g_killed = 0;
@@ -157,6 +160,7 @@ extern "C" void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1) {
 }
 
 extern "C" int pvz2_level_tools_in_level(void) { return g_board != 0 ? 1 : 0; }
+extern "C" int pvz2_level_tools_on_lawn(void) { return g_on_lawn ? 1 : 0; }
 extern "C" int pvz2_level_tools_get(int tool) { return tool >= 0 && tool < PVZ2_TOOL_COUNT && g_tool[tool] ? 1 : 0; }
 extern "C" void pvz2_level_tools_set(int tool, int on) {
     if (tool < 0 || tool >= PVZ2_TOOL_COUNT) return;
@@ -182,6 +186,7 @@ extern "C" void pvz2_level_tools_tick(void) {
         g_wave_state = g_wave_index = 0;
     }
     if (board != 0) ++g_board_frames;
+    g_on_lawn = board != 0 && u32(board + kBoardState) != kStateChoosing;
     const std::uint32_t sun = board != 0 ? u32(board + kBoardSun) : 0;
     if (g_tool[PVZ2_TOOL_FREE_PLANTS] != g_cost_patched) {
         g_cost_patched = !g_cost_patched;

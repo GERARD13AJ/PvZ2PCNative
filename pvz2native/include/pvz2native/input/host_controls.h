@@ -22,6 +22,8 @@ void pvz2_controls_init(int move_cursor);
 int pvz2_controls_handle_event(const SDL_Event *event);
 /* A wheel step at game position (x,y); dx/dy in wheel notches. */
 void pvz2_controls_wheel(int x, int y, float dx, float dy);
+/* 1: the wheel, Page keys and right stick do nothing (a level being played). */
+void pvz2_controls_block_scroll(int blocked);
 /* Once per frame, after the events. */
 void pvz2_controls_tick(SDL_Window *window, float dt, int game_w, int game_h, Pvz2TouchSink sink);
 /* Test only: holds a key down for some frames. */

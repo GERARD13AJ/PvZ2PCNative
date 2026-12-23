@@ -2049,3 +2049,12 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
     (0x1a78508, `+0x140`) a 0. **Coste cero**: `PlantType::GetCost` (0x10a6578) devuelve 0; al apagarlo se restaura.
 - Posiciones: `Zombie+0x100` vida, `+0x104` máxima, `+0x321` segado; `Board+0xf4` soles; `WaveManager+0x1c/20/24/30`.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `49315141ef8054ee80adb10d4b11322b31113dd6fa689f05382c955ccd1cc7b8`.
+
+## M0.8.74 — la rueda ya no planta dentro de un nivel — 2026-12-23
+- **Fallo (desde M0.8.72):** la rueda, Re Pág/Av Pág y el stick derecho se envían como un dedo que arrastra. En el césped, con una
+  ficha cogida, ese toque plantaba. Reproducido en Cuevas congeladas Día 3.
+- **Arreglo:** `pvz2_controls_block_scroll()` anula el gesto (y levanta el dedo si estaba a medias) mientras
+  `pvz2_level_tools_on_lawn()` vale 1: hay tablero y su estado (`Board+0x9c`) no es 3 (elegir plantas). 5 = jugando.
+- **Corrección:** `Board+0x73c` NO es el selector de plantas, como se creía: es un puntero a una ficha (`SeedPacket`). No se usa.
+- Solo 13.5.2. En 8.8.1 no se conoce el estado del tablero y la rueda se comporta como antes.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `337240f7fb430913dd952460c56eabefb4de58a71025e34f7c139f3621620f8f`.

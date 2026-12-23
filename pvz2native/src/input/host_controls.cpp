@@ -88,6 +88,7 @@ private:
 };
 
 WheelDrag g_wheel;
+bool g_scroll_blocked = false;
 
 /* ---- pointer: keys and gamepad -> mouse ---------------------------------- */
 
@@ -210,8 +211,10 @@ extern "C" int pvz2_controls_handle_event(const SDL_Event *e) {
 }
 
 extern "C" void pvz2_controls_wheel(int x, int y, float dx, float dy) {
-    g_wheel.add((float)x, (float)y, dx, dy);
+    if (!g_scroll_blocked) g_wheel.add((float)x, (float)y, dx, dy);
 }
+
+extern "C" void pvz2_controls_block_scroll(int blocked) { g_scroll_blocked = blocked != 0; }
 
 extern "C" void pvz2_controls_test_key(int scancode, int frames) {
     g_test_scancode = scancode;
@@ -281,13 +284,13 @@ extern "C" void pvz2_controls_tick(SDL_Window *window, float dt, int game_w, int
     float sx = focus ? -axis(SDL_CONTROLLER_AXIS_RIGHTX) : 0, sy = focus ? -axis(SDL_CONTROLLER_AXIS_RIGHTY) : 0;
     if (held(SDL_SCANCODE_PAGEUP)) sy += 1;
     if (held(SDL_SCANCODE_PAGEDOWN)) sy -= 1;
-    if ((sx != 0 || sy != 0) && !g_click) {
+    if ((sx != 0 || sy != 0) && !g_click && !g_scroll_blocked) {
         const float x = g_pointer_valid ? g_x * game_w / ww : game_w * 0.5f;
         const float y = g_pointer_valid ? g_y * game_h / wh : game_h * 0.5f;
         g_wheel.add(x, y, sx * dt * 9.0f, sy * dt * 9.0f);
     }
     /* One finger: a held mouse button wins over the wheel. */
-    if (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) g_wheel.stop(sink);
+    if (g_scroll_blocked || (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0) g_wheel.stop(sink);
     g_wheel.tick(game_w, game_h, sink);
     if (g_test_frames > 0) --g_test_frames;
 }
@@ -424,6 +427,22 @@ extern "C" int pvz2_controls_selftest(void) {
             check(g_seen.size() > 4 && g_seen.front().phase == PVZ2_TOUCH_DOWN &&
                       g_seen.back().phase == PVZ2_TOUCH_UP && travel(true) < -40,
                   "the right stick scrolls down");
+            /* In a level: a gesture under way closes, and no new one begins. */
+            SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_RIGHTY, 32767);
+            frames(6);
+            pvz2_controls_block_scroll(1);
+            frames(1);
+            check(g_seen.back().phase == PVZ2_TOUCH_UP, "entering a level lifts the finger");
+            g_seen.clear();
+            pvz2_controls_wheel(480, 300, 0, -3);
+            frames(20);
+            check(g_seen.empty(), "in a level the wheel and the right stick touch nothing");
+            SDL_JoystickSetVirtualAxis(stick, SDL_CONTROLLER_AXIS_RIGHTY, 0);
+            frames(2);
+            pvz2_controls_block_scroll(0);
+            pvz2_controls_wheel(480, 300, 0, -1);
+            frames(40);
+            check(g_seen.size() > 3 && g_seen.back().phase == PVZ2_TOUCH_UP, "out of it they work again");
         }
     }
     std::printf("controls-selftest: %s (%d checks, %d failures)\n", failures == 0 ? "PASS" : "FAIL",

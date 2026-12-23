@@ -1402,6 +1402,7 @@ int main(int argc, char **argv) {
             pvz2_input_next_frame();
             test_drag_tick();
             test_touch_file_tick();
+            pvz2_controls_block_scroll(pvz2_level_tools_on_lawn());
             pvz2_controls_tick(window, (float)(frame_interval_ms / 1000.0), g_game_w, g_game_h, push_game_touch);
             ++snapshot_frame;
             char sandbox_status[160];

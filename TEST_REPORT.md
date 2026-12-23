@@ -1923,3 +1923,14 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Soles infinitos | PASS | 9990 en la barra; una planta normal resta 100 |
 | `--controls-selftest` / `--worldkeys-selftest` | PASS | 18 y 21 comprobaciones |
 | Zomboss, Mummy Memory, minijuegos, 8.8.1 | NO PROBADO | En 8.8.1 el código no se activa |
+
+## M0.8.74 — rueda dentro de un nivel — 2026-12-23 (copia desechable, 13.5.2)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Antes del arreglo, Día 3, ficha cogida y rueda | FALLO reproducido | Plantó el lanzaguisantes |
+| Día 5 (cinta), ficha cogida y rueda; luego clic | PASS | La rueda no planta; el clic sí |
+| Día 4 (con selector), girasol cogido y rueda; luego clic | PASS | Soles 50 -> 50 con la rueda, 0 tras el clic |
+| Rueda en el selector de plantas y en el mapa | PASS | Siguen desplazando |
+| Nivel 4 saltado con el menú, tras reiniciar | PASS | Seguía ganado y el 5 abierto |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
+| Mando real; 8.8.1 | NO PROBADO | |

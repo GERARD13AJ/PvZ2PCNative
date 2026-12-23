@@ -10,6 +10,8 @@ extern "C" {
 
 int pvz2_level_tools_supported(void); /* 0: other game version, or its code differs */
 int pvz2_level_tools_in_level(void);
+/* 1 while the lawn takes the touches: a scroll gesture there would plant. */
+int pvz2_level_tools_on_lawn(void);
 
 /* Switches; all off at every start. */
 enum { PVZ2_TOOL_ONE_HIT = 0, PVZ2_TOOL_SUN, PVZ2_TOOL_NO_RECHARGE, PVZ2_TOOL_FREE_PLANTS, PVZ2_TOOL_COUNT };
