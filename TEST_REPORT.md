@@ -2037,3 +2037,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instrucciones de los ganchos nuevos | PASS | 5 de 5 iguales en `libPVZ2.so` 13.5.2 |
 | Causa de la música doble | PASS | registro del usuario: `Play_Music_World result=OK` al entrar en el nivel |
 | Pantalla de elegir, una sola música, cámara, chiles y tamaños dentro del juego | NOT TESTED | lo prueba el usuario |
+
+## M0.8.83 — 2026-12-23
+| Check | Result | Evidence |
+|---|---|---|
+| Motor x64 Release | PASS | `comp.sh`, código 0 |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones, 0 fallos |
+| Datos y paquete de Los orígenes | PASS | `build_last_world.py`, código 0 |
+| Instrucciones de los ganchos de la cámara | PASS | 4 de 4 iguales en `libPVZ2.so` 13.5.2 |
+| Los seis dibujos en la vista final de la calle | PASS | mirados fuera del juego, sin estirar |
+| Viaje de la cámara dentro del juego | NOT TESTED | lo prueba el usuario |

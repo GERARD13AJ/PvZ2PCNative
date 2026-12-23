@@ -66,11 +66,12 @@ constexpr std::uint32_t kChileHolderVa = 0x2a0ff80, kHolderName = 0xc, kHolderId
 constexpr std::uint32_t kDifficulty = 0x18, kPlaces = 0x14, kScorched = 6;
 /* A leftover of the UI editor that no screen uses; the overlay repaints it. */
 constexpr char kSparePicture[] = "IMAGE_UI_UNITYDEFAULTS_BORDER";
-constexpr std::uint32_t kAppVa = 0x2a34944, kAppSize = 0x48, kAppBoard = 0x5c4, kBoardZoom = 0x354;
+constexpr std::uint32_t kAppVa = 0x2a34944, kAppSize = 0x48, kAppBoard = 0x5c4, kBoardZoom = 0x354, kBoardStreet = 0x36c;
 constexpr float kGameZoom = 1.2f;
 /* In a 768 pixel high lawn picture: where its middle part starts, the first
  * column that is not made up, and the grid's top and height. */
 constexpr float kMiddle = 278.f, kEdge = 268.f, kGridTop = 205.f, kGridHeight = 486.4f;
+constexpr float kStreetEnd = 1699.f; /* where the first game's picture ends: its camera stops there */
 constexpr float kMaxZoom = 1.43f, kSpaceAbove = 0.545f; /* 1.43: windows up to 1.92 wide per high */
 constexpr float kUsualZoom = 1.33f, kMostAbove = 0.75f; /* closer than it, the first lane keeps its room under the edge */
 constexpr float kRoofTop = 0.068f, kRoofHeight = 0.93f, kRoofRight = 1302.f; /* where the part seen while playing ends */
@@ -198,7 +199,7 @@ bool supported();
 
 /* Brings the camera closer in our levels. The game sets its zoom once per
  * board; a value of ours stays, a fresh board has the game's again. */
-void camera() {
+void closer() {
     std::uint32_t app = 0, board = 0;
     std::int32_t size[2] = {};
     float zoom[3] = {};
@@ -220,6 +221,28 @@ void camera() {
     const float ours[3] = {k, (x - k * scroll) / (1 - k), y / (1 - k)};
     if (write(board + kBoardZoom, ours, sizeof(ours)))
         pvz2_event_log_printf("MODS", "lawn_camera", "zoom=%.4f x=%.1f y=%.1f screen=%dx%d", ours[0], ours[1], ours[2], size[0], size[1]);
+}
+
+/* How far the camera goes to the right to show the street (screen pixels from the middle
+ * picture's left side to the screen's): the game goes on to the end of a wider picture. */
+std::int32_t street(std::int32_t games) {
+    std::uint32_t app = 0, board = 0;
+    std::int32_t size[2] = {};
+    float zoom[3] = {};
+    if (!g_close || !supported() || !read(so() + kAppVa, &app, 4) || !read(app + kAppBoard, &board, 4) || board == 0) return games;
+    if (!read(board + kBoardZoom, zoom, sizeof(zoom)) || !read(app + kAppSize, size, sizeof(size)) || size[0] < 100 || size[1] < 100 || zoom[0] < 0.5f) return games;
+    const float s = (float)size[1] / 768.f, right = ((float)size[0] - (1 - zoom[0]) * zoom[1]) / zoom[0];
+    const auto ours = (std::int32_t)((kStreetEnd - kMiddle) * s - right);
+    return std::min(games, ours);
+}
+
+void camera() {
+    closer();
+    std::uint32_t app = 0, board = 0;
+    std::int32_t now = 0;
+    if (!g_close || !supported() || !read(so() + kAppVa, &app, 4) || !read(app + kAppBoard, &board, 4) || board == 0 || !read(board + kBoardStreet, &now, 4)) return;
+    const std::int32_t ours = street(now);
+    if (ours < now && write(board + kBoardStreet, &ours, 4)) pvz2_event_log_printf("MODS", "lawn_camera", "street=%d games=%d", ours, now);
 }
 
 bool supported() {
@@ -499,6 +522,11 @@ extern "C" void pvz2_extra_world_on_level(const char *name) {
     const auto fog = g_fog_levels.find(name);
     g_fog_columns = fog == g_fog_levels.end() ? 0 : fog->second;
     g_fog_restart = true;
+}
+
+extern "C" int pvz2_extra_world_street(int games) {
+    closer();                                      /* the first trip may start before the first tick */
+    return street(games);
 }
 
 extern "C" void pvz2_extra_world_tick(void) {

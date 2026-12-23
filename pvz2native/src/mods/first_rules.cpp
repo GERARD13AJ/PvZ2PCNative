@@ -15,11 +15,14 @@
  *   levels is open those already met are asked for as its peashooter, and the game's own screen for
  *   choosing plants offers them beside the player's. The save itself is not touched. Its older grid
  *   compares numbers instead: the type is at r4 by 0xc806a4 and what is owned at r3 by 0xc806bc.
+ * - 0xd0d0e4 says from where to where the camera goes; how far the street is, board+0x36c, is just
+ *   read at r1 by 0xd0d154 and 0xd0d15c and at r0 by 0xd0d188, and by 0xd0d3a4 at r1 by 0xd0d604 (see extra_world).
  * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is.
  * - 0x1405014 says if a zombie can eat a lily pad: never on dry land. By 0x14050dc r8 says if
  *   its cell is under water, and then only what stands on it is eaten before. 0x1404f08 asks the
  *   same, at r6 by 0x1404f84. */
 #include <pvz2native/mods/first_rules.h>
+#include <pvz2native/mods/extra_world.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -41,13 +44,14 @@ namespace {
 constexpr const char *kVersion = "13.5.2-row-arm32";
 struct Word { std::uint32_t va, value; };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned };
+enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned, kStreetA, kStreetB, kStreetC, kStreetD };
 constexpr Hook kHooks[] = {{0, 0, false}, {0xccb004, 1, false}, {0xccb524, 10, false}, {0xccb1d0, 4, true}, {0xe266ec, 1, true}, {0x1070b60, 0, true}, {0x14050dc, 8, true}, {0x1404f84, 6, true},
-                            {0x1aa1f00, 0, false}, {0x1aa1f08, 1, true}, {0xc806a4, 4, false}, {0xc806bc, 3, true}};
+                            {0x1aa1f00, 0, false}, {0x1aa1f08, 1, true}, {0xc806a4, 4, false}, {0xc806bc, 3, true},
+                            {0xd0d154, 1, true}, {0xd0d15c, 1, true}, {0xd0d188, 0, true}, {0xd0d604, 1, true}};
 constexpr Word kCode[] = {{0xccb004, 0xe92d4ff0}, {0xccb520, 0xeb4b9f97}, {0xccb524, 0xe5970000}, {0xccb1d0, 0xe59d0020}, {0xccb1e8, 0x01a00004},
                           {0xe266e8, 0xe08f1001}, {0x1070b5c, 0xe12fff32}, {0x1070b60, 0xe5967064}, {0x1070b64, 0xe3500000},
                           {0x14050dc, 0xe3580000}, {0x14050e0, 0x0a000003}, {0x1404f84, 0xe3560000}, {0x1404f88, 0x0a000006},
-                          {0x1aa1f00, 0xe1a04000}, {0x1aa1f08, 0xe1a05001}, {0x1aa0888, 0xe5951140}, {0xc806a4, 0xe5941010}, {0xc806bc, 0xe1530001}};
+                          {0x1aa1f00, 0xe1a04000}, {0x1aa1f08, 0xe1a05001}, {0x1aa0888, 0xe5951140}, {0xc806a4, 0xe5941010}, {0xc806bc, 0xe1530001}, {0xd0d150, 0xe597136c}, {0xd0d158, 0xe597136c}, {0xd0d184, 0xe597036c}, {0xd0d600, 0xe595136c}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantKind = 0x64, kPlantCell = 0x98, kPotBody = 0x2928818, kPotType = 0x29329d8,
                         kOwner = 0xc, kNewVa = 0x2896d80, kNeedsLilyPad = 0x22;
 constexpr char kWords[] = "[ADVICE_CLASSIC_NEEDS_POT]";
@@ -205,6 +209,7 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook == kOwned && g_owned != 0 && known(value)) answer = g_owned;
     if (hook == kGridType) g_type = g_ours && known(value + kTypeName) ? value : 0;
     if (hook == kGridOwned && g_type != 0) answer = word(g_type + kTypeNumber);
+    if (hook >= kStreetA && hook <= kStreetD && g_ours) answer = (std::uint32_t)pvz2_extra_world_street((std::int32_t)value);
     write(sp - 4, &answer, 4);
 }
 

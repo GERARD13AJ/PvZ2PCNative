@@ -36,6 +36,8 @@ void pvz2_extra_world_blow_fog(void);
 /* The game opened levels/<name>.rton: textures/camera.txt lists the ones with a
  * lawn of the first game, which are seen from closer (M0.8.77). */
 void pvz2_extra_world_on_level(const char *name);
+/* How far the camera goes to show the street, from what the game would do (M0.8.83). */
+int pvz2_extra_world_street(int games);
 
 #ifdef __cplusplus
 }

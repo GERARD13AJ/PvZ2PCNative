@@ -2151,3 +2151,9 @@ Compilado; **pendiente de que lo pruebe el usuario**.
 - **Chiles.** El juego hacía sitio para seis con dificultad 6; se escriben cinco sitios ([sp+0x14]).
 - **Tamaños.** Zombis, plantas y cortacéspedes iban a 1.34; las casillas del primer juego miden 100 de alto y aquí 152: escala 1.52.
 - La baldosa verde de la calle es del dibujo original del primer juego (`background1`): se queda.
+
+## M0.8.83 — Los orígenes: la calle sin estirar — 2026-12-23
+Compilado; **pendiente de que lo pruebe el usuario**.
+- El usuario vio la calle «distorsionada a la parte de abajo y al final». Causa: `last_world_lawns.py` estiraba la calle para llenar los 1975 píxeles del césped de PvZ 2 y ponía una acera cruzándola por debajo.
+- Ahora el dibujo del primer juego va a su tamaño, y la cámara se para donde acaba (columna 1699), como en el primer juego. El sitio de la calle es tablero+0x36c; se corrige en el campo y donde el juego lo lee al empezar el viaje (0xd0d154, 0xd0d15c, 0xd0d188, 0xd0d604).
+- Bajo el dibujo, la carretera, el bordillo y las rayas continúan rectos; en la piscina, la valla y la hierba. Vale para día, noche, piscina, niebla, tejado y jefe.

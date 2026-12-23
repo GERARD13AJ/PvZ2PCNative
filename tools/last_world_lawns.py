@@ -4,8 +4,8 @@ A PvZ 2 lawn is three pictures side by side, 1975x768, with 82x97 cells from
 (534, 205). The first game's are 1400x600 with 80x100 cells (85 on the roof and
 around the pool), so the grid is fitted cell by cell. The house and everything
 above and below keep the grid's own scale: the engine brings the camera closer
-(extra_world.cpp) until the picture fills the screen. Only the street, seen
-while the level opens, is widened, more the further it is.
+(extra_world.cpp) until the picture fills the screen, and stops where the first
+game's picture ends when it shows the street.
 """
 from __future__ import annotations
 
@@ -40,12 +40,6 @@ def pool(pak, name: str) -> Image.Image:
     return out
 
 
-def curve(t: np.ndarray, near: float, depth: float, source: float) -> np.ndarray:
-    """Distance from the grid: `near` source pixels per pixel beside it, all of `source` at `depth`."""
-    p = max(1.0, near * depth / source)
-    return source * (1 - (1 - np.clip(t / depth, 0, 1)) ** p)
-
-
 def pavement(pak, night: bool, width: int) -> Image.Image:
     """More of the first game's own pavement, for the strip the wider screen shows below its picture:
     the path beside the street, turned a quarter."""
@@ -59,20 +53,43 @@ def pavement(pak, night: bool, width: int) -> Image.Image:
     return out
 
 
+# Where what is beyond the pavement starts, and how much its lines lean to the right per row down, at the bottom.
+BEYOND = {"day": (1102, ((1102, 0.08), (1250, 0.2), (1318, 0.28), (1400, 0.3))), "pool": (1070, ((1070, 0.0), (1400, 0.0)))}
+
+
+def longer(pak, src: Image.Image, kind: str) -> Image.Image:
+    """The picture with 60 rows more: pavement before the street, and the street (or the field) going on."""
+    below = pavement(pak, kind in ("night", "fog"), src.width)
+    w, h = src.size
+    out = Image.new("RGB", (w, h + 60))
+    out.paste(src, (0, 0))
+    out.paste(below.crop((0, 0, w, 60)), (0, h))
+    a, new = np.asarray(src).astype(np.float32), np.asarray(out).astype(np.float32)
+    start, lean = BEYOND["pool" if kind in ("pool", "fog") else "day"]
+    x = np.arange(start, w)
+    slope = np.interp(x, *zip(*lean))
+    for t in range(60):                            # its own mirror, moved so that every line goes on straight
+        at = x - slope * (2 * t + 1)
+        if kind in ("pool", "fog"):                # not the ladders: the grass beside them
+            at = np.where((x > 1096) & (x < 1234), 1234 + 36 - np.abs((x - 1234) % 72 - 36), at)
+        keep = x >= start + slope[0] * t
+        at = np.clip(at, 0, w - 1.001)
+        i, f = at.astype(int), (at % 1)[:, None]
+        row = a[h - 1 - t]
+        new[h + t, x[keep]] = (row[i] * (1 - f) + row[i + 1] * f)[keep]
+    return Image.fromarray(new.clip(0, 255).astype(np.uint8), "RGB")
+
+
 def lawn(pak, kind: str, scale: int) -> Image.Image:
     name, top, row, slope, _, _ = LAWNS[kind]
     src = pool(pak, name) if kind in ("pool", "fog") else pak.image(f"images/{name}.jpg").convert("RGB")
     if not slope:
-        below = pavement(pak, kind in ("night", "fog"), src.width)
-        longer = Image.new("RGB", (src.width, src.height + below.height))
-        longer.paste(src, (0, 0))
-        longer.paste(below, (0, src.height))
-        src = longer
+        src = longer(pak, src, kind)
     a = np.asarray(src).astype(np.float32)
     h, w = a.shape[:2]
     x, y = (np.arange(W * scale) + 0.5) / scale, (np.arange(H * scale) + 0.5) / scale
-    right, across, down = X0 + 9 * CELL_W, 80 / CELL_W, row / CELL_H
-    sx = np.where(x > right, 980 + curve(x - right, across, W - right, w - 981), 260 + (x - X0) * across)
+    across, down = 80 / CELL_W, row / CELL_H
+    sx = 260 + (x - X0) * across
     shade = np.clip(1 + np.where(slope, 0, sx) / 40, 0, 1)[None, :, None]  # past the picture, dark: only screens wider than 16:9
     sy = top + (y - Y0) * down + (ROOF_UP if slope else 0)
     gx, gy = np.meshgrid(sx, sy)
