@@ -1966,3 +1966,21 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Cerrar y volver a abrir: 4/5 y día 5 abierto | PASS | |
 | `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
 | Atlas de 1536, partida al quitar el mundo, dificultad real de los niveles, 8.8.1 con este motor | NO PROBADO | |
+
+## M0.8.77 — «Los orígenes» — 2026-12-23 (copia desechable, 13.5.2, 1365x768)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Nombre, 1 chile de 5, 32 días en la ficha y en el mapa | PASS | La ficha «Este mundo contiene» sale sin plantas |
+| Días 1, 3, 5, 6, 16, 21, 27 y 32: entran y se juegan | PASS | Un día de cada escenario; 5 y 6 ganados con «Saltar nivel», no plantando |
+| Los otros 24 días | NO PROBADO | Salen del mismo generador |
+| Los 9 zombis del primer juego | PASS parcial | Vistos juntos; no se comprobó el lanzamiento del diablillo ni periódico y futbolista |
+| Cámara: jardín sin deformar y sin casa repetida | PASS | Solo en 16:9 |
+| Zona infinita: aparece, se abre, Dave habla, cartas, nivel 1 y pantalla del 2 | PASS | Nivel 1 ganado con «Saltar nivel»; se abrió tras el día 6 en una variante de prueba |
+| Zona infinita: abrirse al ganar el día 16 | NO PROBADO | Mismo mecanismo que la variante |
+| Zona infinita: salir y volver a entrar | PASS | |
+| Jefe, día 32 | PASS parcial | Aparece el Zomboss del 2; no se jugó hasta vencerlo. Una silueta blanca de zombi sin explicar |
+| `length_error` (el fallo de la pantalla blanca) | PASS | 0 en todas las partidas de esta tanda |
+| Archivos entregados en `PROBAR_GRIETA`, con la partida desechable | PASS | Arranca, abre el mapa y el día 3; la partida de la carpeta, misma huella antes y después |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
+| `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` | PASS | ALL PASS |
+| Otros idiomas, 4:3 y 16:10, dificultad real, 8.8.1 con este motor | NO PROBADO | En otro idioma la zona infinita se quedaría en la mesa de cartas |

@@ -6,14 +6,23 @@
  * Difficulty, [sp+0x14] the number of places (never under 5) and r8 the place.
  * The filled chile comes from a static picture holder: name at +0xc, and at
  * +0x10 the id, looked up by the game from that name whenever it is 0. So for
- * our world the holder gets another name, and its own back after the loop. */
+ * our world the holder gets another name, and its own back after the loop. The
+ * five places stay, like in every world: one filled and four silhouettes.
+ *
+ * Camera: the board is drawn, and touches are read, through a zoom at
+ * Board+0x354 (1.2) around the point at +0x358/+0x35c, on top of the scroll at
+ * +0x24. The first game's lawn pictures end nearer the house than PvZ 2's, so
+ * in the levels the overlay names the zoom grows until the picture's own edge
+ * is the screen's: nothing has to be stretched, and everything looks bigger. */
 #include <pvz2native/mods/extra_world.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -41,9 +50,15 @@ constexpr std::uint32_t kLoopEndVa = 0xd613c8;   /* after it, or without it */
 constexpr std::uint32_t kLookUpVa = 0x751dc4;    /* the holder's id, from its name if 0 */
 constexpr std::uint32_t kNewVa = 0x2896d80;      /* operator new */
 constexpr std::uint32_t kChileHolderVa = 0x2a0ff80, kHolderName = 0xc, kHolderId = 0x10;
-constexpr std::uint32_t kPlaces = 0x14, kDifficulty = 0x18, kScorched = 6;
+constexpr std::uint32_t kDifficulty = 0x18, kScorched = 6;
 /* A leftover of the UI editor that no screen uses; the overlay repaints it. */
 constexpr char kSparePicture[] = "IMAGE_UI_UNITYDEFAULTS_BORDER";
+constexpr std::uint32_t kAppVa = 0x2a34944, kAppSize = 0x48, kAppBoard = 0x5c4, kBoardZoom = 0x354;
+constexpr float kGameZoom = 1.2f;
+/* In a 768 pixel high lawn picture: where its middle part starts, the first
+ * column that is not made up, and the grid's top and height. */
+constexpr float kMiddle = 278.f, kEdge = 268.f, kGridTop = 205.f, kGridHeight = 486.4f;
+constexpr float kMaxZoom = 1.33f, kSpaceAbove = 0.545f;
 struct Word { std::uint32_t va, value; };
 constexpr Word kCode[] = {{0xd6134c, 0xe1500008}, {0xd612e8, 0xe1500008}, {kLookUpVa, 0xe92d4bf0},
                           {0x751dd8, 0xe2815010}, {0x751e00, 0xe594900c}};
@@ -69,6 +84,8 @@ bool g_loaded = false, g_scorch_art = false;
 struct Picture { std::uint32_t name, id[2]; }; /* as in the holder, from +0xc */
 Picture g_red{}, g_black{};
 bool g_swapped = false;
+std::set<std::string> g_close_levels; /* levels/<name>.rton files of the overlay with a first game lawn */
+std::atomic<bool> g_close{false};
 int g_black_state = 0; /* 0 not made, 1 ready, -1 refused */
 
 const pvz2_elf_image_t *image() { return pvz2native::runtime::g_image; }
@@ -113,7 +130,34 @@ void load_patches() {
         stbi_image_free(px);
         g_patches.push_back(std::move(p));
     }
+    std::ifstream levels(dir + "/textures/camera.txt");
+    while (std::getline(levels, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (!line.empty() && line[0] != '#') g_close_levels.insert(line);
+    }
     if (!g_patches.empty()) std::printf("pvz2: [extraworld] %zu picture patches\n", g_patches.size());
+}
+
+bool supported();
+
+/* Brings the camera closer in our levels. The game sets its zoom once per
+ * board; a value of ours stays, a fresh board has the game's again. */
+void camera() {
+    std::uint32_t app = 0, board = 0;
+    std::int32_t size[2] = {};
+    float zoom[3] = {};
+    if (!g_close || !supported() || !read(so() + kAppVa, &app, 4) || !read(app + kAppBoard, &board, 4) || board == 0) return;
+    if (!read(board + kBoardZoom, zoom, sizeof(zoom)) || zoom[0] != kGameZoom || !read(app + kAppSize, size, sizeof(size))) return;
+    if (size[0] < 100 || size[1] < 100) return;
+    const float w = (float)size[0], h = (float)size[1], s = h / 768.f;
+    const float scroll = w - 1024.f * s - kMiddle * s;       /* while playing, from the picture's left */
+    const float right = (w - (zoom[0] * scroll + (1 - zoom[0]) * zoom[1])) / zoom[0]; /* last column on screen */
+    const float k = std::min(kMaxZoom, w / (right - kEdge * s));
+    if (!(k > zoom[0] + 0.005f)) return;                     /* a narrow screen does not show the edge */
+    const float x = w - k * right, y = (h - kGridHeight * s * k) * kSpaceAbove - kGridTop * s * k;
+    const float ours[3] = {k, (x - k * scroll) / (1 - k), y / (1 - k)};
+    if (write(board + kBoardZoom, ours, sizeof(ours)))
+        pvz2_event_log_printf("MODS", "lawn_camera", "zoom=%.4f x=%.1f y=%.1f screen=%dx%d", ours[0], ours[1], ours[2], size[0], size[1]);
 }
 
 bool supported() {
@@ -212,10 +256,15 @@ extern "C" void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned i
     g_swapped = true;
     const std::uint32_t one = 1;
     write(sp + kDifficulty, &one, 4);
-    write(sp + kPlaces, &one, 4);
+}
+
+extern "C" void pvz2_extra_world_on_level(const char *name) {
+    if (!g_loaded) load_patches();
+    g_close = g_close_levels.count(name) != 0;
 }
 
 extern "C" void pvz2_extra_world_tick(void) {
+    camera();
     if (g_black_state != 0 || !g_scorch_art || !supported()) return;
     g_black_state = -1;
     g_black.name = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kSparePicture), 0);

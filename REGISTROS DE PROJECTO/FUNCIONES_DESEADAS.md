@@ -271,7 +271,7 @@ Se juega el Día 7 en 13.5.2 con el código original; interruptor en el launcher
 serie. Falta comprobar una victoria y los Días 16 y 23. Detalle en IMPLEMENTATION_LOG.md.
 
 ## Idea del usuario 2026-12-23 — el último mundo (portal al primer juego)
-**Estado (2026-12-23, M0.8.76): el mundo existe, se entra y se guarda. Falta lo de «Siguiente», abajo.**
+**Estado (2026-12-23, M0.8.77): se llama «Los orígenes», con 32 días y zona infinita. Falta lo de «Siguiente», al final.**
 
 Lo que pidió:
 - **Historia:** al terminar el 2 hay un *glitch* en la historia, de tanto ir y volver en los viajes. Se abre un portal al
@@ -321,3 +321,10 @@ gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_I
 - Hecho: isla, chile, textos, 4 niveles y jefe. Detalle en IMPLEMENTATION_LOG.md (M0.8.76).
 - Siguiente: césped, plantas y zombis con el dibujo del 1; el Zomboss del 1; plantas superpotentes solo aquí; llave 11 y regla para
   abrirlo; textos en otros idiomas; interruptor en el launcher.
+
+### «Los orígenes» — 2026-12-23 (M0.8.77)
+- Pedido: ese nombre; 5 huecos con 1 chile; todo con la estética del 1, con sus plantas y zombis originales; tantos niveles como un mundo normal;
+  y una zona infinita a mitad del mundo.
+- Hecho: todo eso, en `D:\PVZ2PC\PROBAR_GRIETA`. Detalle en IMPLEMENTATION_LOG.md (M0.8.77).
+- Siguiente: niebla en los días 21–26 (hay que hacerla, el 2 no tiene); Zomboss y música del 1; textos en otros idiomas; plantas en la ficha del
+  mundo; plantas superpotentes solo aquí; llave 11 y regla para abrirlo; interruptor en el launcher.

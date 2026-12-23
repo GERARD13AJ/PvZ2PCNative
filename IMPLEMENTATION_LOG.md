@@ -2087,3 +2087,23 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - `tools/build_last_world.py` + `tools/last_world_art.py`: generan mapa, textos en español, 4 niveles de cinta, el jefe y los dibujos a
   partir del OBB y del `main.pak` del primer juego **del propio usuario**. El arte resultante no entra en Git ni en ninguna versión publicada.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `a4c84057ed45747544493d464f3af78982975c01b16d4e49feb1347042b2e540`.
+
+## M0.8.77 — «Los orígenes»: 32 días, zona infinita y arte del primer juego — 2026-12-23
+- **Nombre y chiles:** «La grieta» pasa a «Los orígenes»; 1 chile negro y 4 huecos, como los demás mundos.
+- **Paquete propio** (`tools/rsb_patch.py`, `last_world_package.py`): copia privada del OBB (`origenes.obb`) con 9 zombis, 22 plantas y 6 jardines
+  nuevos, hechos con los dibujos de la copia del usuario del primer juego. El original no se toca. El juego lee `PROPERTIES\RESOURCES.RTON`;
+  se escriben los dos manifiestos.
+- **32 días:** 1–7 día, 8–14 noche, 15–20 piscina, 21–26 piscina de noche, 27–31 tejado, 32 jefe; gargantuar el 16. Cinta en 8 días.
+  **Sin niebla:** la 13.5.2 no trae ninguna (solo el efecto de una planta), así que 21–26 no esconden a los zombis.
+- **Zona infinita** («Supervivencia: Infinita», se abre al ganar el día 16). Lo que exige el juego, visto en el código y probado:
+  - el fichero del nivel debe llevar `dangerroom` en el nombre; no sobra ninguno, así que se renombra `dark30` (nadie lo usa) a
+    `modern_dangerroom2` en el índice global, el grupo y los manifiestos;
+  - `POPANIM_WORLDMAP_DANGER_NODE_<MUNDO>` y `IMAGE_WORLDMAP_DANGER_LEVEL_<MUNDO>`: sin la primera el mapa se queda bloqueado al abrirla;
+  - el texto `NARRATIVE_DANGER_ROOM_INTRO_<MUNDO>_1`: sin él la mesa de cartas espera para siempre. **Solo está en español.**
+  - `<Mundo>DangerRoomProps` en `propertysheets`: plantas iniciales y excluidas. Las cartas solo reparten plantas que tenga la partida, y las
+    clásicas no se tienen; por eso las 8 van fijas y las cartas dan sol, nutrientes, cortacéspedes y poderes.
+- **Mapa:** el nodo del jefe pide `POPANIM_WORLDMAP_ZOMBOSS_NODE_<MUNDO>`; sin él salía un sol suelto. Se usa el castillo de Tiempos modernos.
+- **Cámara** (`mods/extra_world.cpp`): en los niveles de `textures/camera.txt` el zoom del tablero sube a ~1,33. Quita la franja vacía de la
+  izquierda y agranda el juego sin deformarlo.
+- **Abortos** (`libc_misc.cpp`): al mensaje se le añaden las direcciones de retorno y los textos que hay en la pila (máximo 2 informes).
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `8959af54d51c9bdc5ff28f8c5b5b1251580f72a13bf377f8cb9cb1723dcfd838`.

@@ -562,6 +562,33 @@ void c_m0843_register_atfork(GuestCall &c) { c.set_result(0); }
  * whole point of the call, then let abort() proceed. */
 void c_m0843_set_abort_message(GuestCall &c) {
     c.log("[libc] ABORT MESSAGE: %s", c.cstr(c.arg(0), 512).c_str());
+    /* M0.8.77: who threw. The message alone names no caller, and an uncaught C++
+     * exception leaves the thrower's frames in place, so the same heuristic scan
+     * raise() uses finds it. Only words that follow a BL/BLX are return addresses.
+     * The guest can abort on every frame, hence the limit. */
+    static unsigned reported = 0;
+    if (reported >= 2) return;
+    ++reported;
+    unsigned shown = 0;
+    for (std::uint32_t sp = c.sp(); shown < 40 && sp < c.sp() + 0x1800; sp += 4) {
+        const std::uint32_t w = c.read32(sp), pc = w & ~1u;
+        const pvz2_elf_module_t *m = pvz2_elf_module_for_pc(c.img, pc);
+        if (m == nullptr || pc < m->base + m->text_vaddr + 4 || pc >= m->base + m->text_vaddr + m->text_size) continue;
+        const std::uint32_t before = c.read32(pc - 4);
+        if ((w & 1u) == 0 && (before & 0x0F000000u) != 0x0B000000u && (before & 0x0FFFFFF0u) != 0x012FFF30u) continue;
+        c.log("  [abort] stack +0x%-4x -> %s", sp - c.sp(), where(c, w).c_str());
+        ++shown;
+    }
+    /* ...and what it was working on: texts the same stretch of stack points at. */
+    shown = 0;
+    for (std::uint32_t sp = c.sp(); shown < 24 && sp < c.sp() + 0x700; sp += 4) {
+        const std::uint32_t w = c.read32(sp);
+        if (w < 0x10000u || w >= 0x5f000000u) continue;
+        const std::string text = c.cstr(w, 120);
+        if (text.size() < 8 || text.find_first_not_of(" !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~") != std::string::npos) continue;
+        c.log("  [abort] stack +0x%-4x text \"%s\"", sp - c.sp(), text.c_str());
+        ++shown;
+    }
 }
 /* No terminals: every fd is a file, a socket or nothing. */
 void c_m0843_isatty(GuestCall &c) {

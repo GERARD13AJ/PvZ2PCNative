@@ -20,10 +20,14 @@ void pvz2_texture_patch(int kind, unsigned target, unsigned format, int w, int h
 /* After a piece of the bound texture was uploaded. */
 void pvz2_texture_patch_part(unsigned target, int x, int y, int w, int h, const void *source);
 
-/* Difficulty 6 = one scorched chile instead of five places for red ones. */
+/* Difficulty 6 = one scorched chile in the first of the usual five places. */
 int pvz2_extra_world_hook_at(unsigned va);
 void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned index);
 void pvz2_extra_world_tick(void);
+
+/* The game opened levels/<name>.rton: textures/camera.txt lists the ones with a
+ * lawn of the first game, which are seen from closer (M0.8.77). */
+void pvz2_extra_world_on_level(const char *name);
 
 #ifdef __cplusplus
 }

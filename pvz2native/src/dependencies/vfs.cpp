@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /* Guest path translation -- see vfs.h for why this layer exists at all. */
 
+#include <pvz2native/mods/extra_world.h>
 #include <pvz2native/dependencies/vfs.h>
 
 #include <pvz2native/config.h>
@@ -114,6 +115,8 @@ std::string translate_read(GuestRuntime *rt, const std::string &guest_path) {
     if (at == std::string::npos) return host;
     std::string rel = guest_path.substr(at + sizeof(kHot) - 1);
     while (!rel.empty() && rel.front() == '/') rel.erase(0, 1);
+    if (rel.size() > 12 && rel.compare(0, 7, "levels/") == 0 && rel.compare(rel.size() - 5, 5, ".rton") == 0)
+        pvz2_extra_world_on_level(rel.substr(7, rel.size() - 12).c_str());
     std::string resolved;
     std::uint64_t size = 0;
     if (!resource_overlay::resolve(overlay, rel, &resolved, &size)) return host;
