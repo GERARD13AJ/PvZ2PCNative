@@ -2064,3 +2064,10 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
   nivel siguió hasta que las plantas los mataron.
 - **Arreglo:** tras darlo por limpio sigue quitando los zombis que aparezcan hasta que se cierra el tablero (registro LATE_ZOMBIE).
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `d926e8083f4fe3e8a29f31536127952201066f5a60296521ad2f1cbd7d7c5ceb`.
+
+## 2026-12-23 - Launcher 0.3.11 instalado en este PC (motor M0.8.75), sin publicar
+
+- Causa: el acceso directo del escritorio abria `Launcher\App` 0.3.6 (motor M0.8.64, sin icono) y su icono apuntaba a una carpeta de compilacion que ya no existe.
+- `main.c` se identifica como `M0.8.75 (build m0875)` (seguia diciendo M0.8.71); launcher e instalador pasan a 0.3.11.
+- Dos pruebas del launcher llevaban 0.3.10 escrito como version actual; ahora usan `AppInfo.Version` (`PVZ2_TEST_CURRENT_LAUNCHER` indica el exe si aun no hay paquete).
+- Instalado: `PVZ2PCNative\Launcher\App` (anterior en `App.pre-0.3.11`, `state.json.pre-0.3.11.bak`, `acceso-directo.pre-0.3.11.lnk`) y motor en la carpeta nueva `PVZ2PCNative\JUGAR`, que el launcher encuentra antes que `D:\PVZ2PC\JUGAR` (esa no se toco). Partidas sin tocar.

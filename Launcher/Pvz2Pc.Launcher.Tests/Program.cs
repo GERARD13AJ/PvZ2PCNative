@@ -1146,7 +1146,8 @@ foreach (var (label, text, first, second) in new[]
         GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 9, "alfa"), out string dm1) &&
         dm1.Contains("anterior"), dm1);
     Check("same or newer version is not a downgrade",
-        !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 3, 10, "alfa"), out _) &&
+        SemanticVersion.TryParse(AppInfo.Version + "-alfa", out var installed) &&
+        !GitHubUpdater.IsOlderThanInstalled(installed, out _) &&
         !GitHubUpdater.IsOlderThanInstalled(new SemanticVersion(0, 4, 0, "alfa"), out _), "versions");
 
     string script = GitHubUpdater.BuildInstallerUpdateScript(@"C:\PvZ 2 PC",
@@ -1215,10 +1216,11 @@ foreach (var (label, text, first, second) in new[]
     }
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
 
-    string newerLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.10-alfa\Launcher\PVZ2 PC Native Launcher.exe";
+    string newerLauncher = Environment.GetEnvironmentVariable("PVZ2_TEST_CURRENT_LAUNCHER") ??
+        $@"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_{AppInfo.Version}-alfa\Launcher\PVZ2 PC Native Launcher.exe";
     string olderLauncher = @"D:\PVZ2PC\PUBLICAR\PvZ2PCNative_0.3.9-alfa\Launcher\PVZ2 PC Native Launcher.exe";
     if (File.Exists(newerLauncher))
-        Check("current 0.3.10 launcher is accepted as self-update",
+        Check("current launcher is accepted as self-update",
             LauncherSelfUpdate.IsCompatibleCandidate(newerLauncher, newerLauncher, out string sameReason), sameReason);
     if (File.Exists(olderLauncher))
         Check("older 0.3.9 launcher is rejected as a downgrade",

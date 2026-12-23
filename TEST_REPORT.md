@@ -1946,3 +1946,10 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Zomboss (`zombossmech_modern_future`) en el jardín | PASS parcial | Aparece, ataca e invoca; no se jugó hasta vencerlo |
 | Mundo nuevo en el mapa, llave 11, chile negro, dibujos nuevos | NO PROBADO | |
 | `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
+
+## 2026-12-23 - Launcher 0.3.11 + motor M0.8.75
+
+- Motor (`cmake --build build-win64 --config Release --target pvz2native`): `--controls-selftest` 21/21 y `--worldkeys-selftest` 21/21 PASS. SHA-256 `0701472a5778ae7dc94b818da2ddb2db07154da60947c285c629340a854d4fb7`.
+- `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release`: primero 2 FAIL (version escrita a mano), corregidas; repetido 202 PASS, 0 FAIL.
+- Launcher abierto con el acceso directo: ventana 0.3.11, icono propio, motor M0.8.75 registrado y elegido en `Jugador 1`: PASS.
+- NOT TESTED: boton JUGAR del launcher con este motor (el perfil no tiene partida de 13.5.2).
