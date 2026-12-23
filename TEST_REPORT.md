@@ -1984,3 +1984,19 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones |
 | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` | PASS | ALL PASS |
 | Otros idiomas, 4:3 y 16:10, dificultad real, 8.8.1 con este motor | NO PROBADO | En otro idioma la zona infinita se quedaría en la mesa de cartas |
+
+## M0.8.78 — «Los orígenes» — 2026-12-23 (copia desechable, 13.5.2, 1365x768)
+| Prueba | Resultado | Notas |
+|---|---|---|
+| Jefe, día 32: entrada, saltos, portales, misiles, congelado | PASS | Nivel abierto en el hueco del día 3 |
+| Jefe vencido: se rompe, bolsa, monedas y vuelta al mapa | PASS | Con la vida bajada a 700 por fase solo en la prueba; con la real (13000) NO PROBADO |
+| Jefe: embestida y cada estado de daño por separado | NO PROBADO | |
+| Jefe en las filas de arriba | PASS parcial | La cabeza se sale de la pantalla |
+| Niebla de 3 y 5 columnas; antorcha; día sin niebla después | PASS | 4 columnas NO PROBADO |
+| Nombres nuevos `twister1–32`: mapa, progreso, días 2 y 3, jefe | PASS | Los demás días NO PROBADO con este nombre |
+| Misiones de expansión, abiertas en el juego | NO PROBADO | Comprobado solo que ya no se sustituyen sus archivos |
+| Textos en inglés: mapa, zona infinita, Dave | PASS | fr, de, it y pt-br generados, NO PROBADO en el juego |
+| Archivos entregados en `PROBAR_GRIETA`, con la partida desechable | PASS | Partida de la carpeta: misma huella antes y después |
+| `--controls-selftest` / `--worldkeys-selftest <carpeta>` | PASS | 21 y 21 comprobaciones |
+| `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` | PASS | ALL PASS |
+| Dificultad real, 4:3 y 16:10, 8.8.1 con este motor | NO PROBADO | |

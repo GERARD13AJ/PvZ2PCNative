@@ -21,6 +21,7 @@ Pictures are made here from the user's own two games and never leave the PC.
 from __future__ import annotations
 
 import copy
+import io
 import json
 import sys
 import zlib
@@ -35,6 +36,7 @@ import last_world_art as art  # noqa: E402
 import rton_dump  # noqa: E402
 import rton_write  # noqa: E402
 import last_world_levels as V  # noqa: E402
+import last_world_text as words  # noqa: E402
 from rsb_extract import u32, walk_trie  # noqa: E402
 import struct  # noqa: E402
 
@@ -42,38 +44,23 @@ SCORCHED = 6
 SPARE = "IMAGE_UI_UNITYDEFAULTS_BORDER"  # UI editor leftover; must match extra_world.cpp
 CHILE = "IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_ICON"
 ISLAND = "IMAGE_UI_UNIVERSE_WORLDS_TWISTER"
-TEXT = {
-    "WORLD_NAME_{}": "Los orígenes",
-    "WORLD_PREVIEW_{}_TITLE": "Los orígenes",
-    "WORLD_PREVIEW_DESCRIPTION_{}": "Algo se ha roto en el tiempo. Al otro lado está tu casa... la primera. Las plantas de siempre, los zombis de siempre y el jardín donde empezó todo.",
-    "WORLD_PREVIEW_{}_UNLOCK_DESCRIPTION": "Completa todos los mundos para volver a los orígenes",
-    "WORLD_PREVIEW_{}_HIGHLIGHT_COUNT": str(V.LEVELS),
-    "WORLD_PREVIEW_TEASER_{}": "¡32 días en el primer jardín!\n¡Las plantas y los zombis del primer juego!\n¡Supervivencia: Infinita!",
-    "{}_LEVEL_NAME": "Los orígenes - Día {LEVEL_NUMBER}",
-    "PLAYERS_TRIP_TO_{}": "¡Tu viaje a los orígenes!",
-    "AWARD_SCREEN_WORLDKEY_{}_TITLE": "Llave de los orígenes",
-    "AWARD_SCREEN_WORLDKEY_{}": "Obtuviste acceso a los orígenes.",
-    "AWARD_SCREEN_WORLDTROPHY_{}_TITLE": "Trofeo de los orígenes",
-    "AWARD_SCREEN_WORLDTROPHY_{}": "¡Has vuelto a donde empezó todo!",
-    "{}_DANGER_ROOM_NAME": "Supervivencia: Infinita",
-    "DANGER_ROOM_{}_LEVEL_NAME": "Supervivencia: Infinita - Nivel {LEVEL_NUMBER}",
-    "DANGER_ROOM_{}_TITLE_WELCOME": "¡Te damos la bienvenida a Supervivencia: Infinita!",
-    "ADVICE_DANGER_ROOM_{}_UNLOCKED": "¡Ya disponible Supervivencia: Infinita!",
-    # The first visit waits for these lines: without them the card table never deals.
-    "NARRATIVE_DANGER_ROOM_INTRO_{}_1": "{NPC_ENTER:crazydave}{SAY}¡Hola, vecino! ¡Bienvenido a Supervivencia: Infinita!",
-    "NARRATIVE_DANGER_ROOM_INTRO_{}_2": "{PLAYFUL}¡Es la piscina de siempre, con los zombis de siempre... pero no se acaban NUNCA!",
+CAST = {  # new zombie: (PvZ 2 type it behaves like, changes to its properties, name of its own if any)
+    "classic": ("tutorial", {}, None),
+    "classic_flag": ("tutorial_flag", {}, None),
+    "classic_cone": ("tutorial_armor1", {}, None),
+    "classic_bucket": ("tutorial_armor2", {}, None),
+    "classic_door": ("tutorial_armor2", {"ZombieArmorProps": ["RTID(ClassicDoor@ArmorTypes)"]}, words.DOOR),
+    "classic_football": ("tutorial_armor2", {"ZombieArmorProps": ["RTID(ClassicHelmet@ArmorTypes)"], "Speed": 0.37, "WavePointCost": 700, "Weight": 3500}, words.FOOTBALL),
+    "classic_newspaper": ("modern_newspaper", {}, None),
+    "classic_imp": ("tutorial_imp", {}, None),
+    "classic_gargantuar": ("tutorial_gargantuar", {"ImpType": "classic_imp"}, None),
+    "classic_zomboss": ("zombossmech_modern_future", {}, words.ZOMBOT),
 }
-CAST = {  # new zombie: (PvZ 2 type it behaves like, changes to its properties, name)
-    "classic": ("tutorial", {}, "Zombi"),
-    "classic_flag": ("tutorial_flag", {}, "Zombi abanderado"),
-    "classic_cone": ("tutorial_armor1", {}, "Zombi caracono"),
-    "classic_bucket": ("tutorial_armor2", {}, "Zombi caracubo"),
-    "classic_door": ("tutorial_armor2", {"ZombieArmorProps": ["RTID(ClassicDoor@ArmorTypes)"]}, "Zombi con puerta mosquitera"),
-    "classic_football": ("tutorial_armor2", {"ZombieArmorProps": ["RTID(ClassicHelmet@ArmorTypes)"], "Speed": 0.37, "WavePointCost": 700, "Weight": 3500}, "Zombi de fútbol"),
-    "classic_newspaper": ("modern_newspaper", {}, "Zombi del periódico"),
-    "classic_imp": ("tutorial_imp", {}, "Zombidito"),
-    "classic_gargantuar": ("tutorial_gargantuar", {"ImpType": "classic_imp"}, "Gargantuar"),
-}
+# What the last boss does, in its three stages: the PvZ 2 robot's own actions, but it calls the first game's zombies.
+BOSS = [("ZombossFutureSpawn1", "ClassicBossSpawn1", ["classic", "classic_cone", "classic_newspaper", "classic_flag"]),
+        ("ZombossFutureSpawn2", "ClassicBossSpawn2", ["classic_cone", "classic_bucket", "classic_newspaper", "classic_door"]),
+        ("ZombossFutureSpawn4", "ClassicBossSpawn3", ["classic_cone", "classic_bucket", "classic_door", "classic_football"]),
+        ("ZombossFutureSpawn5", "ClassicBossSpawn4", ["classic_bucket", "classic_door", "classic_football", "classic_gargantuar"])]
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
 
@@ -184,6 +171,10 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         lines.append(f"rgba {zlib.crc32(data):08x} {aw} {ah} {x} {y} chile_{q}.png")
     (folder / "patches.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     # Levels with a lawn of the first game: the engine brings the camera closer in them.
+    fog = pak.image("images/fog.jpg")
+    fog.putalpha(Image.open(io.BytesIO(pak.data("images/fog_.jpg"))).convert("L"))
+    fog.save(folder / "fog.png")
+    (folder / "fog.txt").write_text("# level, columns under fog from the right\n" + "".join(f"{V.FILE[d - 1]} {n}\n" for d, n in V.FOG.items()), encoding="utf-8")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
 
 
@@ -230,7 +221,7 @@ def by_alias(root: dict) -> dict[str, dict]:
 def cast(obb: Obb) -> dict[str, dict]:
     """The game's type lists with the first game's plants and zombies added at the end."""
     from last_world_package import PLANT_GROUP, ZOMBIE_GROUP, pop_of
-    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "armortypes", "planttypes", "plantlevels")}
+    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantlevels")}
     at = {n: by_alias(root) for n, root in out.items()}
 
     def add(where: str, like: str, alias: str, **changes) -> None:
@@ -252,6 +243,12 @@ def cast(obb: Obb) -> dict[str, dict]:
         rest = [g for g in old["ResourceGroups"][1:] if g != "ZombieTutorialImpGroup"] + ([ZOMBIE_GROUP["classic_imp"]] if name == "classic_gargantuar" else [])
         add("zombietypes", like, name, TypeName=name, IntegerID=number, Properties=f"RTID({sheet}@ZombieProperties)", ResourceGroups=[group, *rest],
             PopAnim=pop_of(name), HomeWorld="tutorial")
+    for like, name, zombies in BOSS:
+        add("zombieactions", like, name, SpawnZombieTypes=zombies)
+    stages = next(o for o in out["zombieproperties"]["objects"] if o.get("aliases") == ["ClassicZombossDefault"])["objdata"]["Stages"]
+    for stage, own in zip(stages, (BOSS[:1], BOSS[1:2], BOSS[2:])):
+        stage["Actions"] = [a for a in stage["Actions"] if "Spawn" not in a] + [f"RTID({name}@ZombieActions)" for _, name, _ in own]
+    next(o for o in out["zombietypes"]["objects"] if o.get("aliases") == ["classic_zomboss"])["objdata"].pop("DisplayTypeName", None)
     number = max(o["objdata"].get("IntegerID", 0) for o in out["planttypes"]["objects"] if "objdata" in o)
     for kind, group in PLANT_GROUP.items():
         number += 1
@@ -275,18 +272,19 @@ def main() -> int:
     rift = obb.data("worldmaplist_utility")
     rift["objects"][0]["objdata"]["MapList"] = []  # the closed rift gives its place to the open one
     files["worldmaplist_utility"] = rift
-    strings = obb.data("lawnstrings-es-es")
-    values = strings["objects"][0]["objdata"]["LocStringValues"]
-    present = dict(zip(values[::2], values[1::2]))
-    texts = {name.replace("{}", V.WORLD.upper()): text for name, text in TEXT.items()}
-    texts |= {f"ZOMBIE_{name.upper()}": spec[2] for name, spec in CAST.items()}
     from last_world_package import PLANT_GROUP
-    texts |= {f"CLASSIC_{kind.upper()}": present.get(kind.upper(), kind) for kind in PLANT_GROUP}
-    for name, text in texts.items():
-        if name in present:
-            raise ValueError(f"{name} already exists in the game")
-        values += [name, text]
-    files["lawnstrings-es-es"] = strings
+    for language in words.WORDS:
+        strings = obb.data(f"lawnstrings-{language}")
+        values = strings["objects"][0]["objdata"]["LocStringValues"]
+        present = dict(zip(values[::2], values[1::2]))
+        texts = words.words(language, V.WORLD, V.LEVELS)
+        texts |= {f"ZOMBIE_{name.upper()}": own[language] if own else present[f"ZOMBIE_{like.upper()}"] for name, (like, _, own) in CAST.items()}
+        texts |= {f"CLASSIC_{kind.upper()}": present.get(kind.upper(), kind) for kind in PLANT_GROUP}
+        for name, text in texts.items():
+            if name in present:
+                raise ValueError(f"{name} already exists in the game")
+            values += [name, text]
+        files[f"lawnstrings-{language}"] = strings
     files |= cast(obb)
     kinds = [o["objdata"]["TypeName"] for o in files["planttypes"]["objects"] if "TypeName" in o.get("objdata", {})]
     files["propertysheets"] = V.endless_rules(obb.data("propertysheets"), kinds)

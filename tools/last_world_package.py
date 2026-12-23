@@ -10,6 +10,7 @@ from pathlib import Path
 from PIL import Image
 
 import last_world_anim as L
+import last_world_boss
 import last_world_cast as C
 import last_world_lawns
 import last_world_levels as V
@@ -23,7 +24,7 @@ SPARE = ["Free", "Sun", "Ice", "Nuts", "Greens", "Fruit", "Electricity", "Mushro
          "Summernights", "Valenbrainz", "Zcorp"]
 ZOMBIE_GROUP = {"classic": BIRTHDAY, "classic_flag": BIRTHDAY, "classic_cone": BIRTHDAY, "classic_bucket": BIRTHDAY, "classic_gargantuar": "PrizePinataExplosives",
                 "classic_door": "PrizePinataFire", "classic_football": "PrizePinataZomboss", "classic_newspaper": "PrizePinataPremiummint",
-                "classic_imp": "PrizePinataMushrooms"}
+                "classic_imp": "PrizePinataMushrooms", "classic_zomboss": "PrizePinataZcorp"}
 _left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GROUP.values()]
 PLANT_GROUP = dict(zip(C.PLANT, _left))
 MAKE = {"classic_door": lambda pak: C.basic(pak, "door"), "classic_football": C.football, "classic_newspaper": C.newspaper, "classic_imp": C.imp,
@@ -48,6 +49,11 @@ def install(pkg: Package, group: str, anims: dict[str, L.Anim]) -> None:
     """anims: {POPANIM id of that group: animation}."""
     ids = [r["id"] for r in pkg.resources(f"{group}_768") if r["id"].startswith("IMAGE_") and "parent" in r]
     files, taken = {}, 0
+    for n in range(len(ids), sum(len(a.pictures) for a in anims.values())):     # more pictures than the group had
+        ids.append(f"IMAGE_CLASSIC_{group.upper()}_{n}")
+        for q in (768, 1536):
+            like = next(r for r in pkg.resources(f"{group}_{q}") if r["id"] == ids[0])
+            pkg.add(f"{group}_{q}", {**like, "id": ids[-1], "path": f"{like['path']}_{n}"})
     names = {r["id"]: r["path"].lower() for r in pkg.resources(f"{group}_Common")}
     entries = {e[0].lower(): e[0] for e in pkg.original.group(f"{group}_Common")[0]}
     for pop, a in anims.items():
@@ -114,6 +120,9 @@ def build(source: Path, copy: Path, pak) -> None:
     install(pkg, BIRTHDAY, {pop_of("classic"): C.basic(pak), pop_of("classic_flag"): C.basic(pak, "flag")})
     for name, make in MAKE.items():
         install(pkg, ZOMBIE_GROUP[name], {pop_of(name): make(pak)})
+    like = pkg.original.group("ZombieFutureZombossGroup_Common")[0]
+    like = popanim.parse(pkg.file("ZombieFutureZombossGroup_Common", next(e[0] for e in like if e[0].upper().endswith(".PAM"))))
+    install(pkg, ZOMBIE_GROUP["classic_zomboss"], {pop_of("classic_zomboss"): last_world_boss.boss(pak, last_world_boss.model(like))})
     kinds = {o["objdata"]["TypeName"]: o["objdata"] for o in pkg.original.data("planttypes")["objects"] if "TypeName" in o.get("objdata", {})}
     plants = {}
     for kind, group in PLANT_GROUP.items():
@@ -130,6 +139,6 @@ def build(source: Path, copy: Path, pak) -> None:
         group = "WorldMap_Modern_" + group
         same = next(r for r in pkg.resources(group) if r["id"] == kind + "MODERN")
         pkg.add(group, {**same, "id": kind + V.WORLD.upper()})
-    pkg.rename("Packages", *(f"PACKAGES\\LEVELS\\{n}.RTON".upper() for n in (V.ENDLESS_SPARE, V.ENDLESS)))
+    pkg.rename("Packages", {f"PACKAGES\\LEVELS\\{old}.RTON".upper(): f"PACKAGES\\LEVELS\\{new}.RTON".upper() for old, new in zip([*V.SPARE, V.ENDLESS_SPARE], [*V.FILE, V.ENDLESS])})
     pkg.close()
-    print(f"{len(MAKE) + 4} zombies, {len(plants)} plants and {len(last_world_lawns.LAWNS)} lawns in {copy}")
+    print(f"{len(MAKE) + 5} zombies, {len(plants)} plants and {len(last_world_lawns.LAWNS)} lawns in {copy}")

@@ -172,24 +172,25 @@ class Package:
         self._put(self.end, body)
         self.end += len(body)
 
-    def rename(self, group: str, old: str, new: str) -> None:
-        """Give a file of a group that is not replaced another name (upper case path)."""
+    def rename(self, group: str, changes: dict[str, str]) -> None:
+        """Give files of a group that is not replaced other names (upper case paths, old to new)."""
         _, _, offset, header = self.original.group(group)
         row = self.rows[group.lower()] * self.original.stride
         self.original.f.seek(offset)
         body = bytearray(self.original.f.read(u32(self.original.info, row + 0x84)))
-        lists, names = u32(header, 0x48), u32(header, 0x4C)
-        body[names:names + lists] = rename(bytes(body[names:names + lists]), old, new)
-        self.index = rename(self.index, old, new)
+        lists, at = u32(header, 0x48), u32(header, 0x4C)
+        records = {r["path"].upper(): r for r in self.resources(group)}
+        for old, new in changes.items():
+            body[at:at + lists] = rename(bytes(body[at:at + lists]), old, new)
+            self.index = rename(self.index, old, new)
+            path, ident = new.lower(), "RESFILE_" + new.rsplit(".", 1)[0].replace("\\", "_")
+            self.renamed[records[old]["id"]] = {"id": ident, "path": path}
+            records[old].update(id=ident, path=path)
         self._put(self.names[0], self.index)
         self._put(self.table + row + 0x80, struct.pack("<I", self.end))
         body = pad(bytes(body))
         self._put(self.end, body)
         self.end += len(body)
-        path, ident = new.lower(), "RESFILE_" + new.rsplit(".", 1)[0].replace("\\", "_")
-        record = next(r for r in self.resources(group) if r["path"].upper() == old)
-        self.renamed[record["id"]] = {"id": ident, "path": path}
-        record.update(id=ident, path=path)
 
     def resources(self, group: str) -> list[dict]:
         """The manifest records of one group, to be changed in place."""

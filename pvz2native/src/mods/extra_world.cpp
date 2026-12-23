@@ -13,15 +13,27 @@
  * Board+0x354 (1.2) around the point at +0x358/+0x35c, on top of the scroll at
  * +0x24. The first game's lawn pictures end nearer the house than PvZ 2's, so
  * in the levels the overlay names the zoom grows until the picture's own edge
- * is the screen's: nothing has to be stretched, and everything looks bigger. */
+ * is the screen's: nothing has to be stretched, and everything looks bigger.
+ *
+ * Fog: 13.5.2 kept the first game's layer for it (RENDER_LAYER_FOG, 600000:
+ * over zombies and shots, under the sun counter and the buttons) but nothing
+ * that uses it. The board is drawn from two sorted lists (0xe34920; an entry
+ * has its function at +0x14 and its layer at +0x18). The first entry past that
+ * layer gets a small guest stub that empties the game's batch and goes on to
+ * the entry's own function; the fog is drawn right after that batch. An entry
+ * has the thing it draws at +0xc: that is how a torchwood is seen, which keeps
+ * the cells beside it clear. */
 #include <pvz2native/mods/extra_world.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <string>
@@ -61,7 +73,13 @@ constexpr float kMiddle = 278.f, kEdge = 268.f, kGridTop = 205.f, kGridHeight = 
 constexpr float kMaxZoom = 1.33f, kSpaceAbove = 0.545f;
 struct Word { std::uint32_t va, value; };
 constexpr Word kCode[] = {{0xd6134c, 0xe1500008}, {0xd612e8, 0xe1500008}, {kLookUpVa, 0xe92d4bf0},
-                          {0x751dd8, 0xe2815010}, {0x751e00, 0xe594900c}};
+                          {0x751dd8, 0xe2815010}, {0x751e00, 0xe594900c}, {0xe34920, 0xe92d4ff0},
+                          {0xe34974, 0xe5942014}, {0xe349f8, 0xe5982014}, {0x217d490, 0xe5848014}};
+constexpr std::uint32_t kBoardDrawVa = 0xe34920, kDrawBVa = 0xe349f8, kDrawAVa = 0xe34974, kFlushVa = 0x217d42c;
+constexpr std::uint32_t kEntryDraw = 0x14, kEntryLayer = 0x18, kFogLayer = 600000, kBoardState = 0x9c, kPlaying = 5;
+constexpr std::uint32_t kEntryOwner = 0xc, kPlantTable = 0x2979b18, kPlantKind = 0x64, kPlantRow = 0x98, kPlantColumn = 0x9c;
+constexpr std::uint32_t kTorchwoodTable = 0x2941ed0;
+constexpr std::uint32_t kDeviceBatch = 0x25e4, kDeviceCount = 0x25f8;
 
 struct Patch {
     int kind, w, h, x, y;
@@ -86,6 +104,21 @@ Picture g_red{}, g_black{};
 bool g_swapped = false;
 std::set<std::string> g_close_levels; /* levels/<name>.rton files of the overlay with a first game lawn */
 std::atomic<bool> g_close{false};
+/* textures/fog.txt: level and columns under fog, from the right. fog.png: eight clouds side by side. */
+std::map<std::string, int> g_fog_levels;
+std::vector<std::uint8_t> g_fog_picture;
+int g_fog_w = 0, g_fog_h = 0;
+GLuint g_fog_texture = 0;
+std::atomic<int> g_fog_columns{0};
+std::atomic<bool> g_fog_restart{false};
+std::uint32_t g_fog_stub = 0;       /* guest code; 0 not made, 1 refused */
+std::uint32_t g_fog_entry = 0;      /* the entry that has the stub now */
+std::uint32_t g_fog_function = 0;   /* and its own function */
+int g_fog_when = 0;                 /* 0 nothing to draw, 1 before the next GL draw, 2 after it */
+bool g_fog_done = false;            /* this time the board is drawn */
+std::chrono::steady_clock::time_point g_fog_since, g_fog_last;
+bool g_fog_light[5][9] = {};        /* a torchwood stands here */
+float g_fog_thick[6][10] = {};      /* 0 clear, 1 whole */
 int g_black_state = 0; /* 0 not made, 1 ready, -1 refused */
 
 const pvz2_elf_image_t *image() { return pvz2native::runtime::g_image; }
@@ -134,6 +167,23 @@ void load_patches() {
     while (std::getline(levels, line)) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (!line.empty() && line[0] != '#') g_close_levels.insert(line);
+    }
+    std::ifstream fog(dir + "/textures/fog.txt");
+    while (std::getline(fog, line)) {
+        std::istringstream s(line);
+        std::string level;
+        int columns = 0;
+        if (s >> level >> columns && level[0] != '#' && columns > 0 && columns <= 9) g_fog_levels[level] = columns;
+    }
+    if (!g_fog_levels.empty()) {
+        int n = 0;
+        stbi_uc *px = stbi_load((dir + "/textures/fog.png").c_str(), &g_fog_w, &g_fog_h, &n, 4);
+        if (px != nullptr && g_fog_w >= 8) g_fog_picture.assign(px, px + (std::size_t)g_fog_w * g_fog_h * 4);
+        else {
+            std::printf("pvz2: [extraworld] fog.png not usable; no fog\n");
+            g_fog_levels.clear();
+        }
+        stbi_image_free(px);
     }
     if (!g_patches.empty()) std::printf("pvz2: [extraworld] %zu picture patches\n", g_patches.size());
 }
@@ -197,7 +247,156 @@ void paint(int kind, unsigned target, unsigned format, int w, int h, std::uint32
     glPixelStorei(GL_UNPACK_ALIGNMENT, align);
 }
 
+bool board_view(std::uint32_t &board, std::int32_t (&size)[2], float (&zoom)[3]) {
+    std::uint32_t app = 0;
+    return read(so() + kAppVa, &app, 4) && read(app + kAppBoard, &board, 4) && board != 0 &&
+           read(board + kBoardZoom, zoom, sizeof(zoom)) && read(app + kAppSize, size, sizeof(size)) && size[0] >= 100 && size[1] >= 100;
+}
+
+/* Clouds on every cell of the last columns, one row more than the lawn, each
+ * getting a little lighter and darker in slow waves; they come in from the
+ * street when the level starts. */
+void draw_fog() {
+    std::uint32_t board = 0;
+    std::int32_t size[2] = {};
+    float zoom[3] = {};
+    if (!board_view(board, size, zoom)) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (g_fog_restart.exchange(false)) {
+        g_fog_since = g_fog_last = now;
+        for (auto &row : g_fog_thick) for (float &v : row) v = 1;
+        pvz2_event_log_printf("MODS", "fog", "columns=%d", g_fog_columns.load());
+    }
+    const float t = std::chrono::duration<float>(now - g_fog_since).count();
+    const float step = std::min(0.1f, std::chrono::duration<float>(now - g_fog_last).count()) / 0.8f;
+    g_fog_last = now;
+    for (int r = 0; r < 6; ++r)
+        for (int c = 0; c < 10; ++c) {
+            bool lit = false;
+            for (int pr = 0; pr < 5; ++pr)
+                for (int pc = 0; pc < 9; ++pc) lit = lit || (g_fog_light[pr][pc] && std::abs(pr - r) <= 1 && std::abs(pc - c) <= 1);
+            g_fog_thick[r][c] = std::clamp(g_fog_thick[r][c] + (lit ? -step : step), 0.f, 1.f);
+        }
+    const float in = std::min(1.f, t / 3.f), away = 420.f * (1 - in) * (1 - in);
+    const float w = (float)size[0], h = (float)size[1], s = h / 768.f, scroll = w - 1024.f * s - kMiddle * s;
+    const auto sx = [&](float p) { return zoom[0] * (p * s - scroll) + (1 - zoom[0]) * zoom[1]; };
+    const auto sy = [&](float p) { return zoom[0] * p * s + (1 - zoom[0]) * zoom[2]; };
+
+    GLint program = 0, vao = 0, buffer = 0, mode = 0, unit = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vao);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &buffer);
+    glGetIntegerv(GL_MATRIX_MODE, &mode);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &unit);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
+    glUseProgram(0);
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glActiveTexture(GL_TEXTURE0);
+    if (g_fog_texture == 0) {
+        GLint align = 4;
+        glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glGenTextures(1, &g_fog_texture);
+        glBindTexture(GL_TEXTURE_2D, g_fog_texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, g_fog_w, g_fog_h, 0, GL_RGBA, GL_UNSIGNED_BYTE, g_fog_picture.data());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+    }
+    glBindTexture(GL_TEXTURE_2D, g_fog_texture);
+    glEnable(GL_TEXTURE_2D);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    for (const GLenum off : {GL_DEPTH_TEST, GL_ALPHA_TEST, GL_CULL_FACE, GL_STENCIL_TEST, GL_LIGHTING, GL_FOG}) glDisable(off);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glOrtho(0, w, h, 0, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glBegin(GL_QUADS);
+    const int columns = g_fog_columns.load();
+    for (int c = 9 - columns; c < 10; ++c)
+        for (int r = 0; r < 6; ++r) {
+            const int look = (c * 5 + r * 3 + c * r) % 8;
+            const float wave = 13 + 4 * std::sin(t * 0.7f + r) + 8 * std::sin(t * 1.25f + c * 2.1f);
+            const float shade = 1 - (look + wave) * 1.5f / 255, blue = 1 - (look + wave) / 255;
+            const float x = 534 + 81.92f * c - 15 + away, y = kGridTop + 97.28f * r - 66;
+            const float x0 = sx(x), x1 = sx(x + 215), y0 = sy(y), y1 = sy(y + 214);
+            const float u0 = look / 8.f + 0.5f / g_fog_w, u1 = (look + 1) / 8.f - 0.5f / g_fog_w;
+            if (g_fog_thick[r][c] <= 0) continue;
+            glColor4f(shade, shade, blue, in * g_fog_thick[r][c]);
+            glTexCoord2f(u0, 0); glVertex2f(x0, y0);
+            glTexCoord2f(u1, 0); glVertex2f(x1, y0);
+            glTexCoord2f(u1, 1); glVertex2f(x1, y1);
+            glTexCoord2f(u0, 1); glVertex2f(x0, y1);
+        }
+    glEnd();
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode((GLenum)mode);
+    glPopClientAttrib();
+    glPopAttrib();
+    glActiveTexture((GLenum)unit);
+    glUseProgram((GLuint)program);
+    glBindVertexArray((GLuint)vao);
+    glBindBuffer(GL_ARRAY_BUFFER, (GLuint)buffer);
+}
+
+/* push {r0,r1,r4,lr}; the device of the graphics empties its batch; pop; go to the word at the end */
+constexpr std::uint32_t kFogStub[] = {0xe92d4013, 0xe5910058, 0xe5900004, 0xe5902000, 0xe5922174,
+                                      0xe12fff32, 0xe8bd4013, 0xe59ff000, 0xe1a00000, 0};
 }  // namespace
+
+extern "C" void pvz2_extra_world_on_draw(int hook, unsigned entry, unsigned graphics) {
+    if (g_fog_columns == 0 || g_fog_stub <= 1) return;
+    if (g_fog_entry != 0) {                       /* the entry's own function back */
+        write(g_fog_entry + kEntryDraw, &g_fog_function, 4);
+        g_fog_entry = 0;
+    }
+    if (hook == 3) {
+        g_fog_done = false;
+        std::memset(g_fog_light, 0, sizeof(g_fog_light));
+        return;
+    }
+    std::uint32_t layer = 0, holder = 0, device = 0, table = 0, flush = 0, count = 0, board = 0, state = 0;
+    std::uint8_t active = 0;
+    std::int32_t size[2];
+    float zoom[3];
+    if (g_fog_done || !read(entry + kEntryLayer, &layer, 4)) return;
+    std::uint32_t owner = 0, owner_table = 0, kind = 0, kind_table = 0, cell[2] = {};
+    if (layer < kFogLayer && read(entry + kEntryOwner, &owner, 4) && (owner & 3) == 0 && read(owner, &owner_table, 4) &&
+        owner_table == so() + kPlantTable && read(owner + kPlantKind, &kind, 4) && read(kind, &kind_table, 4) &&
+        kind_table == so() + kTorchwoodTable && read(owner + kPlantRow, cell, sizeof(cell)) && cell[0] < 5 && cell[1] < 9)
+        g_fog_light[cell[0]][cell[1]] = true;
+    if (layer < kFogLayer || layer > 0x10000000u) return;
+    g_fog_done = true;
+    if (!board_view(board, size, zoom) || !read(board + kBoardState, &state, 4) || state < kPlaying) return;
+    if (!read(graphics + 0x58, &holder, 4) || !read(holder + 4, &device, 4) || !read(device, &table, 4) || !read(table + 0x174, &flush, 4) ||
+        flush != so() + kFlushVa || !read(device + kDeviceBatch, &active, 1) || !read(device + kDeviceCount, &count, 4) ||
+        !read(entry + kEntryDraw, &g_fog_function, 4) || !write(g_fog_stub + sizeof(kFogStub) - 4, &g_fog_function, 4) ||
+        !write(entry + kEntryDraw, &g_fog_stub, 4)) {
+        g_fog_stub = 1;
+        std::printf("pvz2: [extraworld] the game's batch was not where expected; no fog\n");
+        pvz2_event_log_printf("MODS", "fog", "result=REFUSED flush=0x%x", flush - so());
+        return;
+    }
+    g_fog_entry = entry;
+    g_fog_when = active == 1 && count != 0 ? 2 : 1;
+}
+
+extern "C" void pvz2_extra_world_around_draw(int after) {
+    if (g_fog_when != (after ? 2 : 1)) return;
+    g_fog_when = 0;
+    draw_fog();
+}
 
 extern "C" void pvz2_texture_patch(int kind, unsigned target, unsigned format, int w, int h, const void *source,
                                    unsigned bytes) {
@@ -238,7 +437,8 @@ extern "C" void pvz2_texture_patch_part(unsigned target, int x, int y, int w, in
 }
 
 extern "C" int pvz2_extra_world_hook_at(unsigned va) {
-    return (va == kLoopVa || va == kLoopEndVa) && supported() ? (va == kLoopVa ? 1 : 2) : 0;
+    const int hook = va == kLoopVa ? 1 : va == kLoopEndVa ? 2 : va == kBoardDrawVa ? 3 : va == kDrawBVa ? 4 : va == kDrawAVa ? 5 : 0;
+    return hook != 0 && supported() ? hook : 0;
 }
 
 extern "C" void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned index) {
@@ -261,10 +461,20 @@ extern "C" void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned i
 extern "C" void pvz2_extra_world_on_level(const char *name) {
     if (!g_loaded) load_patches();
     g_close = g_close_levels.count(name) != 0;
+    const auto fog = g_fog_levels.find(name);
+    g_fog_columns = fog == g_fog_levels.end() ? 0 : fog->second;
+    g_fog_restart = true;
 }
 
 extern "C" void pvz2_extra_world_tick(void) {
     camera();
+    if (g_fog_columns != 0 && g_fog_stub == 0 && supported()) {
+        g_fog_stub = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kFogStub), 0);
+        if (g_fog_stub == 0 || !write(g_fog_stub, kFogStub, sizeof(kFogStub))) {
+            std::printf("pvz2: [extraworld] no memory for the fog\n");
+            g_fog_stub = 1;
+        }
+    }
     if (g_black_state != 0 || !g_scorch_art || !supported()) return;
     g_black_state = -1;
     g_black.name = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kSparePicture), 0);

@@ -1,0 +1,54 @@
+# Ideas para aprobar (23-12-2026)
+
+Nada de esto está hecho. Dime los números que quieres («1, 4 y 9») o marca la casilla.
+**Esfuerzo:** S = una sesión corta · M = una sesión larga · L = varias sesiones.
+De dónde sale lo que pide la gente: `investigacion/QUE_QUITARON_Y_QUE_PIDEN_2026-12-23.md`.
+
+## Las que haría primero
+- [ ] **1. Niveles de expansión en el mapa.** EA los quitó del mapa en la 7.4.1 y la gente los pide. Comprobado hoy: siguen enteros en la
+  13.5.2 y en la 8.8.1 (Egipto, Piratas, Oeste y Futuro hasta el 35; Jurásico, 42; Moderno, 44). Sería volver a ponerlos en su mundo. **M**
+- [ ] **2. Ganar las plantas del 1 en «Los orígenes»**, con el premio original del juego. Ojo: se guardan en tu partida y saldrían también en
+  los demás mundos. Necesito que decidas si te vale. **M**
+- [ ] **3. Interruptor de «Los orígenes» en el launcher.** Hoy solo funciona en la carpeta de prueba. Generaría los dibujos en el PC de cada
+  uno, desde su propia copia del primer juego. **M**
+- [ ] **4. Música del primer juego** en ese mundo, desde tu copia. Hay que ver cómo meterla en el sonido del 2. **M–L, puede no salir**
+
+## «Los orígenes»
+- [ ] **5. Llave 11 y regla para abrirlo.** Ahora está abierto. Propuesta: se abre al vencer al último Zomboss. **S–M**
+- [ ] **6. Plantas superpotentes, solo ahí.** Lo pediste; falta decidir cuánto. Propuesta: el doble de daño y la mitad de recarga. **M**
+- [ ] **7. La historia:** el fallo en el tiempo y el portal, contado por Dave y Zomboss al entrar, el día 16 y al final. **S–M**
+- [ ] **8. Ataques del Zomboss del 1:** bola de fuego, bola de hielo, caravana y zombis que caen con cuerda. Hoy ataca como el robot del 2. **L**
+- [ ] **9. Planterna y trébol** para la niebla. El trébol ya está en el 2; la planterna habría que hacerla. **M**
+- [ ] **10. Nivel de tormenta** a oscuras con relámpagos, como el 4-10. **M**
+- [ ] **11. Más zombis del 1:** minero, saltador, globo, bailarín, delfín, zambullidor, escalera, catapulta. **S–M cada uno**
+- [ ] **12. Minijuegos, jarrones y «Yo, zombi».** El 2 ya trae jarrones; lo demás es trabajo nuevo. **L**
+- [ ] **13. Dibujos propios del mapa:** ahora usa islas de Tiempos modernos y el castillo del jefe de ese mundo. **M**
+- [ ] **14. Último nivel como guiño al primero del 2.** Tu frase llegó cortada: cuéntame cómo lo imaginas. **S**
+
+## Lo que EA quitó y la gente pide
+- [ ] **15. Modo clásico sin niveles de plantas** (entraron en la 5.7.1). Es la queja más repetida. **M–L**
+- [ ] **16. Música «Ultimate Battle» y la de demostración** (quitadas en la 6.3.1). No las encontré por nombre en la 13.5.2 ni en la 8.8.1:
+  haría falta una versión anterior tuya. **M, puede no salir**
+- [ ] **17. Crear perfiles dentro del juego**, el sistema original (quitado hacia la 7.0.1). Los textos siguen; falta encontrar qué lo esconde. **M**
+- [ ] **18. Mejoras permanentes de la tienda con monedas del juego** (quitadas en la 9.6.1). Sin tocar nada de dinero real. **M**
+- [ ] **19. Egipto difícil**, como antes de la 9.0.1; se podría sacar de la 8.8.1. **M**
+- [ ] **20. Estatuas del gargantuar y de Zomboss** en el mapa (quitadas en la 5.1.1). No están en los paquetes que tenemos. **M, puede no salir**
+- [ ] **21. Epic Quests antiguas.** Quedan misiones sin usar en el paquete; habría que ver cuáles funcionan. **M**
+- [ ] **22. Ficha de Marigold en el almanaque.** Su dibujo sigue en el paquete. **S**
+- [ ] **23. Mapa de 2013 con caminos, puertas y estrellas.** Lo más grande de la lista. **L**
+
+## Comodidad en PC
+- [ ] **24. Plantar varias iguales seguidas** con una tecla pulsada. **S**
+- [ ] **25. Recordar las últimas plantas elegidas.** **S–M**
+- [ ] **26. Ordenar los mundos** por historia o por dificultad. **S**
+- [ ] **27. Más FPS en portátil y arranque más corto.** Necesito un registro de tu portátil. **M–L**
+- [ ] **28. Pantallas 4:3 y 16:10.** Sin probar todavía. **S**
+
+## Remates pendientes
+- [ ] **29.** Rueda del ratón también bloqueada al jugar en la 8.8.1. **S**
+- [ ] **30.** Pantalla de premio del llavero en Egipto, Día 6, y el candado que repite su animación. **S**
+- [ ] **31.** Mummy Memory: comprobar los días 16 y 23. **S**
+
+## Solo tú puedes decidirlo
+- **Publicar la 0.3.11.** No lo hago hasta que me lo digas.
+- **Tu partida de `PROBAR_0.3.11` en el perfil «Jugador 1» del launcher.** Copiarla sustituye lo que haya ahí; haría copia de seguridad antes.

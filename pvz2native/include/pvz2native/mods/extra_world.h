@@ -25,6 +25,12 @@ int pvz2_extra_world_hook_at(unsigned va);
 void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned index);
 void pvz2_extra_world_tick(void);
 
+/* Fog of the first game (M0.8.78) in the levels of textures/fog.txt. on_draw is
+ * called while the board is drawn, sorted by layer, for every thing in it;
+ * around_draw before and after each GL draw. */
+void pvz2_extra_world_on_draw(int hook, unsigned entry, unsigned graphics);
+void pvz2_extra_world_around_draw(int after);
+
 /* The game opened levels/<name>.rton: textures/camera.txt lists the ones with a
  * lawn of the first game, which are seen from closer (M0.8.77). */
 void pvz2_extra_world_on_level(const char *name);

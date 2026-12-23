@@ -2107,3 +2107,18 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
   izquierda y agranda el juego sin deformarlo.
 - **Abortos** (`libc_misc.cpp`): al mensaje se le añaden las direcciones de retorno y los textos que hay en la pila (máximo 2 informes).
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `8959af54d51c9bdc5ff28f8c5b5b1251580f72a13bf377f8cb9cb1723dcfd838`.
+
+## M0.8.78 — «Los orígenes»: Zomboss del primer juego, niebla, seis idiomas y nombres de nivel propios — 2026-12-23
+- **Zomboss** (`tools/last_world_boss.py`, nuevo): monta el robot del primer juego pieza a pieza con las etiquetas, eventos y duración del robot del
+  futuro del 2, al que sustituye. Tipo nuevo `classic_zomboss` (grupo libre `PrizePinataZcorp`). Llama a zombis del primer juego
+  (`ClassicBossSpawn1–4`); conserva caminar, misiles, embestida y 3 fases de 13000 del original. Las capas `Zomboss_Damage_State_*` solo se
+  enseñan con daño, así que la pieza sana va siempre debajo.
+- **Niebla** en los días 21–26 (3 a 5 columnas): `extra_world.cpp` la pinta entre el tablero y los botones; la antorcha abre un claro de 3x3.
+  Se activa con `textures/fog.txt` y `fog.png`; direcciones solo de 13.5.2, con comprobación de instrucciones.
+- **Textos** en es, en, fr, de, it y pt-br (`tools/last_world_text.py`).
+- **Fallo corregido:** los nombres prestados (`modern35–44`, `pirate26–35`, `cowboy26–35`, `future26–27`) **sí se usan**: son las misiones de
+  expansión de `QUESTS.RTON`. Con el mundo activado, esas misiones abrían nuestros niveles. Lo que decía M0.8.76 («ningún mundo los usa») era
+  cierto pero no bastaba. Ahora 32 niveles de prueba internos, que ningún dato ni el motor nombran, se renombran a `twister1–32` en la copia
+  privada (`rsb_patch.rename` cambia varios de una vez). El progreso del mundo se conserva; el juego vuelve una vez a Egipto al abrir.
+- **Hallazgo:** los niveles de expansión siguen completos en 13.5.2 y 8.8.1.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `e1d4d03145328357ff27c509041e3ba3fbf5c9129da3c2e90d09d7e221ac99a2`.

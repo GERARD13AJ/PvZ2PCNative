@@ -328,3 +328,7 @@ gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_I
 - Hecho: todo eso, en `D:\PVZ2PC\PROBAR_GRIETA`. Detalle en IMPLEMENTATION_LOG.md (M0.8.77).
 - Siguiente: niebla en los días 21–26 (hay que hacerla, el 2 no tiene); Zomboss y música del 1; textos en otros idiomas; plantas en la ficha del
   mundo; plantas superpotentes solo aquí; llave 11 y regla para abrirlo; interruptor en el launcher.
+
+### «Los orígenes» — 2026-12-23 (M0.8.78)
+- Hecho: Zomboss del primer juego, niebla en los días 21–26, textos en seis idiomas y nombres de nivel propios.
+- Lo siguiente se elige en `IDEAS_PARA_APROBAR_2026-12-23.md`; nada de esa lista se empieza sin el sí del usuario.

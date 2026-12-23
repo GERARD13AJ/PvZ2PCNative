@@ -13,17 +13,22 @@ from __future__ import annotations
 import random
 
 WORLD = "twister"
-# The game only opens a level whose name its own package has. These ship with 13.5.2
-# and no world uses them, so the hot-package copies replace nothing playable.
-FILE = [f"modern{n}" for n in range(35, 45)] + [f"pirate{n}" for n in range(26, 36)] + [f"cowboy{n}" for n in range(26, 36)] + ["future26", "future27"]
-# The map takes a level for an endless zone by "dangerroom" in its file's name. No spare
-# one ships, so last_world_package renames a file nothing refers to in the private package copy.
+# The game only opens a level whose name its own package has, so last_world_package renames
+# in the private package copy these tests of the makers, which no world, quest or code names.
+# (pirate26, cowboy26, modern35 and the like are not free: they are the expansion quests.)
+FILE = [f"{WORLD}{n}" for n in range(1, 33)]
+SPARE = ["dev\\dark_s3_spawnergiftmystery", "dev\\dark_s2_dark18", "dev\\dark_s2_dark8"] \
+    + [f"archive\\epicquest_zombiescaling_easy_{n:02}" for n in range(2, 10)] + [f"archive\\epicquest_zombiescaling_hard_{n:02}" for n in range(2, 10)] \
+    + ["dev\\jousttest2", "dev\\jousttest3"] + [f"dev\\plantinclusiontest_{n:02}" for n in range(2, 7)] \
+    + [f"dev\\reprise_proto{n}" for n in range(2, 6)] + ["dev\\riftdifficultytest2", "dev\\riftdifficultytest3"]
+# The map takes a level for an endless zone by "dangerroom" in its file's name; it comes from a spare one too.
 ENDLESS, ENDLESS_SPARE = "modern_dangerroom2", "dark30"
 RULES = WORLD.title() + "DangerRoomProps"   # the game puts this name together from the world's
 LEVELS = len(FILE)
 MINI, BOSS = 16, 32
 AREAS = [(7, "day"), (14, "night"), (20, "pool"), (26, "fog"), (31, "roof"), (32, "boss")]
 SUNLESS = ("night", "fog", "boss")
+FOG = {21: 3, 22: 4, 23: 4, 24: 4, 25: 5, 26: 5}  # columns, as in 4-1 to 4-9 of the first game
 NEW = {1: "peashooter sunflower", 2: "cherry_bomb", 3: "wallnut", 4: "potatomine", 5: "snowpea", 6: "chomper", 7: "repeater", 8: "puffshroom",
        9: "fumeshroom", 11: "squash", 13: "twinsunflower", 15: "threepeater", 17: "jalapeno", 18: "spikeweed", 19: "torchwood", 20: "tallnut",
        22: "starfruit", 27: "cabbagepult", 28: "kernelpult", 29: "melonpult", 31: "wintermelon"}
@@ -126,7 +131,7 @@ def level(day: int, the_stage: dict) -> dict:
         head.update(VictoryModule="RTID(ZombossVictoryOutro@LevelModules)", SuppressSunSpawn=True, LoadDefaultMusic=False)
         modules.append("ZombossBattle@CurrentLevel")
         objects.append(obj("ZombossBattleModuleProperties", {"ReservedColumnCount": 2, "ZombossDeathColumn": 5, "ZombossDeathRow": 3,
-                           "ZombossMechType": "zombossmech_modern_future", "ZombossSpawnGridPosition": {"mX": 6, "mY": 3}}, "ZombossBattle"))
+                           "ZombossMechType": "classic_zomboss", "ZombossSpawnGridPosition": {"mX": 6, "mY": 3}}, "ZombossBattle"))
     else:
         modules.append("ZombiesDeadWinCon@LevelModules")
     head["Modules"] = [f"RTID({m})" for m in modules + ["DefaultZombieWinCondition@LevelModules", "NewWaves@CurrentLevel"]]

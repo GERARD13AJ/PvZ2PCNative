@@ -601,7 +601,9 @@ void gl_glDrawArrays(GuestCall &c) {
         }
     }
     log_gl_step(c, "glDrawArrays first,count", (int)c.arg(1), (int)c.arg(2));
+    pvz2_extra_world_around_draw(0);
     glDrawArrays(c.arg(0), c.arg(1), c.arg(2));
+    pvz2_extra_world_around_draw(1);
     if (gl_peek_error_for_draw(c, "glDrawArrays")) dump_draw_state(c);
 
     /* What the composite actually PUT on the window.

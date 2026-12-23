@@ -737,6 +737,10 @@ void extra_world_host(std::uint64_t hook, std::uint64_t sp_r8) {
     pvz2_extra_world_on_difficulty(static_cast<int>(hook), static_cast<unsigned>(sp_r8),
                                    static_cast<unsigned>(sp_r8 >> 32));
 }
+void extra_world_draw_host(std::uint64_t hook, std::uint64_t entry_graphics) {
+    pvz2_extra_world_on_draw(static_cast<int>(hook), static_cast<unsigned>(entry_graphics),
+                             static_cast<unsigned>(entry_graphics >> 32));
+}
 }  // namespace
 
 bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
@@ -751,7 +755,11 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
     }
     if (img != nullptr && !is_thumb) {
         const int hook = pvz2_extra_world_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
-        if (hook != 0) {
+        if (hook >= 3) {
+            using Dynarmic::A32::Reg;
+            ir.CallHostFunction(&extra_world_draw_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
+                                ir.Pack2x32To1x64(ir.GetRegister(hook == 5 ? Reg::R4 : Reg::R8), ir.GetRegister(Reg::R5)));
+        } else if (hook != 0) {
             using Dynarmic::A32::Reg;
             ir.CallHostFunction(&extra_world_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
                                 ir.Pack2x32To1x64(ir.GetRegister(Reg::SP), ir.GetRegister(Reg::R8)));
