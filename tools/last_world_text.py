@@ -63,6 +63,11 @@ FOOTBALL = {"es-es": "Zombi de fútbol", "en-us": "Football Zombie", "fr-fr": "Z
 ZOMBOT = {"es-es": "Zombot del Dr. Zomboss", "en-us": "Dr. Zomboss's Zombot", "fr-fr": "Zombot du Dr Zomboss", "de-de": "Dr. Zomboss' Zombot",
           "it-it": "Zombot del Dr. Zomboss", "pt-br": "Zombot do Dr. Zomboss"}
 
+# Plants of the first game that PvZ 2 never had.
+PLANTS = {"flowerpot": {"es-es": "Maceta", "en-us": "Flower Pot", "fr-fr": "Pot de fleurs", "de-de": "Blumentopf", "it-it": "Vaso di fiori", "pt-br": "Vaso"}}
+NEEDS_POT = {"es-es": "¡Primero planta una maceta!", "en-us": "Plant a flower pot first!", "fr-fr": "Plantez d'abord un pot de fleurs !",
+             "de-de": "Pflanze zuerst einen Blumentopf!", "it-it": "Pianta prima un vaso di fiori!", "pt-br": "Plante um vaso primeiro!"}
+
 
 def words(language: str, world: str, days: int) -> dict[str, str]:
     lines = list(WORDS[language])

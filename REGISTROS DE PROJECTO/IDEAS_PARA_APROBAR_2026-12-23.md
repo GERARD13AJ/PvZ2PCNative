@@ -82,3 +82,13 @@ Las demás ideas de abajo siguen **sin aprobar**. La publicación de la 0.3.11 y
 ## Solo tú puedes decidirlo
 - **Publicar la 0.3.11.** No lo hago hasta que me lo digas.
 - **Tu partida de `PROBAR_0.3.11` en el perfil «Jugador 1» del launcher.** Copiarla sustituye lo que haya ahí; haría copia de seguridad antes.
+
+## Añadido por el usuario (2026-12-23, tarde)
+
+- **El jefe del día 32 tiene que ser el Zomboss del primer juego de verdad**: mismo tamaño (gigante, solo se ven las piernas y baja la
+  cabeza), mismos ataques (bola de fuego y de hielo por un carril, pisotón, caravana, gomas elásticas que roban plantas, zombis que pone
+  con la mano) y solo recibe daño con la cabeza bajada. El tejado, con su cuesta. EN CURSO.
+- **Optimizar para su portátil viejo**: Lenovo ideapad 110 (casi seguro 110-15ISK, tipo 80UD): i3 de 6.ª generación (normalmente
+  i3-6006U, 2 núcleos y 4 hilos a 2,0 GHz), Intel HD 520, 1366x768. RAM y disco exactos sin confirmar. Se mide aquí con el juego limitado
+  a 2 núcleos; la prueba real, en ese portátil. PENDIENTE, después del jefe.
+- «Haz las otras cosas que faltan»: las 9 plantas (con maceta en el tejado), minijuegos y puzles, logros, trofeos y tienda.

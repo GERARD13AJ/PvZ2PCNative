@@ -33,6 +33,9 @@
 #include <pvz2native/mods/first_music.h>
 #include <pvz2native/mods/first_names.h>
 #include <pvz2native/mods/first_pool.h>
+#include <pvz2native/mods/first_boss.h>
+#include <pvz2native/mods/first_roof.h>
+#include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/level_tools.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
@@ -744,6 +747,17 @@ void extra_world_host(std::uint64_t hook, std::uint64_t sp_r8) {
 void extra_world_draw_host(std::uint64_t hook, std::uint64_t entry_graphics) {
     pvz2_extra_world_on_draw(static_cast<int>(hook), static_cast<unsigned>(entry_graphics),
                              static_cast<unsigned>(entry_graphics >> 32));
+    pvz2_first_rules_on_draw(static_cast<int>(hook), static_cast<unsigned>(entry_graphics));
+    pvz2_first_roof_on_draw(static_cast<int>(hook), static_cast<unsigned>(entry_graphics),
+                            static_cast<unsigned>(entry_graphics >> 32));
+    pvz2_first_boss_on_draw(static_cast<int>(hook), static_cast<unsigned>(entry_graphics),
+                            static_cast<unsigned>(entry_graphics >> 32));
+}
+void first_rules_host(std::uint64_t hook, std::uint64_t value_sp) {
+    pvz2_first_rules_on_hook(static_cast<int>(hook), static_cast<unsigned>(value_sp), static_cast<unsigned>(value_sp >> 32));
+}
+void first_roof_host(std::uint64_t point) {
+    pvz2_first_roof_on_touch(static_cast<unsigned>(point));
 }
 void first_pool_host(std::uint64_t hook, std::uint64_t r0_r1, std::uint64_t r4) {
     pvz2_first_pool_on_hook(static_cast<int>(hook), static_cast<unsigned>(r0_r1),
@@ -785,6 +799,10 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
                                 ir.Pack2x32To1x64(ir.GetRegister(Reg::SP), ir.GetRegister(Reg::R8)));
         }
     }
+    if (img != nullptr && !is_thumb && pvz2_first_roof_hook_at(pc - static_cast<std::uint32_t>(img->so_base)) != 0) {
+        using Dynarmic::A32::Reg;
+        ir.CallHostFunction(&first_roof_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R4), ir.GetRegister(Reg::R4)));
+    }
     if (img != nullptr && !is_thumb) {
         const int hook = pvz2_first_pool_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
         if (hook != 0) {
@@ -804,6 +822,18 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
                                 ir.Pack2x32To1x64(ir.GetRegister(static_cast<Reg>(object)), ir.GetRegister(static_cast<Reg>(out))),
                                 ir.Pack2x32To1x64(sp, sp));
             ir.SetRegister(static_cast<Reg>(out), ir.ReadMemory32(ir.Sub(sp, ir.Imm32(4)), Dynarmic::IR::AccType::NORMAL));
+        }
+    }
+    if (img != nullptr && !is_thumb) {
+        int reg = 0, answers = 0;
+        const int hook = pvz2_first_rules_hook_at(pc - static_cast<std::uint32_t>(img->so_base), &reg, &answers);
+        if (hook != 0) {
+            using Dynarmic::A32::Reg;
+            const auto sp = ir.GetRegister(Reg::SP);
+            ir.CallHostFunction(&first_rules_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
+                                ir.Pack2x32To1x64(ir.GetRegister(static_cast<Reg>(reg)), sp));
+            if (answers != 0)
+                ir.SetRegister(static_cast<Reg>(reg), ir.ReadMemory32(ir.Sub(sp, ir.Imm32(4)), Dynarmic::IR::AccType::NORMAL));
         }
     }
     if (img != nullptr && !is_thumb) {

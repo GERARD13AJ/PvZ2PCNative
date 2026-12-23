@@ -16,6 +16,7 @@ from PIL import Image
 W, H, X0, Y0, CELL_W, CELL_H = 1975, 768, 534, 205, 81.92, 97.28
 PARTS = {"_LEFT": (0, 278), "": (278, 1302), "_RIGHT": (1302, 1975)}
 # lawn: (picture, first row, row height, slope of the first five columns, PvZ 2 group, its image prefix)
+ROOF_UP = 52                                      # of the first game's pixels: room for the lowest corner of the slope
 LAWNS = {
     "day": ("background1", 80, 100, 0, "Birthday", "IMAGE_BACKGROUNDS_BACKGROUND_LOD_BIRTHDAY"),
     "night": ("background2", 80, 100, 0, "halloween", "IMAGE_BACKGROUNDS_FRONTLAWN_LOD_HALLOWEEN"),
@@ -72,12 +73,14 @@ def lawn(pak, kind: str, scale: int) -> Image.Image:
     x, y = (np.arange(W * scale) + 0.5) / scale, (np.arange(H * scale) + 0.5) / scale
     right, across, down = X0 + 9 * CELL_W, 80 / CELL_W, row / CELL_H
     sx = np.where(x > right, 980 + curve(x - right, across, W - right, w - 981), 260 + (x - X0) * across)
-    shade = np.clip(1 + sx / 40, 0, 1)[None, :, None]  # past the picture, dark: only screens wider than 16:9
-    sy = top + (y - Y0) * down
+    shade = np.clip(1 + np.where(slope, 0, sx) / 40, 0, 1)[None, :, None]  # past the picture, dark: only screens wider than 16:9
+    sy = top + (y - Y0) * down + (ROOF_UP if slope else 0)
     gx, gy = np.meshgrid(sx, sy)
-    if slope:                                      # the roof: straighten its sloping side
-        gy = gy + np.clip(660 - gx, 0, 420) * slope
-        gy = h - 1.001 - np.abs(h - 1.001 - gy)    # under its lower corner, more of the same tiles
+    if slope:                                      # the roof goes down to the house: the engine moves
+        gy = h - 1.001 - np.abs(h - 1.001 - gy)    # what is on it (first_roof.cpp); under it, its own mirror
+        # Its camera is further away and sees past the left side: a mirror too, but only of what is before the chimney.
+        free = np.interp(y, (0, 60, 130, 260, 560), (120, 120, 6, 6, 130))[:, None]
+        gx = np.where(gx < 0, free - np.abs(np.mod(gx, 2 * free) - free), gx)
     gx, gy = np.clip(gx, 0, w - 1.001), np.clip(gy, 0, h - 1.001)
     ix, iy = gx.astype(int), gy.astype(int)
     fx, fy = (gx - ix)[..., None], (gy - iy)[..., None]

@@ -5,6 +5,9 @@
 #include <pvz2native/mods/first_mowers.h>
 #include <pvz2native/mods/first_music.h>
 #include <pvz2native/mods/first_pool.h>
+#include <pvz2native/mods/first_boss.h>
+#include <pvz2native/mods/first_roof.h>
+#include <pvz2native/mods/first_rules.h>
 #include <pvz2native/dependencies/vfs.h>
 
 #include <pvz2native/config.h>
@@ -124,6 +127,9 @@ std::string translate_read(GuestRuntime *rt, const std::string &guest_path) {
         pvz2_first_music_on_level(level.c_str());
         pvz2_first_mowers_on_level(level.c_str());
         pvz2_first_pool_on_level(level.c_str());
+        pvz2_first_roof_on_level(level.c_str());
+        pvz2_first_rules_on_level(level.c_str());
+        pvz2_first_boss_on_level(level.c_str());
     }
     std::string resolved;
     std::uint64_t size = 0;

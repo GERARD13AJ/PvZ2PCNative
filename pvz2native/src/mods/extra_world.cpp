@@ -24,6 +24,7 @@
  * has the thing it draws at +0xc: that is how a torchwood is seen, which keeps
  * the cells beside it clear. */
 #include <pvz2native/mods/extra_world.h>
+#include <pvz2native/mods/first_roof.h>
 
 #include <algorithm>
 #include <atomic>
@@ -71,6 +72,7 @@ constexpr float kGameZoom = 1.2f;
  * column that is not made up, and the grid's top and height. */
 constexpr float kMiddle = 278.f, kEdge = 268.f, kGridTop = 205.f, kGridHeight = 486.4f;
 constexpr float kMaxZoom = 1.33f, kSpaceAbove = 0.545f;
+constexpr float kRoofTop = 0.068f, kRoofHeight = 0.93f, kRoofRight = 1302.f; /* where the part seen while playing ends */
 struct Word { std::uint32_t va, value; };
 constexpr Word kCode[] = {{0xd6134c, 0xe1500008}, {0xd612e8, 0xe1500008}, {kLookUpVa, 0xe92d4bf0},
                           {0x751dd8, 0xe2815010}, {0x751e00, 0xe594900c}, {0xe34920, 0xe92d4ff0},
@@ -205,9 +207,13 @@ void camera() {
     const float w = (float)size[0], h = (float)size[1], s = h / 768.f;
     const float scroll = w - 1024.f * s - kMiddle * s;       /* while playing, from the picture's left */
     const float right = (w - (zoom[0] * scroll + (1 - zoom[0]) * zoom[1])) / zoom[0]; /* last column on screen */
-    const float k = std::min(kMaxZoom, w / (right - kEdge * s));
-    if (!(k > zoom[0] + 0.005f)) return;                     /* a narrow screen does not show the edge */
-    const float x = w - k * right, y = (h - kGridHeight * s * k) * kSpaceAbove - kGridTop * s * k;
+    float k = std::min(kMaxZoom, w / (right - kEdge * s)), rows = 0, up = 0;
+    const bool roof = pvz2_first_roof_view(&rows, &up) != 0; /* further away, for all of its slope to be seen */
+    const float row = kGridHeight / 5 * s;
+    if (roof) k = std::min(k, h * kRoofHeight / (rows * row));
+    if (!roof && !(k > zoom[0] + 0.005f)) return;                     /* a narrow screen does not show the edge */
+    const float x = w - k * (roof ? kRoofRight * s : right);
+    const float y = roof ? h * kRoofTop - (kGridTop * s - up * row) * k : (h - kGridHeight * s * k) * kSpaceAbove - kGridTop * s * k;
     const float ours[3] = {k, (x - k * scroll) / (1 - k), y / (1 - k)};
     if (write(board + kBoardZoom, ours, sizeof(ours)))
         pvz2_event_log_printf("MODS", "lawn_camera", "zoom=%.4f x=%.1f y=%.1f screen=%dx%d", ours[0], ours[1], ours[2], size[0], size[1]);

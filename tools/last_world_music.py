@@ -49,6 +49,12 @@ SOUNDS = {
     "Play_Zomb_Modern_Newspaper_Speedup_Start": "newspaper_rarrgh newspaper_rarrgh2", "Play_Zomb_Tutorial_Gargantuar_Mvmt_Attack_Weapon_Impact": "gargantuar_thump",
     "Play_Zomb_Tutorial_Gargantuar_Mvmt_Death_Pole": "gargantudeath", "Play_Plant_DarkAges_MagnetShroom_Attract": "magnetshroom",
     "Play_Plant_Blover_Attack": "blover",
+    "Classic_Boss_Hydraulic": "hydraulic", "Classic_Boss_Hydraulic_Short": "hydraulic_short", "Classic_Boss_Stomp": "gargantuar_thump",
+    "Classic_Boss_Spit": "bossboulderattack", "Classic_Boss_RV": "rvthrow", "Classic_Boss_Bungee": "bungee_scream bungee_scream2 bungee_scream3",
+    "Classic_Boss_Floop": "floop", "Classic_Boss_Explosion": "bossexplosion",
+    # PvZ 2's own song for its boss and its garden's background sounded under ours, and so did the unseen robot.
+    "Play_Zomboss_Music": "", "Play_Amb_Tutorial_Garden_BG_LP": "",
+    "Play_Zomb_Future_Zomboss*": "", "Play_Zomb_Global_Zomboss*": "", "Play_Zomboss_Global*": "", "Play_Plant_LilyPad_Bubbles": "",
 }
 POWERSHELL = Path(os.environ.get("SystemRoot", "C:/Windows")) / "SysWOW64/WindowsPowerShell/v1.0/powershell.exe"
 

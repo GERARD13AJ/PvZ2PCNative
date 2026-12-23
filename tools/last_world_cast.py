@@ -232,9 +232,10 @@ PLANT = {
     "garlic": ("garlic", "anim_idle", None, {}, []),
     "marigold": ("marigold", "anim_idle", None, {}, []),
     "spikerock": ("spikerock", "anim_idle", "anim_attack", {}, []),
+    "flowerpot": ("pot", "anim_idle", None, {}, []),
 }
 # Plants of the first game that PvZ 2 changed: they behave like another one, that still does what they did.
-LIKE = {"iceshroom": "chillypepper", "doomshroom": "cherry_bomb"}
+LIKE = {"iceshroom": "icebloom", "doomshroom": "cherry_bomb", "flowerpot": "lilypad"}
 # Middle and floor of each plant of PvZ 2 in its 390x390 space, read from its first frame.
 STAND = {"peashooter": (200, 244), "snowpea": (196, 244), "repeater": (198, 249), "threepeater": (191, 247), "sunflower": (197, 238), "twinsunflower": (196, 238),
          "cherry_bomb": (194, 249), "wallnut": (196, 240), "tallnut": (194, 239), "potatomine": (195, 238), "chomper": (201, 243), "puffshroom": (194, 234),
@@ -242,7 +243,8 @@ STAND = {"peashooter": (200, 244), "snowpea": (196, 244), "repeater": (198, 249)
          "cabbagepult": (190, 248), "kernelpult": (190, 240), "melonpult": (190, 244), "wintermelon": (190, 244),
          "sunshroom": (195, 233), "gravebuster": (195, 245), "hypnoshroom": (198, 232), "scaredyshroom": (192, 236), "iceshroom": (194, 243),
          "doomshroom": (195, 243), "lilypad": (195, 250), "tanglekelp": (197, 250), "seashroom": (196, 243), "cactus": (193, 240), "blover": (196, 233),
-         "splitpea": (198, 244), "pumpkin": (194, 247), "magnetshroom": (198, 233), "garlic": (198, 239), "marigold": (198, 236), "spikerock": (195, 253)}
+         "splitpea": (198, 244), "pumpkin": (194, 247), "magnetshroom": (198, 233), "garlic": (198, 239), "marigold": (198, 236), "spikerock": (195, 253),
+         "flowerpot": (196, 276)}     # 26 pixels lower than a plant, as in the first game
 ACTION = ("attack", "attack1", "attack2", "attack3", "special", "plantfood", "plantfood2")
 DAMAGE = {"wallnut": ("IMAGE_REANIM_WALLNUT_BODY", ["IMAGE_REANIM_WALLNUT_CRACKED1", "IMAGE_REANIM_WALLNUT_CRACKED2", "IMAGE_REANIM_WALLNUT_CRACKED2"]),
           "tallnut": ("IMAGE_REANIM_TALLNUT_BODY", ["IMAGE_REANIM_TALLNUT_CRACKED1", "IMAGE_REANIM_TALLNUT_CRACKED2"]),

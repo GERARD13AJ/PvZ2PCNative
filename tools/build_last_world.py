@@ -36,8 +36,11 @@ import last_world_art as art  # noqa: E402
 import rton_dump  # noqa: E402
 import rton_write  # noqa: E402
 import last_world_levels as V  # noqa: E402
+import last_world_boss_anim  # noqa: E402
+import last_world_lawns  # noqa: E402
 import last_world_mowers as mowers  # noqa: E402
 import last_world_text as words  # noqa: E402
+from last_world_cast import PLANT  # noqa: E402
 from rsb_extract import u32, walk_trie  # noqa: E402
 import struct  # noqa: E402
 
@@ -52,9 +55,10 @@ CAST = {  # new zombie: (PvZ 2 type it behaves like, changes to its properties, 
     "classic_bucket": ("tutorial_armor2", {}, None),
     "classic_door": ("tutorial_armor2", {"ZombieArmorProps": ["RTID(ClassicDoor@ArmorTypes)"]}, words.DOOR),
     "classic_football": ("tutorial_armor2", {"ZombieArmorProps": ["RTID(ClassicHelmet@ArmorTypes)"], "Speed": 0.37, "WavePointCost": 700, "Weight": 3500}, words.FOOTBALL),
-    "classic_newspaper": ("modern_newspaper", {}, None),
+    "classic_newspaper": ("modern_newspaper", {"ZombieArmorProps": ["RTID(ClassicPaper@ArmorTypes)"], "Hitpoints": 190, "Speed": 0.185, "EatDPS": 100,
+                                               "EnragedDamageScale": 1, "EnragedSpeedScale": 3}, None),
     "classic_imp": ("tutorial_imp", {}, None),
-    "classic_gargantuar": ("tutorial_gargantuar", {"ImpType": "classic_imp"}, None),
+    "classic_gargantuar": ("tutorial_gargantuar", {"ImpType": "classic_imp", "Hitpoints": 3000}, None),
     "classic_zomboss": ("zombossmech_modern_future", {}, words.ZOMBOT),
 }
 # What the last boss does, in its three stages: the PvZ 2 robot's own actions, but it calls the first game's zombies.
@@ -67,9 +71,14 @@ RULES = {
     "lilypad": {"PlantGridType": "water", "PlantsWhichCannotBePlantedOnLilypads": {"List": [f"classic_{p}" for p in (
         "potatomine", "spikeweed", "spikerock", "tanglekelp", "seashroom", "lilypad", "gravebuster")], "ListType": "includelist"},
         "LilypadCannotBePlantedOn": {"List": ["classic_tanglekelp", "classic_seashroom"], "ListType": "includelist"}},
-    # All the lawn frozen (any damage would also break the tombs), and a crater's worth of damage around, as soon as they are planted.
-    "iceshroom": {"Cost": 75, "PacketCooldown": 50.0, "Actions": [{"Type": "explode", "ExplodeType": "radius", "ExplodeRadius": 14.0, "Damage": 0.0,
-                  "FreezeDuration": 5.0, "ChillDuration": 20.0, "TriggerType": "instant"}]},
+    # The roof's flower pot: on the ground, under any plant but those that need the soil or water.
+    "flowerpot": {"PlantGridType": "ground", "CanLiveOnWaves": False, "PlantsWhichCannotBePlantedOnLilypads": {"List": [f"classic_{p}" for p in (
+        "spikeweed", "spikerock", "tanglekelp", "seashroom", "lilypad", "gravebuster", "flowerpot")], "ListType": "includelist"},
+        "LilypadCannotBePlantedOn": {"List": [f"classic_{p}" for p in PLANT], "ListType": "includelist"}},
+    # Every zombie of the lawn frozen as soon as it is planted, and a crater's worth of damage around.
+    "iceshroom": {"Cost": 75, "PacketCooldown": 50.0, "Actions": [
+        {"Type": "explode", "ExplodeType": "enemy", "CooldownTimeMin": 0, "CooldownTimeMax": 0, "Damage": 20, "ChillDuration": 20.0, "FreezeDuration": 5.0,
+         "DieAfterExplode": True, **near} for near in ({}, {"TriggerType": "rect", "RectTriggerRange": {"mX": -96, "mY": -114, "mWidth": 187, "mHeight": 223}})]},
     "doomshroom": {"Cost": 125, "PacketCooldown": 50.0, "Actions": [{"Type": "explode", "ExplodeType": "radius", "ExplodeRadius": 3.6, "Burns": True,
                    "Damage": 1800.0, "TriggerType": "instant", "CooldownTimeMin": 1.0, "CooldownTimeMax": 1.0}]},
 }
@@ -190,6 +199,12 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     (folder / "mowers.txt").write_text(mowers.lanes({f: V.area(d) for d, f in enumerate(V.FILE, 1)} | {V.ENDLESS: "pool"}), encoding="utf-8")
     (folder / "pool.txt").write_text("# level, first lane of water, lanes\n" + "".join(
         f"{f} {w[0]} {len(w)}\n" for f, w in [(f, mowers.WATER_LANES.get(V.area(d))) for d, f in enumerate(V.FILE, 1)] + [(V.ENDLESS, mowers.WATER_LANES["pool"])] if w), encoding="utf-8")
+    (folder / "roof.txt").write_text("# level, pixels down per column, pixels per row, pixels up\n" + "".join(
+        f"{f} 20 85 {last_world_lawns.ROOF_UP}\n" for d, f in enumerate(V.FILE, 1) if V.area(d) in ("roof", "boss")), encoding="utf-8")
+    (folder / "rules.txt").write_text("# level, and what the first game asks there\n" + "".join(
+        f"{f} pots\n" if d is not None and V.area(d) in V.POTS else f"{f}\n" for d, f in [*enumerate(V.FILE, 1), (None, V.ENDLESS)]), encoding="utf-8")
+    (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
+    last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
 
 
@@ -248,6 +263,7 @@ def cast(obb: Obb) -> dict[str, dict]:
 
     for alias, (layer, health) in ARMOUR.items():
         add("armortypes", "BucketDefault", alias, BaseHealth=health, ArmorLayers=[f"zombie_armor_{layer}_{s}" for s in ("norm", "damage_01", "damage_02")])
+    add("armortypes", "NewspaperDefault", "ClassicPaper", BaseHealth=150.0)  # PvZ 2's newspaper stands 800
     number = max(o["objdata"].get("IntegerID", 0) for o in out["zombietypes"]["objects"] if "objdata" in o)
     for name, (like, changes, _) in CAST.items():
         number += 1
@@ -261,9 +277,15 @@ def cast(obb: Obb) -> dict[str, dict]:
             PopAnim=pop_of(name), HomeWorld="tutorial")
     for like, name, zombies in BOSS:
         add("zombieactions", like, name, SpawnZombieTypes=zombies)
-    stages = next(o for o in out["zombieproperties"]["objects"] if o.get("aliases") == ["ClassicZombossDefault"])["objdata"]["Stages"]
-    for stage, own in zip(stages, (BOSS[:1], BOSS[1:2], BOSS[2:])):
-        stage["Actions"] = [a for a in stage["Actions"] if "Spawn" not in a] + [f"RTID({name}@ZombieActions)" for _, name, _ in own]
+    # The engine plays the first game's boss (first_boss.cpp): the robot is unseen, does nothing by itself and
+    # only counts the health, all of it in one stretch. Its actions stay for the zombies they load.
+    sheet = next(o for o in out["zombieproperties"]["objects"] if o.get("aliases") == ["ClassicZombossDefault"])["objdata"]
+    sheet["Stages"] = [{**sheet["Stages"][0], "HitPoints": 40000, "IdleTime": {"Min": 1000000, "Max": 1000000},
+                        "Actions": [f"RTID({name}@ZombieActions)" for _, name, _ in BOSS]}]
+    sheet["SquashZombies"] = False
+    # Any lane reaches its head: its lanes are counted upwards from the one it stands on, the last.
+    sheet["GridExtents"] = {"mX": 3, "mY": 5}
+    sheet["HitRect"] = {"mX": 30, "mY": 20, "mWidth": 115, "mHeight": 400}
     next(o for o in out["zombietypes"]["objects"] if o.get("aliases") == ["classic_zomboss"])["objdata"].pop("DisplayTypeName", None)
     number = max(o["objdata"].get("IntegerID", 0) for o in out["planttypes"]["objects"] if "objdata" in o)
     for kind, group in PLANT_GROUP.items():
@@ -278,7 +300,7 @@ def cast(obb: Obb) -> dict[str, dict]:
             sheet = f"Classic{kind.title()}Default"
             add("plantproperties", old["Properties"][5:].split("@")[0], sheet, **RULES[kind])
             out["planttypes"]["objects"][-1]["objdata"]["Properties"] = f"RTID({sheet}@PlantProperties)"
-        if like in at["plantlevels"]:
+        if like == kind and kind in at["plantlevels"]:     # the others keep their own cost and strength
             add("plantlevels", like, name)
     return out
 
@@ -315,7 +337,8 @@ def main() -> int:
         present = dict(zip(values[::2], values[1::2]))
         texts = words.words(language, V.WORLD, V.LEVELS)
         texts |= {f"ZOMBIE_{name.upper()}": own[language] if own else present[f"ZOMBIE_{like.upper()}"] for name, (like, _, own) in CAST.items()}
-        texts |= {f"CLASSIC_{kind.upper()}": present.get(kind.upper(), kind) for kind in PLANT_GROUP}
+        texts |= {f"CLASSIC_{kind.upper()}": words.PLANTS.get(kind, {}).get(language) or present.get(kind.upper(), kind) for kind in PLANT_GROUP}
+        texts["ADVICE_CLASSIC_NEEDS_POT"] = words.NEEDS_POT[language]
         for name, text in texts.items():
             if name in present:
                 raise ValueError(f"{name} already exists in the game")

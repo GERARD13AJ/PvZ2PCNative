@@ -2292,6 +2292,11 @@ public partial class MainWindow : Window
         {
             try
             {
+                /* 2026-12-23: Windows can keep the entry of a finished game (no threads,
+                 * access denied) until the next restart; it is not a running game and
+                 * it blocked every launch. */
+                if (process.Threads.Count == 0)
+                    continue;
                 if (!process.HasExited)
                     return process.MainModule?.FileName ?? "pvz2native.exe (ruta no disponible)";
             }

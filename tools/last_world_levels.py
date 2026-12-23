@@ -34,7 +34,7 @@ NEW = {1: "peashooter", 2: "sunflower", 3: "cherry_bomb", 4: "wallnut", 5: "pota
        8: "puffshroom sunshroom", 9: "fumeshroom", 10: "gravebuster", 11: "hypnoshroom", 12: "scaredyshroom", 13: "iceshroom", 14: "doomshroom",
        15: "lilypad squash", 16: "threepeater", 17: "tanglekelp", 18: "jalapeno", 19: "spikeweed torchwood", 20: "tallnut",
        21: "seashroom", 22: "cactus", 23: "blover", 24: "splitpea", 25: "starfruit pumpkin", 26: "magnetshroom",
-       27: "cabbagepult", 28: "kernelpult", 29: "garlic", 31: "marigold melonpult"}
+       27: "flowerpot cabbagepult", 28: "kernelpult", 29: "garlic", 31: "marigold melonpult"}
 FROM = {"c": 3, "b": 5, "d": 9, "n": 11, "f": 13, "i": 17, "G": 23}      # first day of each zombie
 COST = {"z": 1, "c": 2, "b": 4, "d": 4, "n": 3, "f": 7, "i": 1, "G": 16}
 ZOMBIE = {"z": "classic", "c": "classic_cone", "b": "classic_bucket", "d": "classic_door", "n": "classic_newspaper", "f": "classic_football",
@@ -46,8 +46,8 @@ BELT = {  # days where plants come on a conveyor belt
     16: "lilypad*9 threepeater*9 repeater*8 snowpea*6 squash*8 cherry_bomb*7 wallnut*6",
     19: "lilypad*8 torchwood*5 repeater*9 threepeater*7 spikeweed*6 tanglekelp*4 jalapeno*4 squash*4",
     24: "lilypad*9 splitpea*10 cactus*8 seashroom*6 fumeshroom*6 tallnut*5 jalapeno*4 blover*2",
-    30: "cabbagepult*10 kernelpult*9 squash*6 jalapeno*5 tallnut*5 pumpkin*4 garlic*4",
-    32: "cabbagepult*12 kernelpult*9 melonpult*12 jalapeno*9 iceshroom*7",
+    30: "flowerpot*16 cabbagepult*10 kernelpult*9 squash*6 jalapeno*5 tallnut*5 pumpkin*4 garlic*4",
+    32: "flowerpot*22 cabbagepult*12 kernelpult*9 melonpult*12 jalapeno*9 iceshroom*7",
 }
 GRAVES = {8: 2, 9: 3, 10: 5, 11: 4, 12: 5, 13: 5, 14: 6}      # the first game's night
 SHOOT = "melonpult starfruit threepeater repeater snowpea splitpea cabbagepult kernelpult cactus peashooter".split()
@@ -55,6 +55,8 @@ SHOOT_DARK = "fumeshroom scaredyshroom puffshroom".split()      # mushrooms slee
 HELP = "tallnut torchwood squash jalapeno cherry_bomb pumpkin spikeweed chomper wallnut potatomine".split()
 SHROOMS = "puffshroom sunshroom fumeshroom hypnoshroom scaredyshroom iceshroom doomshroom seashroom magnetshroom".split()
 WATER = ("pool", "fog")
+POTS = ("roof", "boss")                          # nothing grows on tiles
+POTTED = {27: 5}                                 # columns that already have one: five in 5-1, three later
 SWIM = "zcbF"
 
 
@@ -67,14 +69,14 @@ def seeds(day: int) -> list[str]:
     where, new = area(day), NEW.get(day, "").split()
     dark = where in SUNLESS
     known = [p for d in sorted(NEW) if d <= day for p in NEW[d].split() if dark or p not in SHROOMS or p in new]
-    pick = ["sunshroom" if dark else "sunflower"] + (["lilypad"] if where in WATER else []) + new + (["gravebuster"] if where == "night" else [])
+    pick = ["sunshroom" if dark else "sunflower"] + (["lilypad"] if where in WATER else ["flowerpot"] if where in POTS else []) + new + (["gravebuster"] if where == "night" else [])
     if where == "roof":                            # what is lobbed goes over the slope
         pick += ["melonpult", "cabbagepult", "kernelpult"]
     if dark:
         pick += SHOOT_DARK[:1 if where == "fog" else 3]
     pick += [p for p in SHOOT if p in known][:2] + [p for p in HELP if p in known][:3]
     pick += list(reversed(known))
-    useless = ("tanglekelp", "seashroom", "lilypad") if where not in WATER else ()
+    useless = (("tanglekelp", "seashroom", "lilypad") if where not in WATER else ()) + (("spikeweed", "spikerock") if where in POTS else ("flowerpot",))
     return [p for p in dict.fromkeys(pick) if p in known and p not in useless and (p != "gravebuster" or where == "night")][:8]
 
 
@@ -141,6 +143,10 @@ def level(day: int, the_stage: dict, mowers: dict) -> dict:
     if area(day) in WATER:
         modules.append("Tide@CurrentLevel")
         objects.append(tide())
+    if area(day) in POTS:
+        modules.append("Pots@CurrentLevel")
+        objects.append(obj("InitialPlantProperties", {"InitialPlantPlacements": [
+            {"GridX": c, "GridY": r, "TypeName": "classic_flowerpot"} for c in range(POTTED.get(day, 3)) for r in range(5)]}, "Pots"))
     if day in GRAVES:
         modules.append("Gravestones@CurrentLevel")
         objects.append(obj("GravestoneProperties", {"GravestoneCount": GRAVES[day], "SpawnColumnStart": 5, "SpawnColumnEnd": 9}, "Gravestones"))
@@ -160,7 +166,7 @@ def level(day: int, the_stage: dict, mowers: dict) -> dict:
     if boss:
         head.update(VictoryModule="RTID(ZombossVictoryOutro@LevelModules)", SuppressSunSpawn=True, LoadDefaultMusic=False)
         modules.append("ZombossBattle@CurrentLevel")
-        objects.append(obj("ZombossBattleModuleProperties", {"ReservedColumnCount": 2, "ZombossDeathColumn": 5, "ZombossDeathRow": 3,
+        objects.append(obj("ZombossBattleModuleProperties", {"ReservedColumnCount": 1, "ZombossDeathColumn": 5, "ZombossDeathRow": 3,
                            "ZombossMechType": "classic_zomboss", "ZombossSpawnGridPosition": {"mX": 6, "mY": 3}}, "ZombossBattle"))
     else:
         modules.append("ZombiesDeadWinCon@LevelModules")

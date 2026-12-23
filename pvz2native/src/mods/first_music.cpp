@@ -3,6 +3,7 @@
  *   song <name> <file> <frames> <loop from> [<drums file> <frames> <with|instead>]
  *   level <level name> <song> [<song while plants are chosen>]
  *   sound <event of the game> <file> [<file> ...]   (one of them, by turns; "-" is silence)
+ *   sound <beginning of events>* -                  (silence for all of them)
  * The drums join when the lawn is crowded and leave when it empties, like in the
  * first game; "instead" crossfades to them. A sound of the list is heard in those
  * levels in place of the game's event of that name, which is asked for under a
@@ -82,6 +83,7 @@ struct Effect {
 struct Voice { std::shared_ptr<Pcm> pcm; std::size_t at = 0; };
 
 bool g_loaded = false;
+std::vector<std::string> g_quiet;      /* beginnings of the events that are silence */
 std::map<std::string, Song> g_songs;
 std::map<std::string, Choice> g_levels;
 Choice g_choice;                       /* game thread */
@@ -158,6 +160,10 @@ void load_list() {
                 if (file == "-") e.silent = true;
                 else if (file.find("..") == std::string::npos) e.files.push_back(file);
             }
+            if (e.silent && event.back() == '*') {
+                g_quiet.push_back(event.substr(0, event.size() - 1));
+                continue;
+            }
             if (e.silent || !e.files.empty()) {
                 g_effects[number(event.c_str())] = std::move(e);
                 g_names[number(event.c_str())] = event;
@@ -225,10 +231,14 @@ void prepare_effects() {
         if (!e.silent) todo[event] = e.files;
     if (todo.empty()) return;
     std::thread([todo] {
+        std::map<std::string, std::shared_ptr<Pcm>> made; /* the same file serves several events */
         for (const auto &[event, files] : todo) {
             std::vector<std::shared_ptr<Pcm>> sounds;
-            for (const std::string &f : files)
-                if (auto pcm = decode_effect(f)) sounds.push_back(pcm);
+            for (const std::string &f : files) {
+                auto &pcm = made[f];
+                if (!pcm) pcm = decode_effect(f);
+                if (pcm) sounds.push_back(pcm);
+            }
             std::lock_guard<std::mutex> lk(g_lock);
             g_effects[event].sounds = std::move(sounds);
         }
@@ -314,9 +324,18 @@ static int play(std::uint32_t event) {
     Effect &e = it->second;
     if (e.silent) return 1;
     if (e.sounds.empty()) return 0;
+    /* A tune (the win, the defeat, a wave) is asked for by more than one event: once is enough. */
+    if (e.sounds.size() == 1 && e.sounds[0]->data.size() > (std::size_t)kRate * 2 * 2)
+        for (const Voice &v : g_voices)
+            if (v.pcm == e.sounds[0]) return 1;
     if (g_voices.size() >= kVoices) g_voices.erase(g_voices.begin());
     g_voices.push_back({e.sounds[e.next++ % e.sounds.size()], 0});
     return 1;
+}
+static bool quiet(std::uint32_t event) {
+    const auto name = g_names.find(event);
+    if (name == g_names.end()) return false;
+    return std::any_of(g_quiet.begin(), g_quiet.end(), [&](const std::string &q) { return name->second.compare(0, q.size(), q) == 0; });
 }
 extern "C" int pvz2_first_music_play(const char *sound) { return play(number(sound)); }
 
@@ -346,7 +365,7 @@ extern "C" void pvz2_first_music_on_hook(int hook, unsigned sp, unsigned r0) {
         }
         static const std::uint32_t blover = number("play_plant_blover_attack");
         if (g_asked == blover) pvz2_extra_world_blow_fog();
-        if (g_ours && g_nobody > 1 && play(g_asked) != 0) {
+        if (g_ours && g_nobody > 1 && (play(g_asked) != 0 || quiet(g_asked))) {
             g_replaced = true;
             out = hook == 1 ? g_nobody : number(kNobody);
         }

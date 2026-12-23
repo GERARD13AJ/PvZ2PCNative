@@ -2122,3 +2122,14 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
   privada (`rsb_patch.rename` cambia varios de una vez). El progreso del mundo se conserva; el juego vuelve una vez a Egipto al abrir.
 - **Hallazgo:** los niveles de expansión siguen completos en 13.5.2 y 8.8.1.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `e1d4d03145328357ff27c509041e3ba3fbf5c9129da3c2e90d09d7e221ac99a2`.
+
+## 2026-12-23 — Los orígenes M0.8.80: roof, first-game Zomboss, pots, music; test profile in the launcher
+- Roof and boss: `first_roof`, `first_boss`, `tools/last_world_boss_anim.py`. Bungees and van land on the board; the roof's left edge mirrors the drawing instead of a black strip. `PVZ2_BOSS_TEST=bungee|van|head` puts that attack first (tests only).
+- Flower pots: `first_rules` also answers the lily pad's two "can a zombie eat me" questions (0x1405014, 0x1404f08) on pot levels; zombies walked past them before. The ice block rule 0x1070b60 is off on these levels.
+- Music: the game's own boss music and garden ambience are silenced under ours, a long tune is not started twice; `PVZ2_AUDIO_DUMP=<file>` records what the game itself plays.
+- Zombies: newspaper health and gargantuar health as in the first game (`tools/build_last_world.py`).
+- Engine config: a `mod_hotpackage` folder beside the `.obb` is used by itself and wins over `hotpackage_overlay`, because a changed `.obb` only works with its data.
+- `tools/rton_write.py`: 64-bit numbers are written as 0x40/0x46. Before, dates and ids of a save were written as 32-bit varints and the file could not be read back.
+- `tools/install_test_profile.py`: adds or refreshes the engine, version and profile "PRUEBAS" in the launcher index with fixed ids, keeps a copy of the old index and checks that every other profile's files are unchanged. Must run from the user's own terminal (their %LOCALAPPDATA% is not the one the Claude app sees).
+- Launcher: a finished `pvz2native` entry with no threads that Windows keeps until restart no longer counts as "already open". In source only; the installed launcher (0.3.11) still has the fault.
+- Delivered to D:/PVZ2PC/PROBAR_GRIETA (engine, private obb, data, JUGAR_PRUEBAS.bat). Not published.

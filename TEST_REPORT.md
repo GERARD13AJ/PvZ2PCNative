@@ -2000,3 +2000,19 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | `--controls-selftest` / `--worldkeys-selftest <carpeta>` | PASS | 21 y 21 comprobaciones |
 | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` | PASS | ALL PASS |
 | Dificultad real, 4:3 y 16:10, 8.8.1 con este motor | NO PROBADO | |
+
+## 2026-12-23 — M0.8.80 (13.5.2, disposable save)
+| Check | Result | Evidence |
+|---|---|---|
+| Engine build | PASS | VS CMake, `--build build-win64 --config Release --target pvz2native` |
+| `pvz2native.exe --controls-selftest` / `--worldkeys-selftest <dir>` | PASS | 21/0 and 21/0 |
+| `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/... -c Release` | PASS | ALL PASS (before the "already open" fix, which has no test) |
+| Data and obb build, `tools/build_last_world.py` | PASS | 50 data files, 5 pictures; same data after the rton_write fix |
+| `rton_write.py --selftest` on two real saves and twister32 | PASS | 3 OK |
+| Day 32: bungees take three plants, van on the board, pots eaten, only our song | PASS | seen and in the log |
+| Test profile, rehearsal on a copy with the launcher's own code | PASS | index loads, files validated by SHA-256, other profiles kept |
+| Test profile, real launcher index | PASS | 32 files of other profiles unchanged |
+| Launcher settings from the user's terminal: world map, day 27 | PASS | day 27 opens (state 5) with 25 pots, ~60 fps |
+| JUGAR_PRUEBAS.bat opens with the PRUEBAS save | PASS | log paths |
+| Pressing JUGAR in the launcher window with PRUEBAS | NOT TESTED | blocked until restart by a dead process, PID 31104 |
+| Pot stays after a bungee; boss hit in all five lanes; pause/retry; victory with real health; ice block; zombie costumes; days 28-31 to the end; tunes in other levels | NOT TESTED | the user will try them |

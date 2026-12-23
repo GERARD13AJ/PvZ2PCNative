@@ -1,7 +1,7 @@
 """JSON -> RTON encoder for PvZ2 13.5.2 (mirror of tools/rton_dump.py).
 
 Writes the plain (unencrypted) RTON variant. Python ints become varint ints
-(0x24 / zigzag 0x25), Python floats become doubles (0x42), so write 2.0 rather
+(0x24 / zigzag 0x25; 64-bit ones 0x40 / 0x46), Python floats become doubles (0x42), so write 2.0 rather
 than 2 for float fields. Strings of the form "RTID(name@alias)" become real
 RTIDs; "RTID(0)" becomes the null RTID. Everything else is a UTF-8 string.
 
@@ -57,6 +57,11 @@ def value(v) -> bytes:
     if v is False:
         return b"\x00"
     if isinstance(v, int):
+        # 0x24/0x25 are 32-bit: saves also hold 64-bit numbers (dates, ids).
+        if v > 0x7FFFFFFFFFFFFFFF:
+            return b"\x46" + struct.pack("<Q", v)
+        if v > 0xFFFFFFFF or v < -0x80000000:
+            return b"\x40" + struct.pack("<q", v)
         if v >= 0:
             return b"\x24" + varint(v)
         return b"\x25" + varint((-v << 1) - 1)

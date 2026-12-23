@@ -8,6 +8,8 @@
  * bytes and the device.
  */
 
+#include <cstdio>
+#include <cstdlib>
 #include <pvz2native/audio/audio_output.h>
 #include <pvz2native/mods/first_music.h>
 
@@ -99,6 +101,12 @@ void SDLCALL audio_callback(void * /*user*/, Uint8 *stream, int len) {
     const bool produced = g_completed != completed_before;
     const int channels = g_channels, rate = g_rate, bits = g_bits;
     lk.unlock();
+    /* For tests: what the game itself plays, without our songs, as raw samples. */
+    static std::FILE *const dump = [] {
+        const char *path = std::getenv("PVZ2_AUDIO_DUMP");
+        return path != nullptr && path[0] != '\0' ? std::fopen(path, "wb") : nullptr;
+    }();
+    if (dump != nullptr) std::fwrite(stream, 1, (std::size_t)len, dump);
     pvz2_first_music_mix(stream, len, channels, rate, bits);
     if (produced) g_completion_cv.notify_one();
 }

@@ -508,6 +508,25 @@ void finish_defaults(const char *base_dir) {
                          sizeof(g_config.hotpackage_overlay_dir), base_dir);
     finish_optional_path(g_config.store_catalog_path, sizeof(g_config.store_catalog_path),
                          base_dir);
+    /* A changed game file can bring its own data: a "mod_hotpackage" folder
+     * beside the .obb. The two only work together, so that folder wins over the
+     * one in config.ini (the launcher only knows the Mummy Memory one, whose
+     * levels are also in it). */
+    {
+        const std::string obb = g_config.obb_path;
+        const std::size_t cut = obb.find_last_of("/\\");
+        const std::string beside = (cut == std::string::npos ? std::string() : obb.substr(0, cut + 1)) +
+                                   "mod_hotpackage";
+        const DWORD kind = GetFileAttributesA(beside.c_str());
+        if (kind != INVALID_FILE_ATTRIBUTES && (kind & FILE_ATTRIBUTE_DIRECTORY) != 0 &&
+            beside != g_config.hotpackage_overlay_dir) {
+            if (g_config.hotpackage_overlay_dir[0] != '\0')
+                std::printf("pvz2: [config] hotpackage_overlay '%s' not used: the .obb brings its own\n",
+                            g_config.hotpackage_overlay_dir);
+            set_path(g_config.hotpackage_overlay_dir, sizeof(g_config.hotpackage_overlay_dir), beside);
+            std::printf("pvz2: [config] data beside the .obb: %s\n", beside.c_str());
+        }
+    }
 
     if (g_config.user_locale[0] == '\0')
         std::snprintf(g_config.user_locale, sizeof(g_config.user_locale), "en_US");
