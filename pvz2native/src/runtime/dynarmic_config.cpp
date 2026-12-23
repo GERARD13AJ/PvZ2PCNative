@@ -759,6 +759,23 @@ void first_rules_host(std::uint64_t hook, std::uint64_t value_sp) {
 void first_roof_host(std::uint64_t point) {
     pvz2_first_roof_on_touch(static_cast<unsigned>(point));
 }
+void first_roof_light_host(std::uint64_t column) { pvz2_first_roof_on_light(static_cast<unsigned>(column)); }
+void first_roof_strip_host(std::uint64_t pc_sp, std::uint64_t x_y, std::uint64_t width) {
+    pvz2_first_roof_on_strip(static_cast<unsigned>(pc_sp), static_cast<unsigned>(x_y), static_cast<unsigned>(x_y >> 32),
+                             static_cast<unsigned>(width), static_cast<unsigned>(pc_sp >> 32));
+}
+/* These two answer under the stack, like the others. */
+void first_roof_answer(std::uint32_t sp, std::uint32_t answer) {
+    const pvz2_elf_image_t *img = g_image;
+    if (img != nullptr && sp >= 0x1004u && sp <= img->mem_size) std::memcpy(reinterpret_cast<std::uint8_t *>(img->mem) + sp - 4, &answer, 4);
+}
+void first_roof_fill_host(std::uint64_t lr_sp) {
+    first_roof_answer(static_cast<std::uint32_t>(lr_sp >> 32), pvz2_first_roof_on_fill(static_cast<unsigned>(lr_sp)));
+}
+void first_roof_held_host(std::uint64_t x_y, std::uint64_t sp) {
+    first_roof_answer(static_cast<std::uint32_t>(sp), static_cast<std::uint32_t>(pvz2_first_roof_held(static_cast<int>(static_cast<std::uint32_t>(x_y)),
+                                                                                                        static_cast<int>(static_cast<std::uint32_t>(x_y >> 32)))));
+}
 void first_pool_host(std::uint64_t hook, std::uint64_t r0_r1, std::uint64_t r4) {
     pvz2_first_pool_on_hook(static_cast<int>(hook), static_cast<unsigned>(r0_r1),
                             static_cast<unsigned>(r0_r1 >> 32), static_cast<unsigned>(r4));
@@ -799,9 +816,32 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
                                 ir.Pack2x32To1x64(ir.GetRegister(Reg::SP), ir.GetRegister(Reg::R8)));
         }
     }
-    if (img != nullptr && !is_thumb && pvz2_first_roof_hook_at(pc - static_cast<std::uint32_t>(img->so_base)) != 0) {
+    if (img != nullptr && !is_thumb) {
         using Dynarmic::A32::Reg;
-        ir.CallHostFunction(&first_roof_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R4), ir.GetRegister(Reg::R4)));
+        const int hook = pvz2_first_roof_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
+        const auto under = [&ir](std::uint32_t bytes) {
+            return ir.ReadMemory32(ir.Sub(ir.GetRegister(Reg::SP), ir.Imm32(bytes)), Dynarmic::IR::AccType::NORMAL);
+        };
+        if (hook == 1) ir.CallHostFunction(&first_roof_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R4), ir.GetRegister(Reg::R4)));
+        if (hook == 2) ir.CallHostFunction(&first_roof_light_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R2), ir.GetRegister(Reg::R3)));
+        if (hook == 3) {
+            ir.CallHostFunction(&first_roof_strip_host, ir.Pack2x32To1x64(ir.Imm32(pc), ir.GetRegister(Reg::SP)),
+                                ir.Pack2x32To1x64(ir.GetRegister(Reg::R1), ir.GetRegister(Reg::R2)),
+                                ir.Pack2x32To1x64(ir.GetRegister(Reg::R3), ir.GetRegister(Reg::R3)));
+            ir.SetRegister(Reg::R0, ir.GetRegister(Reg::R4));
+            ir.SetRegister(Reg::R1, under(12));
+            ir.SetRegister(Reg::R2, under(8));
+            ir.SetRegister(Reg::R3, under(4));
+        }
+        if (hook == 4) {
+            ir.CallHostFunction(&first_roof_fill_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::LR), ir.GetRegister(Reg::SP)));
+            ir.SetRegister(Reg::LR, under(4));
+        }
+        if (hook == 5) {
+            ir.CallHostFunction(&first_roof_held_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R2), ir.GetRegister(Reg::R5)),
+                                ir.Pack2x32To1x64(ir.GetRegister(Reg::SP), ir.GetRegister(Reg::SP)));
+            ir.SetRegister(Reg::R5, under(4));
+        }
     }
     if (img != nullptr && !is_thumb) {
         const int hook = pvz2_first_pool_hook_at(pc - static_cast<std::uint32_t>(img->so_base));

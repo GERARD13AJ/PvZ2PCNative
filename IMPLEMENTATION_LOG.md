@@ -2133,3 +2133,11 @@ Builds: `D:\PVZ2PC\DESARROLLO\logs_compilacion\pvz2_build_m0847a/b/c.log` (BUILD
 - `tools/install_test_profile.py`: adds or refreshes the engine, version and profile "PRUEBAS" in the launcher index with fixed ids, keeps a copy of the old index and checks that every other profile's files are unchanged. Must run from the user's own terminal (their %LOCALAPPDATA% is not the one the Claude app sees).
 - Launcher: a finished `pvz2native` entry with no threads that Windows keeps until restart no longer counts as "already open". In source only; the installed launcher (0.3.11) still has the fault.
 - Delivered to D:/PVZ2PC/PROBAR_GRIETA (engine, private obb, data, JUGAR_PRUEBAS.bat). Not published.
+
+## M0.8.81 — El tejado: la cruz de plantar sigue la cuesta — 2026-12-23
+- **Fallo** (fotos 202358 y 202409): la casilla elegida era la buena, pero la cruz (0xe35788) se pintaba plana y la planta de la mano (0xe34594) salía en la posición ya corregida, lejos del puntero.
+- **Arreglo** (`mods/first_roof.cpp`, `runtime/dynarmic_config.cpp`): cada rectángulo de la cruz se pinta en tiras que bajan con el tejado, repitiendo la llamada original; lo que se lleva en la mano vuelve a estar bajo el puntero. En niveles sin tejado no cambia nada.
+- **Launcher 0.3.12** instalado en `D:/PVZ2PC/PVZ2PCNative/Launcher/App` (el anterior en `App.pre-0.3.12`). El perfil PRUEBAS estaba en el índice de C:, que el launcher del usuario no lee; ahora está en el de D: y es el activo.
+- `tools/install_test_profile.py`: `--active`. Regla nueva en AGENTS.md: el usuario prueba, el agente construye.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native` -> exit 0; EXE SHA-256 `4b34ecf1237441c08ccf6c80367d1cf2de79c03c38c272bf9de83f27bf786ac3`.
+- Estado: construido, esperando la prueba del usuario.

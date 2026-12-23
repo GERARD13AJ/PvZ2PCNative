@@ -10,6 +10,12 @@
 - Preserve third-party notices and licences. Never remove attribution from reused code.
 - Do not patch purchase verification, fake payments, or bypass EA services. Local offline test modifications only.
 
+## Who tests (user decision, 2026-12-23)
+- The USER plays and tests; the agent builds. Do not open the game to try things out by script: it takes many attempts and the user gets it right the first time.
+- After a change: build, run the automatic checks that do not open the game (self-tests, launcher tests, data checks), deliver to D:/PVZ2PC/PROBAR_GRIETA + the launcher's PRUEBAS profile, and tell the user in a few plain lines what to try.
+- The user tells what happened and leaves photos in D:/PVZ2PC/FOTOS_PRUEBAS. The game's own log of that session is D:/PVZ2PC/PROBAR_GRIETA/registros/ultima_partida.log: read it together with the photos.
+- Until the user has tried a change, record it as "built, waiting for the user's test", never as working.
+
 ## Safety on this PC
 - Never delete user files, clean disks automatically, format drives, change Windows security policy, disable Defender, or run destructive Git commands.
 - Never use `git reset --hard`, `git clean -xfd`, or overwrite another project.

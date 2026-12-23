@@ -10,7 +10,13 @@
  *   changes there between two entries only moves the second one. What lives on the
  *   lawn has one function to be drawn (0x186aff4), its owner at +0xc and its x at +0x14.
  * - 0xe1d914 turns a touch into a place of the lawn in pixels, left at r4. The things on
- *   the lawn and its rectangle count 600 from the top to the bottom of the screen. */
+ *   the lawn and its rectangle count 600 from the top to the bottom of the screen.
+ * - 0xe35788(board, graphics, column, row) lights the cell a plant would go to: a rectangle for
+ *   its column (the call at 0xe35934) and another for its row (0xe359d0), both by
+ *   0x2036534(graphics, x, y, width, height at [sp]). Here each is drawn in strips that go down
+ *   with the roof: the call is made again, by its own address in lr, until there are no more.
+ * - 0xe34594 draws what is held where the touch became a place of the lawn, y at r5 and x at r2
+ *   by 0xe34708: what the touch went up there comes down again, to be under the finger. */
 #include <pvz2native/mods/first_roof.h>
 #include <pvz2native/mods/first_rules.h>
 
@@ -36,7 +42,11 @@ namespace {
 constexpr const char *kVersion = "13.5.2-row-arm32";
 constexpr std::uint32_t kTouchVa = 0xe1d9a8;
 struct Word { std::uint32_t va, value; };
-constexpr Word kCode[] = {{0xe1d9a0, 0xed841a00}, {0xe1d9a4, 0xed840a01}, {0xe34974, 0xe5942014}, {0x217a518, 0xe30215e8}};
+constexpr Word kCode[] = {{0xe1d9a0, 0xed841a00}, {0xe1d9a4, 0xed840a01}, {0xe34974, 0xe5942014}, {0x217a518, 0xe30215e8},
+                          {0xe35788, 0xe92d4ff0}, {0xe35930, 0xee103a10}, {0xe35934, 0xeb4802fe}, {0xe359cc, 0xee103a10}, {0xe359d0, 0xeb4802d7},
+                          {0x2036534, 0xe92d4df0}, {0xe34700, 0xe5972010}, {0xe34704, 0xe5975014}, {0xe34708, 0xed949a06}};
+constexpr std::uint32_t kLightVa = 0xe35788, kColumnCallVa = 0xe35934, kRowCallVa = 0xe359d0, kFillVa = 0x2036534, kHeldVa = 0xe34708;
+constexpr int kColumns = 9, kRows = 5, kStrips = 8;  /* strips in each column that goes uphill */
 constexpr std::uint32_t kOwner = 0xc, kFunction = 0x14, kStack = 0x25e8, kMatrix = 0x24, kDownwards = 0x14, kThingX = 0x14, kThingDrawVa = 0x186aff4, kAppVa = 0x2a34944, kAppHeight = 0x4c;
 constexpr float kLeft = 200.f, kColumn = 64.f, kRow = 76.f; /* the lawn, in the units of what lives on it */
 constexpr float kUphill = 5.f, kHeight = 600.f, kOnPot = 5.f / 85.f; /* rows a plant stands higher in a pot */
@@ -47,6 +57,7 @@ Roof g_roof;
 bool g_loaded = false;
 std::uint32_t g_at = 0; /* matrix moved for the entry being drawn */
 float g_was = 0, g_is = 0;
+struct Light { int column = -1, strip = 0; std::uint32_t call = 0; std::int32_t x = 0, y = 0, w = 0, h = 0; } g_light;
 
 std::uint8_t *at(std::uint32_t a) { return reinterpret_cast<std::uint8_t *>(pvz2native::runtime::g_image->mem) + a; }
 bool in_memory(std::uint32_t a, std::uint32_t n) {
@@ -101,6 +112,29 @@ float scale() {
     return get(so + kAppVa, app) && get(app + kAppHeight, height) && height >= 100 ? (float)height / kHeight : 0.f;
 }
 
+/* The strip-th rectangle of what is lit, and whether it is the last. */
+bool strip_of(const Light &l, std::int32_t out[4]) {
+    const bool band = l.call == kColumnCallVa;       /* one column of all rows, or one row of all columns */
+    const int uphill = (int)kUphill, bent = uphill * kStrips;
+    float from = 0, to = 0;                          /* in columns of the lawn */
+    bool last = false;
+    if (band) {
+        const int n = l.column < uphill ? kStrips : 1;
+        from = (float)l.column + (float)l.strip / (float)n, to = (float)l.column + (float)(l.strip + 1) / (float)n;
+        last = l.strip + 1 >= n;
+    } else {
+        last = l.strip >= bent;
+        from = last ? kUphill : (float)l.strip / kStrips, to = last ? (float)kColumns : (float)(l.strip + 1) / kStrips;
+    }
+    const float left = band ? (float)l.column : 0.f, wide = (float)l.w / (band ? 1.f : (float)kColumns), row = (float)l.h / (band ? (float)kRows : 1.f);
+    const std::int32_t x0 = (std::int32_t)std::lround((from - left) * wide), x1 = (std::int32_t)std::lround((to - left) * wide);
+    out[0] = l.x + x0;
+    out[1] = l.y + (std::int32_t)std::lround(down((from + to) / 2) * row);
+    out[2] = x1 - x0;
+    out[3] = l.h;
+    return last;
+}
+
 } // namespace
 
 extern "C" void pvz2_first_roof_on_level(const char *name) {
@@ -108,10 +142,49 @@ extern "C" void pvz2_first_roof_on_level(const char *name) {
     const auto it = g_levels.find(name);
     g_roof = it == g_levels.end() ? Roof{} : it->second;
     g_at = 0;
+    g_light = Light{};
     if (g_roof.slope > 0) pvz2_event_log_printf("MODS", "roof", "level=%s slope=%.4f up=%.4f", name, g_roof.slope, g_roof.up);
 }
 
-extern "C" int pvz2_first_roof_hook_at(unsigned va) { return va == kTouchVa && supported() ? 1 : 0; }
+extern "C" int pvz2_first_roof_hook_at(unsigned va) {
+    const int hook = va == kTouchVa ? 1 : va == kLightVa ? 2 : va == kColumnCallVa || va == kRowCallVa ? 3 : va == kFillVa ? 4 : va == kHeldVa ? 5 : 0;
+    return hook != 0 && supported() ? hook : 0;
+}
+
+extern "C" void pvz2_first_roof_on_light(unsigned column) {
+    g_light = Light{};
+    if (g_roof.slope > 0 && column < (unsigned)kColumns) g_light.column = (int)column;
+}
+
+/* About to call: x, y and width are left under the stack for the registers, the height goes in its place. */
+extern "C" void pvz2_first_roof_on_strip(unsigned pc, unsigned x, unsigned y, unsigned width, unsigned sp) {
+    std::int32_t r[4] = {(std::int32_t)x, (std::int32_t)y, (std::int32_t)width, 0};
+    if (!get(sp, r[3]) || !in_memory(sp - 12, 16)) return;
+    if (g_light.column >= 0) {
+        const std::uint32_t call = pc - static_cast<std::uint32_t>(pvz2native::runtime::g_image->so_base);
+        if (g_light.call != call) {
+            g_light.call = call, g_light.strip = 0;
+            g_light.x = r[0], g_light.y = r[1], g_light.w = r[2], g_light.h = r[3];
+        }
+        if (strip_of(g_light, r)) {
+            if (call == kRowCallVa) g_light = Light{};       /* the row is the last thing lit */
+            else g_light.strip = -1;                         /* no more of the column */
+        } else ++g_light.strip;
+    }
+    std::memcpy(at(sp - 12), r, 12);
+    std::memcpy(at(sp), &r[3], 4);
+}
+
+/* Where a rectangle returns to: to its own call, while it has strips left. */
+extern "C" unsigned pvz2_first_roof_on_fill(unsigned lr) {
+    if (g_light.column < 0 || g_light.call == 0 || g_light.strip <= 0) return lr;
+    const std::uint32_t call = static_cast<std::uint32_t>(pvz2native::runtime::g_image->so_base) + g_light.call;
+    return lr == call + 4 ? call : lr;
+}
+
+extern "C" int pvz2_first_roof_held(int x, int y) {
+    return g_roof.slope > 0 ? y + (int)std::lround(down(((float)x - kLeft) / kColumn) * kRow) : y;
+}
 
 extern "C" void pvz2_first_roof_on_touch(unsigned point) {
     std::int32_t p[2];

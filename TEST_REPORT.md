@@ -2016,3 +2016,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | JUGAR_PRUEBAS.bat opens with the PRUEBAS save | PASS | log paths |
 | Pressing JUGAR in the launcher window with PRUEBAS | NOT TESTED | blocked until restart by a dead process, PID 31104 |
 | Pot stays after a bungee; boss hit in all five lanes; pause/retry; victory with real health; ice block; zombie costumes; days 28-31 to the end; tunes in other levels | NOT TESTED | the user will try them |
+
+## M0.8.81 y launcher 0.3.12 — 2026-12-23
+| Check | Result | Evidence |
+|---|---|---|
+| `pvz2native.exe --controls-selftest` / `--worldkeys-selftest` | PASS | 21/0 y 21/0 |
+| Launcher tests (0.3.12) | PASS | ALL PASS |
+| Perfil PRUEBAS en el índice de D: | PASS | captura del launcher y validación con su propio código; 7426 archivos de otros perfiles sin cambios |
+| Forma de la cruz en la cuesta | PASS (simulación) | la misma fórmula pintada sobre la foto del usuario sigue las baldosas |
+| Cruz y planta en la mano dentro del juego | NOT TESTED | construido, esperando la prueba del usuario |
+| JUGAR con el perfil PRUEBAS | NOT TESTED | esperando la prueba del usuario |

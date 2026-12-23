@@ -7,9 +7,11 @@ runs them where they are; only its index (state.json) gets one engine, one game
 version and one profile more, with fixed ids, so running this again after an update
 only refreshes their hashes. The base save (Preferences/, userdata/) is copied only
 when the test profile has none yet. Every other profile, engine, version and save is
-left as it is, and that is checked at the end.
+left as it is, and that is checked at the end. --active also leaves the test profile
+chosen, so that pressing JUGAR never opens the main save by mistake.
 
-Run it from the user's own terminal: another program may see a different %LOCALAPPDATA%.
+The data folder is D:\\PVZ2PC\\PVZ2PCNative on the user's PC: name it, because
+%LOCALAPPDATA%\\PVZ2PCNative is that folder for some programs and another one for others.
 """
 import copy
 import datetime
@@ -25,7 +27,7 @@ ENGINE = "pruebas-origenes"
 BUILD = hashlib.sha256(b"PvZ2 PC Native: test build, Los origenes").hexdigest()
 SO_BUILD = "eb19db6ce6799abad34851f3e55507f96b7d8a1170c2ef611dcae5f407d05b6e"
 GAME = "D:\\PVZ2PC\\PVZ2PCNative\\GameVersions\\" + SO_BUILD + "\\native\\"
-VERSION = "M0.8.80 (build m0880)"
+VERSION = "M0.8.81 (build m0881)"
 
 
 def sha(path):
@@ -62,11 +64,14 @@ def put(items, new):
 
 
 def main():
+    active = "--active" in sys.argv
+    if active:
+        sys.argv.remove("--active")
     folder, save = (os.path.abspath(p) for p in sys.argv[1:3])
     root = sys.argv[3] if len(sys.argv) > 3 else os.path.join(os.environ["LOCALAPPDATA"], "PVZ2PCNative")
     index = os.path.join(root, "Launcher", "state.json")
     running = subprocess.run(["tasklist", "/FO", "CSV"], capture_output=True, text=True, errors="replace").stdout
-    if len(sys.argv) <= 3 and "PVZ2 PC Native Launcher" in running:
+    if "PVZ2 PC Native Launcher" in running:
         sys.exit("The launcher is open: close it first (it would write its old index over this one).")
     raw = open(index, encoding="utf-8-sig").read()
     state = json.loads(raw)
@@ -104,6 +109,9 @@ def main():
             "ResourceOverlayIdsByBuild": {}, "EnabledResourceOverlayBuildIds": [], "CreatedUtc": now})
         print("profile added")
 
+    if active:
+        state["ActiveProfileId"] = PROFILE
+
     for part, name in (("Preferences", "Preferences"), ("GameData", "userdata")):
         to = os.path.join(root, "Profiles", PROFILE, part, BUILD)
         if part == "GameData":
@@ -117,8 +125,8 @@ def main():
     for key in ("Profiles", "Builds", "EngineRuntimes"):
         ours = (PROFILE, ENGINE, BUILD)
         assert [x for x in state[key] if x["Id"] not in ours] == [x for x in before[key] if x["Id"] not in ours]
-    assert {k: v for k, v in state.items() if not isinstance(v, list)} == \
-        {k: v for k, v in before.items() if not isinstance(v, list)}
+    assert {k: v for k, v in state.items() if not isinstance(v, list) and k != "ActiveProfileId"} == \
+        {k: v for k, v in before.items() if not isinstance(v, list) and k != "ActiveProfileId"}
     backup = index + ".antes-pruebas-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     with open(backup, "x", encoding="utf-8") as f:
         f.write(raw)
