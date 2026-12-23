@@ -22,10 +22,11 @@ FLOOR, MIDDLE = 260, 197   # where a PvZ 2 zombie stands in its 390x390 space
 Clip = tuple      # (label, reanim range as (first, last), is it the walk, {fraction: [commands]})
 
 
-def zombie_from(pak, file: str, names: dict[str, str], clips, *, layers=None, skip=(), glue=None, held=None, parts=(), scale=SCALE,
+def zombie_from(pak, file: str, names: dict[str, str], clips, *, layers=None, skip=(), glue=None, held=None, parts=(), hide=None, scale=SCALE,
                 still: str = "anim_idle", middle: float = MIDDLE) -> L.Anim:
     """One zombie. names: track -> PvZ 2 body part. layers: track -> [(name, picture)] for armour states, bottom first.
-    glue: track -> (other track, picture, frame) drawn inside its sprite. held: track -> [(name, picture, matrix)] behind it. parts: sprites that fly off, as (name, picture)."""
+    glue: track -> (other track, picture, frame) drawn inside its sprite. held: track -> [(name, picture, matrix)] behind it. parts: sprites that fly off, as (name, picture).
+    hide: label -> tracks not drawn in it."""
     r, a = L.Reanim(pak, file), L.Anim(pak, file, scale)
     layers, glue, inside = layers or {}, glue or {}, {}
     order: dict[str, list[tuple[int, int, tuple, str | None]]] = {}
@@ -74,7 +75,7 @@ def zombie_from(pak, file: str, names: dict[str, str], clips, *, layers=None, sk
             now = []
             for track, items in order.items():
                 f = r.at(track, t)
-                if f is not None and f["i"]:
+                if f is not None and f["i"] and track not in (hide or {}).get(label, ()):
                     m = L.mul(place, L.matrix(f))
                     now += [(d, s, L.mul(m, inner), f["a"]) for d, s, inner, only in items if only is None or only == f["i"]]
             if walk:
@@ -109,14 +110,17 @@ def basic(pak, kind: str = "") -> L.Anim:
     """The common zombie; kind: '' (with cone and bucket), 'flag' or 'door'."""
     names = dict(BODY)
     keep = {"cone": "anim_cone", "bucket": "anim_bucket"}
+    hide = {}
     layers = {} if kind else {keep[k]: states(k, [ONE + f"{k.upper()}{n}" for n in (1, 2, 3)]) for k in keep}
     skip = [t for t, _ in L.Reanim(pak, "zombie").tracks if t not in names]
     if kind == "door":
         layers["anim_screendoor"] = states("door", [ONE + f"SCREENDOOR{n}" for n in (1, 2, 3)])
         for t, n in (("Zombie_innerarm_screendoor", "zombie_door_arm"), ("Zombie_innerarm_screendoor_hand", "zombie_door_hand"),
-                     ("Zombie_outerarm_screendoor", "zombie_door_outer")):
+                     ("Zombie_outerarm_screendoor", "zombie_arm_outer_lower")):
             names[t] = n
-        skip += ["anim_innerarm1", "anim_innerarm2", "anim_innerarm3"]
+        # Its own arms only while it eats: walking, the ones that hold the door take their place.
+        own = [t for t in names if t.startswith(("anim_innerarm", "Zombie_outerarm")) and "screendoor" not in t]
+        hide = {"idle": own, "walk": own}
     held = {}
     if kind == "flag":
         skip += ["anim_innerarm1", "anim_innerarm2", "anim_innerarm3"]
@@ -129,7 +133,7 @@ def basic(pak, kind: str = "") -> L.Anim:
                                    ("flag_01", ONE + "FLAG1", L.mul(up, L.matrix(pole["Zombie_flag"][0])))]
     skip = [t for t in skip if (t not in names or t.startswith("anim_innerarm")) and t not in layers]
     return zombie_from(pak, "zombie", names, spans(pak, "zombie", ("idle", "anim_idle"), ("walk", "anim_walk"), ("eat", "anim_eat"), ("die", "anim_death")),
-                       layers=layers, skip=skip, glue={"anim_head1": ("anim_hair", ONE + "HAIR", 44)}, held=held,
+                       layers=layers, skip=skip, glue={"anim_head1": ("anim_hair", ONE + "HAIR", 44)}, held=held, hide=hide,
                        parts=[("particle_head", HEAD_JAW), ("particle_arm", ARM)])
 
 
@@ -209,15 +213,40 @@ PLANT = {
     "kernelpult": ("cornpult", "anim_idle", "anim_shooting", {}, []),
     "melonpult": ("melonpult", "anim_idle", "anim_shooting", {}, []),
     "wintermelon": ("wintermelon", "anim_idle", "anim_shooting", {}, []),
+    "sunshroom": ("sunshroom", "anim_idle", None, {"growth_stage1": "anim_grow"} | {f"{n}_stage{k}": "anim_bigidle" for k in (2, 3)
+                  for n in ("idle", "idle2", "special", "plantfood", "growth")}, []),
+    "gravebuster": ("gravebuster", "anim_idle", "anim_idle", {}, []),
+    "hypnoshroom": ("hypnoshroom", "anim_idle", None, {}, []),
+    "scaredyshroom": ("scaredyshroom", "anim_idle", "anim_shooting", {"hide": "anim_scared", "hide_idle": "anim_scaredidle", "hide_idle2": "anim_scaredidle",
+                      "hide_end": "anim_grow"}, []),
+    "iceshroom": ("iceshroom", "anim_idle", "anim_idle", {}, []),
+    "doomshroom": ("doomshroom", "anim_idle", "anim_explode", {}, []),
+    "lilypad": ("lilypad", "anim_idle", None, {}, []),
+    "tanglekelp": ("tanglekelp", "anim_idle", "anim_grab", {"attack_submerge": "anim_grab"}, []),
+    "seashroom": ("seashroom", "anim_idle", "anim_shooting", {}, []),
+    "cactus": ("cactus", "anim_idle", "anim_shooting", {"up_stretch": "anim_rise", "attack_stretch": "anim_shootinghigh", "down_stretch": "anim_lower"}, []),
+    "blover": ("blover", "anim_idle", "anim_blow", {}, []),
+    "splitpea": ("splitpea", "anim_idle", None, {}, [("anim_idle", "anim_head_idle", "anim_shooting"), ("anim_idle", "anim_splitpea_idle", "anim_splitpea_shooting")]),
+    "pumpkin": ("pumpkin", "anim_idle", None, {}, []),
+    "magnetshroom": ("magnetshroom", "anim_idle", None, {"catch": "anim_shooting", "special": "anim_shooting", "busy": "anim_nonactive_idle"}, []),
+    "garlic": ("garlic", "anim_idle", None, {}, []),
+    "marigold": ("marigold", "anim_idle", None, {}, []),
+    "spikerock": ("spikerock", "anim_idle", "anim_attack", {}, []),
 }
+# Plants of the first game that PvZ 2 changed: they behave like another one, that still does what they did.
+LIKE = {"iceshroom": "chillypepper", "doomshroom": "cherry_bomb"}
 # Middle and floor of each plant of PvZ 2 in its 390x390 space, read from its first frame.
 STAND = {"peashooter": (200, 244), "snowpea": (196, 244), "repeater": (198, 249), "threepeater": (191, 247), "sunflower": (197, 238), "twinsunflower": (196, 238),
          "cherry_bomb": (194, 249), "wallnut": (196, 240), "tallnut": (194, 239), "potatomine": (195, 238), "chomper": (201, 243), "puffshroom": (194, 234),
          "fumeshroom": (195, 232), "squash": (193, 253), "jalapeno": (198, 254), "spikeweed": (197, 254), "torchwood": (193, 235), "starfruit": (197, 243),
-         "cabbagepult": (190, 248), "kernelpult": (190, 240), "melonpult": (190, 244), "wintermelon": (190, 244)}
-ACTION = ("attack", "special", "plantfood", "plantfood2")
+         "cabbagepult": (190, 248), "kernelpult": (190, 240), "melonpult": (190, 244), "wintermelon": (190, 244),
+         "sunshroom": (195, 233), "gravebuster": (195, 245), "hypnoshroom": (198, 232), "scaredyshroom": (192, 236), "iceshroom": (194, 243),
+         "doomshroom": (195, 243), "lilypad": (195, 250), "tanglekelp": (197, 250), "seashroom": (196, 243), "cactus": (193, 240), "blover": (196, 233),
+         "splitpea": (198, 244), "pumpkin": (194, 247), "magnetshroom": (198, 233), "garlic": (198, 239), "marigold": (198, 236), "spikerock": (195, 253)}
+ACTION = ("attack", "attack1", "attack2", "attack3", "special", "plantfood", "plantfood2")
 DAMAGE = {"wallnut": ("IMAGE_REANIM_WALLNUT_BODY", ["IMAGE_REANIM_WALLNUT_CRACKED1", "IMAGE_REANIM_WALLNUT_CRACKED2", "IMAGE_REANIM_WALLNUT_CRACKED2"]),
-          "tallnut": ("IMAGE_REANIM_TALLNUT_BODY", ["IMAGE_REANIM_TALLNUT_CRACKED1", "IMAGE_REANIM_TALLNUT_CRACKED2"])}
+          "tallnut": ("IMAGE_REANIM_TALLNUT_BODY", ["IMAGE_REANIM_TALLNUT_CRACKED1", "IMAGE_REANIM_TALLNUT_CRACKED2"]),
+          "garlic": ("IMAGE_REANIM_GARLIC_BODY1", ["IMAGE_REANIM_GARLIC_BODY2", "IMAGE_REANIM_GARLIC_BODY3"])}
 
 
 def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SCALE) -> L.Anim:
@@ -259,7 +288,7 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
             for stem, still, fire in heads:
                 a0, a1 = r.span(fire if shoot else still)
                 t = lo + (hi - lo) * q
-                rest, here = r.at(stem, r.span(stem)[0]), r.at(stem, t)
+                rest, here = (r.at(stem, r.span(stem)[0]), r.at(stem, t)) if stem != idle else (r.by_name[stem][0],) * 2
                 h = a0 + (a1 - a0) * (i / max(1, n - 1) if shoot else q)
                 for name in head_tracks:
                     f = r.at(name, h)
@@ -280,12 +309,12 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
     place = [STAND[kind][0] / scale - (min(xs) + max(xs)) / 2, STAND[kind][1] / scale - max(ys)]
     for name, n, commands in labels:
         crack = None
-        if kind in DAMAGE and name.startswith("damage"):
+        if kind in DAMAGE and "damage" in name:
             stage = DAMAGE[kind][1]
-            crack = stage[min(len(stage) - 1, int(name[6:] or 1) - 1)]
+            crack = stage[min(len(stage) - 1, int(name.split("damage")[1] or 1) - 1)]
         base = name.split("_stage")[0].split("_t2")[0]
         if name in special:
-            frames = clip(special[name], n, name in ("plant_idle", "special_idle"))
+            frames = clip(special[name], n, name in ("plant_idle", "special_idle", "hide_idle", "hide_idle2", "busy") or name.startswith("idle"))
         elif base in ACTION and heads:
             frames = clip(idle, n, True, shoot=True)
         elif base in ACTION and action:

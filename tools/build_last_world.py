@@ -62,6 +62,17 @@ BOSS = [("ZombossFutureSpawn1", "ClassicBossSpawn1", ["classic", "classic_cone",
         ("ZombossFutureSpawn2", "ClassicBossSpawn2", ["classic_cone", "classic_bucket", "classic_newspaper", "classic_door"]),
         ("ZombossFutureSpawn4", "ClassicBossSpawn3", ["classic_cone", "classic_bucket", "classic_door", "classic_football"]),
         ("ZombossFutureSpawn5", "ClassicBossSpawn4", ["classic_bucket", "classic_door", "classic_football", "classic_gargantuar"])]
+# Plants of PvZ 2 that change their rules here, where they are the first game's.
+RULES = {
+    "lilypad": {"PlantGridType": "water", "PlantsWhichCannotBePlantedOnLilypads": {"List": [f"classic_{p}" for p in (
+        "potatomine", "spikeweed", "spikerock", "tanglekelp", "seashroom", "lilypad", "gravebuster")], "ListType": "includelist"},
+        "LilypadCannotBePlantedOn": {"List": ["classic_tanglekelp", "classic_seashroom"], "ListType": "includelist"}},
+    # All the lawn frozen (any damage would also break the tombs), and a crater's worth of damage around, as soon as they are planted.
+    "iceshroom": {"Cost": 75, "PacketCooldown": 50.0, "Actions": [{"Type": "explode", "ExplodeType": "radius", "ExplodeRadius": 14.0, "Damage": 0.0,
+                  "FreezeDuration": 5.0, "ChillDuration": 20.0, "TriggerType": "instant"}]},
+    "doomshroom": {"Cost": 125, "PacketCooldown": 50.0, "Actions": [{"Type": "explode", "ExplodeType": "radius", "ExplodeRadius": 3.6, "Burns": True,
+                   "Damage": 1800.0, "TriggerType": "instant", "CooldownTimeMin": 1.0, "CooldownTimeMax": 1.0}]},
+}
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
 
@@ -177,6 +188,8 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     fog.save(folder / "fog.png")
     (folder / "fog.txt").write_text("# level, columns under fog from the right\n" + "".join(f"{V.FILE[d - 1]} {n}\n" for d, n in V.FOG.items()), encoding="utf-8")
     (folder / "mowers.txt").write_text(mowers.lanes({f: V.area(d) for d, f in enumerate(V.FILE, 1)} | {V.ENDLESS: "pool"}), encoding="utf-8")
+    (folder / "pool.txt").write_text("# level, first lane of water, lanes\n" + "".join(
+        f"{f} {w[0]} {len(w)}\n" for f, w in [(f, mowers.WATER_LANES.get(V.area(d))) for d, f in enumerate(V.FILE, 1)] + [(V.ENDLESS, mowers.WATER_LANES["pool"])] if w), encoding="utf-8")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
 
 
@@ -222,8 +235,9 @@ def by_alias(root: dict) -> dict[str, dict]:
 
 def cast(obb: Obb) -> dict[str, dict]:
     """The game's type lists with the first game's plants and zombies added at the end."""
+    from last_world_cast import LIKE
     from last_world_package import PLANT_GROUP, ZOMBIE_GROUP, pop_of
-    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantlevels")}
+    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels")}
     at = {n: by_alias(root) for n, root in out.items()}
 
     def add(where: str, like: str, alias: str, **changes) -> None:
@@ -255,11 +269,17 @@ def cast(obb: Obb) -> dict[str, dict]:
     for kind, group in PLANT_GROUP.items():
         number += 1
         name = "classic_" + kind
-        old = at["planttypes"][kind]["objdata"]
-        add("planttypes", kind, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"][1:]],
+        like = LIKE.get(kind, kind)
+        old = at["planttypes"][like]["objdata"]
+        # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
+        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"]],
             PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial")
-        if kind in at["plantlevels"]:
-            add("plantlevels", kind, name)
+        if kind in RULES:
+            sheet = f"Classic{kind.title()}Default"
+            add("plantproperties", old["Properties"][5:].split("@")[0], sheet, **RULES[kind])
+            out["planttypes"]["objects"][-1]["objdata"]["Properties"] = f"RTID({sheet}@PlantProperties)"
+        if like in at["plantlevels"]:
+            add("plantlevels", like, name)
     return out
 
 

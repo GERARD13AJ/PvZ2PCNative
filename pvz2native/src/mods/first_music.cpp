@@ -11,6 +11,7 @@
  * or by number (the FNV hash of the name in small letters), which answers 0 when
  * no loaded bank has the event. Any other build stays silent. */
 #include <pvz2native/mods/first_music.h>
+#include <pvz2native/mods/extra_world.h>
 
 #include <algorithm>
 #include <atomic>
@@ -343,6 +344,8 @@ extern "C" void pvz2_first_music_on_hook(int hook, unsigned sp, unsigned r0) {
             g_asked = number(name);
             if (g_names.count(g_asked) == 0) g_names[g_asked] = name;
         }
+        static const std::uint32_t blover = number("play_plant_blover_attack");
+        if (g_asked == blover) pvz2_extra_world_blow_fog();
         if (g_ours && g_nobody > 1 && play(g_asked) != 0) {
             g_replaced = true;
             out = hook == 1 ? g_nobody : number(kNobody);

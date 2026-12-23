@@ -29,25 +29,33 @@ MINI, BOSS = 16, 32
 AREAS = [(7, "day"), (14, "night"), (20, "pool"), (26, "fog"), (31, "roof"), (32, "boss")]
 SUNLESS = ("night", "fog", "boss")
 FOG = {21: 3, 22: 4, 23: 4, 24: 4, 25: 5, 26: 5}  # columns, as in 4-1 to 4-9 of the first game
-NEW = {1: "peashooter sunflower", 2: "cherry_bomb", 3: "wallnut", 4: "potatomine", 5: "snowpea", 6: "chomper", 7: "repeater", 8: "puffshroom",
-       9: "fumeshroom", 11: "squash", 13: "twinsunflower", 15: "threepeater", 17: "jalapeno", 18: "spikeweed", 19: "torchwood", 20: "tallnut",
-       22: "starfruit", 27: "cabbagepult", 28: "kernelpult", 29: "melonpult", 31: "wintermelon"}
-FROM = {"c": 2, "b": 5, "d": 9, "n": 11, "f": 13, "i": 17, "G": 23}      # first day of each zombie
+# The first game's own order (1-1 to 5-9, two days in one where its 49 rewards do not fit in 32).
+NEW = {1: "peashooter", 2: "sunflower", 3: "cherry_bomb", 4: "wallnut", 5: "potatomine", 6: "snowpea", 7: "chomper repeater",
+       8: "puffshroom sunshroom", 9: "fumeshroom", 10: "gravebuster", 11: "hypnoshroom", 12: "scaredyshroom", 13: "iceshroom", 14: "doomshroom",
+       15: "lilypad squash", 16: "threepeater", 17: "tanglekelp", 18: "jalapeno", 19: "spikeweed torchwood", 20: "tallnut",
+       21: "seashroom", 22: "cactus", 23: "blover", 24: "splitpea", 25: "starfruit pumpkin", 26: "magnetshroom",
+       27: "cabbagepult", 28: "kernelpult", 29: "garlic", 31: "marigold melonpult"}
+FROM = {"c": 3, "b": 5, "d": 9, "n": 11, "f": 13, "i": 17, "G": 23}      # first day of each zombie
 COST = {"z": 1, "c": 2, "b": 4, "d": 4, "n": 3, "f": 7, "i": 1, "G": 16}
 ZOMBIE = {"z": "classic", "c": "classic_cone", "b": "classic_bucket", "d": "classic_door", "n": "classic_newspaper", "f": "classic_football",
           "i": "classic_imp", "G": "classic_gargantuar", "F": "classic_flag"}
 BELT = {  # days where plants come on a conveyor belt
     5: "wallnut*10 potatomine*5 cherry_bomb*3 peashooter*8",
-    10: "puffshroom*12 fumeshroom*9 wallnut*5 cherry_bomb*3 potatomine*4",
-    14: "chomper*7 repeater*8 snowpea*7 wallnut*6 squash*5 cherry_bomb*3",
-    16: "repeater*9 threepeater*7 snowpea*7 squash*9 cherry_bomb*7 wallnut*7 potatomine*4",
-    19: "torchwood*5 repeater*10 threepeater*6 spikeweed*7 tallnut*5 jalapeno*4",
-    24: "starfruit*12 tallnut*5 jalapeno*4 squash*5 fumeshroom*7",
-    30: "melonpult*7 kernelpult*8 cabbagepult*9 tallnut*6 jalapeno*4 squash*4",
-    32: "snowpea*10 repeater*10 wintermelon*10 cabbagepult*10 kernelpult*10 jalapeno*8 tallnut*6 squash*5",
+    10: "puffshroom*12 fumeshroom*9 gravebuster*5 wallnut*5 cherry_bomb*3",
+    14: "fumeshroom*9 scaredyshroom*7 puffshroom*7 gravebuster*4 hypnoshroom*4 iceshroom*4 doomshroom*3 wallnut*5",
+    16: "lilypad*9 threepeater*9 repeater*8 snowpea*6 squash*8 cherry_bomb*7 wallnut*6",
+    19: "lilypad*8 torchwood*5 repeater*9 threepeater*7 spikeweed*6 tanglekelp*4 jalapeno*4 squash*4",
+    24: "lilypad*9 splitpea*10 cactus*8 seashroom*6 fumeshroom*6 tallnut*5 jalapeno*4 blover*2",
+    30: "cabbagepult*10 kernelpult*9 squash*6 jalapeno*5 tallnut*5 pumpkin*4 garlic*4",
+    32: "cabbagepult*12 kernelpult*9 melonpult*12 jalapeno*9 iceshroom*7",
 }
-SHOOT = "wintermelon melonpult starfruit threepeater repeater snowpea fumeshroom cabbagepult kernelpult puffshroom peashooter".split()
-HELP = "tallnut torchwood squash jalapeno cherry_bomb spikeweed chomper wallnut potatomine".split()
+GRAVES = {8: 2, 9: 3, 10: 5, 11: 4, 12: 5, 13: 5, 14: 6}      # the first game's night
+SHOOT = "melonpult starfruit threepeater repeater snowpea splitpea cabbagepult kernelpult cactus peashooter".split()
+SHOOT_DARK = "fumeshroom scaredyshroom puffshroom".split()      # mushrooms sleep by day in the first game
+HELP = "tallnut torchwood squash jalapeno cherry_bomb pumpkin spikeweed chomper wallnut potatomine".split()
+SHROOMS = "puffshroom sunshroom fumeshroom hypnoshroom scaredyshroom iceshroom doomshroom seashroom magnetshroom".split()
+WATER = ("pool", "fog")
+SWIM = "zcbF"
 
 
 def area(day: int) -> str:
@@ -56,24 +64,27 @@ def area(day: int) -> str:
 
 def seeds(day: int) -> list[str]:
     """Up to eight packets among what the first game has given by that day; always the newest."""
-    known = [p for d in sorted(NEW) if d <= day for p in NEW[d].split()]
-    new = NEW.get(day, "").split()
-    sun = "twinsunflower" if "twinsunflower" in known else "sunflower"
-    pick = ["sunflower"] + [p for p in new if p != "sunflower"]
-    if area(day) in SUNLESS and "puffshroom" in known:
-        pick.append("puffshroom")
-    pick += [p for p in SHOOT if p in known][:3] + [p for p in HELP if p in known][:3] + [sun]
-    pick += [p for p in reversed(known)]
-    return list(dict.fromkeys(pick))[:8]
+    where, new = area(day), NEW.get(day, "").split()
+    dark = where in SUNLESS
+    known = [p for d in sorted(NEW) if d <= day for p in NEW[d].split() if dark or p not in SHROOMS or p in new]
+    pick = ["sunshroom" if dark else "sunflower"] + (["lilypad"] if where in WATER else []) + new + (["gravebuster"] if where == "night" else [])
+    if where == "roof":                            # what is lobbed goes over the slope
+        pick += ["melonpult", "cabbagepult", "kernelpult"]
+    if dark:
+        pick += SHOOT_DARK[:1 if where == "fog" else 3]
+    pick += [p for p in SHOOT if p in known][:2] + [p for p in HELP if p in known][:3]
+    pick += list(reversed(known))
+    useless = ("tanglekelp", "seashroom", "lilypad") if where not in WATER else ()
+    return [p for p in dict.fromkeys(pick) if p in known and p not in useless and (p != "gravebuster" or where == "night")][:8]
 
 
 def waves(day: int) -> list[str]:
+    if day <= 2:                                   # one peashooter, and then one sunflower: the first game's first two
+        return [["z", "z", "z", "zz", "Fz"], ["z", "z", "zz", "zz", "Fzzz"]][day - 1]
     rnd = random.Random(1000 + day)
     pool = ["z"] + [z for z in FROM if FROM[z] <= day]
     count, every = 5 + day // 3 if day < 16 else 10 + day // 5, 5 if day > 4 else 3
-    count = max(every * 2, count // every * every) if day > 2 else 5
-    if day <= 2:
-        every = 5
+    count = max(every * 2, count // every * every)
     out = []
     for w in range(1, count + 1):
         points = 1 + (w - 1) * (0.55 + day * 0.075)
@@ -99,6 +110,11 @@ def obj(cls: str, data: dict, alias: str = "") -> dict:
     return ({"aliases": [alias]} if alias else {}) | {"objclass": cls, "objdata": data}
 
 
+def tide() -> dict:
+    """The game's own water, over the whole lawn: the engine leaves it in the pool (mods/first_pool.cpp)."""
+    return obj("TideProperties", {"ShowTideMarker": False, "StartingWaveLocation": 9}, "Tide")
+
+
 def stage(source: dict, kind: str, group: str, prefix: str) -> dict:
     data = dict(source)
     group = f"DelayLoad_Background_FrontLawn_{group}"
@@ -108,12 +124,26 @@ def stage(source: dict, kind: str, group: str, prefix: str) -> dict:
     return obj("EgyptStageProperties", data, "Stage")
 
 
+def comes(day: int, wave: int, place: int, z: str) -> dict:
+    """One zombie of a wave. Only some know how to swim in the first game: the others keep to the grass."""
+    kind = {"Type": f"RTID({ZOMBIE[z]}@ZombieTypes)"}
+    if area(day) in WATER and z not in SWIM:
+        kind["Row"] = "1245"[(day * 7 + wave * 3 + place * 5 + place // 4) % 4]
+    return kind
+
+
 def level(day: int, the_stage: dict, mowers: dict) -> dict:
     boss, sunless = day == BOSS, area(day) in SUNLESS
     head = {"Description": f"[PLAYERS_TRIP_TO_{WORLD.upper()}]", "LevelNumber": day, "Loot": "RTID(DefaultLoot@LevelModules)", "Name": f"[{WORLD.upper()}_LEVEL_NAME]",
             "NormalPresentTable": "egypt_normal_01", "ShinyPresentTable": "egypt_shiny_01", "StageModule": "RTID(Stage@CurrentLevel)"}
     modules = ["ZombossIntro@LevelModules" if boss else "StandardIntro@LevelModules", "Mowers@CurrentLevel"]
     objects = [obj("LevelDefinition", head), the_stage, mowers]
+    if area(day) in WATER:
+        modules.append("Tide@CurrentLevel")
+        objects.append(tide())
+    if day in GRAVES:
+        modules.append("Gravestones@CurrentLevel")
+        objects.append(obj("GravestoneProperties", {"GravestoneCount": GRAVES[day], "SpawnColumnStart": 5, "SpawnColumnEnd": 9}, "Gravestones"))
     if day in BELT:
         head["MusicType"] = "MiniGame_A"
         modules.append("ConveyorBelt@CurrentLevel")
@@ -142,7 +172,7 @@ def level(day: int, the_stage: dict, mowers: dict) -> dict:
         manager |= {"WaveCount": len(coming), "FlagWaveInterval": next(i for i, w in enumerate(coming, 1) if w[0] == "F")}
     objects.append(obj("WaveManagerProperties", manager, "WaveManagerProps"))
     for i, wave in enumerate(coming, 1):
-        objects.append(obj("SpawnZombiesJitteredWaveActionProps", {"Zombies": [{"Type": f"RTID({ZOMBIE[z]}@ZombieTypes)"} for z in wave]}, f"Wave{i}"))
+        objects.append(obj("SpawnZombiesJitteredWaveActionProps", {"Zombies": [comes(day, i, k, z) for k, z in enumerate(wave)]}, f"Wave{i}"))
     return {"#comment": f"{WORLD}{day}", "objects": objects, "version": 1}
 
 
@@ -153,17 +183,17 @@ def endless(source: dict, the_stage: dict, mowers: dict) -> dict:
         d = o["objdata"]
         if o["objclass"] == "LevelDefinition":
             d.update(ForceNextLevel=ENDLESS, Name=f"[DANGER_ROOM_{WORLD.upper()}_LEVEL_NAME]", StageModule="RTID(Stage@CurrentLevel)", StartingSun=150)
-            d["Modules"] = [m.replace("ModernMowers@LevelModules", "Mowers@CurrentLevel") for m in d["Modules"]]
+            d["Modules"] = [m.replace("ModernMowers@LevelModules", "Mowers@CurrentLevel") for m in d["Modules"]] + ["RTID(Tide@CurrentLevel)"]
         elif o["objclass"] == "DangerRoomModuleProperties":
             d.update(WorldSpecificProperties=f"RTID({RULES}@PropertySheets)", LevelDesigners=["RTID(ModernDangerRoomWaveGenerator@CurrentLevel)"])
         elif o["objclass"] == "SeedBankProperties":
             # Cards only deal plants the save owns, and it owns none of these: they are all
             # there from the start and the cards bring sun, plant food, mowers and powers.
             o["objdata"] = {"SelectionMethod": "preset", "PresetPlantList": [
-                {"PlantType": "classic_" + p, "Level": -1} for p in "twinsunflower sunflower wintermelon repeater torchwood tallnut squash cherry_bomb".split()]}
+                {"PlantType": "classic_" + p, "Level": -1} for p in "twinsunflower sunflower lilypad wintermelon repeater torchwood tallnut cherry_bomb".split()]}
         elif o["objclass"] == "DangerRoomJitteredWaveGenerator":
             d["ZombiePool"] = [f"RTID({t}@ZombieTypes)" for z, t in ZOMBIE.items() if z != "F"]
-    root["objects"] += [the_stage, mowers]
+    root["objects"] += [the_stage, mowers, tide()]
     root["#comment"] = f"{WORLD} endless"
     return root
 

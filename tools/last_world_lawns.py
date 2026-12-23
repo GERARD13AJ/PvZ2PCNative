@@ -27,7 +27,7 @@ LAWNS = {
 
 
 def pool(pak, name: str) -> Image.Image:
-    """Six rows into five: the two rows of water become one, with a lily pad in every cell."""
+    """Six rows into five: the two rows of water become one."""
     src = pak.image(f"images/{name}.jpg").convert("RGB")
     night = name == "background4"
     water = pak.image("images/pool_night.jpg" if night and "images/pool_night.jpg" in pak.index else "images/pool.jpg").convert("RGB")
@@ -36,12 +36,6 @@ def pool(pak, name: str) -> Image.Image:
     out.paste(src.crop((0, 0, 1400, 250)), (0, 0))
     out.paste(src.crop((0, 250, 1400, 440)).resize((1400, 105), Image.LANCZOS), (0, 250))
     out.paste(src.crop((0, 440, 1400, 600)), (0, 355))
-    pad = pak.image("reanim/lilypad_body.png").convert("RGBA")
-    if night:
-        shade = np.array(pad).astype(np.float32) * (0.55, 0.6, 0.95, 1)
-        pad = Image.fromarray(shade.astype(np.uint8), "RGBA")
-    for c in range(9):
-        out.paste(pad, (260 + 80 * c + (80 - pad.width) // 2, 278), pad)
     return out
 
 

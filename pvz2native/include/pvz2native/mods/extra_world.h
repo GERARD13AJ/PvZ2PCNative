@@ -30,6 +30,8 @@ void pvz2_extra_world_tick(void);
  * around_draw before and after each GL draw. */
 void pvz2_extra_world_on_draw(int hook, unsigned entry, unsigned graphics);
 void pvz2_extra_world_around_draw(int after);
+/* A blover blew: the fog leaves for some seconds. */
+void pvz2_extra_world_blow_fog(void);
 
 /* The game opened levels/<name>.rton: textures/camera.txt lists the ones with a
  * lawn of the first game, which are seen from closer (M0.8.77). */

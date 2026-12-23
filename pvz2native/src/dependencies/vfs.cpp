@@ -4,6 +4,7 @@
 #include <pvz2native/mods/extra_world.h>
 #include <pvz2native/mods/first_mowers.h>
 #include <pvz2native/mods/first_music.h>
+#include <pvz2native/mods/first_pool.h>
 #include <pvz2native/dependencies/vfs.h>
 
 #include <pvz2native/config.h>
@@ -122,6 +123,7 @@ std::string translate_read(GuestRuntime *rt, const std::string &guest_path) {
         pvz2_extra_world_on_level(level.c_str());
         pvz2_first_music_on_level(level.c_str());
         pvz2_first_mowers_on_level(level.c_str());
+        pvz2_first_pool_on_level(level.c_str());
     }
     std::string resolved;
     std::uint64_t size = 0;

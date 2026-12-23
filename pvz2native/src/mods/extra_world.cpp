@@ -119,6 +119,9 @@ bool g_fog_done = false;            /* this time the board is drawn */
 std::chrono::steady_clock::time_point g_fog_since, g_fog_last;
 bool g_fog_light[5][9] = {};        /* a torchwood stands here */
 float g_fog_thick[6][10] = {};      /* 0 clear, 1 whole */
+std::atomic<bool> g_fog_blow{false};
+float g_fog_blown = -1;             /* seconds since a blover blew it away; negative when it is there */
+constexpr float kBlowOut = 1.2f, kBlowClear = 20.f, kBlowBack = 8.f;
 int g_black_state = 0; /* 0 not made, 1 ready, -1 refused */
 
 const pvz2_elf_image_t *image() { return pvz2native::runtime::g_image; }
@@ -264,11 +267,13 @@ void draw_fog() {
     const auto now = std::chrono::steady_clock::now();
     if (g_fog_restart.exchange(false)) {
         g_fog_since = g_fog_last = now;
+        g_fog_blown = -1;
+        g_fog_blow = false;
         for (auto &row : g_fog_thick) for (float &v : row) v = 1;
         pvz2_event_log_printf("MODS", "fog", "columns=%d", g_fog_columns.load());
     }
     const float t = std::chrono::duration<float>(now - g_fog_since).count();
-    const float step = std::min(0.1f, std::chrono::duration<float>(now - g_fog_last).count()) / 0.8f;
+    const float passed = std::min(0.1f, std::chrono::duration<float>(now - g_fog_last).count()), step = passed / 0.8f;
     g_fog_last = now;
     for (int r = 0; r < 6; ++r)
         for (int c = 0; c < 10; ++c) {
@@ -277,7 +282,21 @@ void draw_fog() {
                 for (int pc = 0; pc < 9; ++pc) lit = lit || (g_fog_light[pr][pc] && std::abs(pr - r) <= 1 && std::abs(pc - c) <= 1);
             g_fog_thick[r][c] = std::clamp(g_fog_thick[r][c] + (lit ? -step : step), 0.f, 1.f);
         }
-    const float in = std::min(1.f, t / 3.f), away = 420.f * (1 - in) * (1 - in);
+    /* A blover: out to the street at once, clear for a while, and slowly back. */
+    if (g_fog_blow.exchange(false)) {
+        if (g_fog_blown < 0) g_fog_blown = 0;
+        else g_fog_blown = std::min(g_fog_blown, kBlowOut);
+    }
+    float gone = 0;
+    if (g_fog_blown >= 0) {
+        g_fog_blown += passed;
+        const float back = g_fog_blown - kBlowOut - kBlowClear;
+        gone = std::min(1.f, g_fog_blown / kBlowOut);
+        if (back > 0) gone = 1 - back / kBlowBack;
+        if (back >= kBlowBack) gone = 0, g_fog_blown = -1;
+        if (gone >= 1) return;
+    }
+    const float in = std::min(1.f, t / 3.f), away = 420.f * (1 - in) * (1 - in) + 900.f * gone * gone;
     const float w = (float)size[0], h = (float)size[1], s = h / 768.f, scroll = w - 1024.f * s - kMiddle * s;
     const auto sx = [&](float p) { return zoom[0] * (p * s - scroll) + (1 - zoom[0]) * zoom[1]; };
     const auto sy = [&](float p) { return zoom[0] * p * s + (1 - zoom[0]) * zoom[2]; };
@@ -390,6 +409,12 @@ extern "C" void pvz2_extra_world_on_draw(int hook, unsigned entry, unsigned grap
     }
     g_fog_entry = entry;
     g_fog_when = active == 1 && count != 0 ? 2 : 1;
+}
+
+extern "C" void pvz2_extra_world_blow_fog(void) {
+    if (g_fog_columns == 0) return;
+    g_fog_blow = true;
+    pvz2_event_log_printf("MODS", "fog", "result=BLOWN");
 }
 
 extern "C" void pvz2_extra_world_around_draw(int after) {

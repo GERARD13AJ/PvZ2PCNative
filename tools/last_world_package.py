@@ -26,7 +26,19 @@ SPARE = ["Free", "Sun", "Ice", "Nuts", "Greens", "Fruit", "Electricity", "Mushro
 ZOMBIE_GROUP = {"classic": BIRTHDAY, "classic_flag": BIRTHDAY, "classic_cone": BIRTHDAY, "classic_bucket": BIRTHDAY, "classic_gargantuar": "PrizePinataExplosives",
                 "classic_door": "PrizePinataFire", "classic_football": "PrizePinataZomboss", "classic_newspaper": "PrizePinataPremiummint",
                 "classic_imp": "PrizePinataMushrooms", "classic_zomboss": "PrizePinataZcorp"}
-_left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GROUP.values()]
+# Zombies of old online events: no level, arena or Penny's quest of 13.5.2 has them.
+OLD = {f"Zombie{group}Group": f"POPANIM_ZOMBIE_{pop}" for group, pop in {
+    "HolidayImp": "ZOMBIE_HOLIDAY_IMP", "Halloween": "HALLOWEEN_ZOMBIE_BASIC", "HalloweenFlag": "HALLOWEEN_ZOMBIE_BASIC_FLAG", "HalloweenGargantuar": "HALLOWEEN_GARGANTUAR",
+    "HalloweenImp": "HALLOWEEN_IMP", "FoodFightChefster": "ZOMBIE_CHEFSTER", "FeastivusGargantuar": "FEASTIVUS_GARGANTUAR", "EgyptCamelHoliday": "ZOMBIE_EGYPT_CAMEL_HOLIDAY",
+    "PirateSwashbucklerHoliday": "ZOMBIE_SWASHBUCKLER_HOLIDAY", "Nutcracker": "ZOMBIE_NUTCRACKER", "ValentinesGargantuar": "VALENTINES_GARGANTUAR",
+    "ValentinesImp": "ZOMBIE_VALENTINES_IMP", "EgyptPharaohBirthday": "ZOMBIE_EGYPT_SARCOPHAGUS_BIRTHDAY", "BirthdayJester": "ZOMBIE_JESTER_BIRTHDAY",
+    "FutureJetpackBirthday": "ZOMBIE_FUTURE_JETPACK_BASIC_HOLIDAY", "BigHeadAllStar": "ZOMBIE_BIGHEAD_ALLSTAR", "BigHeadBalloon": "ZOMBIE_BIGHEAD_BALLOON",
+    "BigHeadNewspaper": "ZOMBIE_BIGHEAD_NEWSPAPER", "BigHeadSuperfan": "ZOMBIE_BIGHEAD_SUPERFAN", "BigHeadFlag": "ZOMBIE_BIGHEAD_FLAG",
+    "BigHeadGargantuar": "ZOMBIE_BIGHEAD_GARGANTUAR", "BigHeadImp": "ZOMBIE_BIGHEAD_IMP", "BigHeadBasic": "ZOMBIE_BIGHEAD", "LNYSuperfanImp": "LNY_SUPERFAN_ZOMBIE",
+    "LNYDragonWall": "LNY_WALL_ZOMBIE", "SportzballBasic": "ZOMBIE_SPORTZBALL_BUCKETHEAD", "SportzballBalloon": "ZOMBIE_SPORTZBALL_BALLOON"}.items()}
+_left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GROUP.values()] + list(OLD)
+if len(_left) < len(C.PLANT):
+    raise ValueError(f"{len(C.PLANT)} plants and only {len(_left)} free groups")
 PLANT_GROUP = dict(zip(C.PLANT, _left))
 MAKE = {"classic_door": lambda pak: C.basic(pak, "door"), "classic_football": C.football, "classic_newspaper": C.newspaper, "classic_imp": C.imp,
         "classic_gargantuar": C.gargantuar}
@@ -43,7 +55,7 @@ def pop_of(name: str) -> str:
 
 
 ODD = {"LawnOfDoom": "LAWN_OF_DOOM", "LunarNewYear": "LUNAR_NEW_YEAR", "Roman": "ROMAN_WORLD"}
-POPS = {f"PrizePinata{n}": f"POPANIM_EFFECTS_PRIZE_PINATA_{ODD.get(n, n.upper())}" for n in SPARE}
+POPS = {f"PrizePinata{n}": f"POPANIM_EFFECTS_PRIZE_PINATA_{ODD.get(n, n.upper())}" for n in SPARE} | OLD
 
 
 def install(pkg: Package, group: str, anims: dict[str, L.Anim]) -> None:
@@ -127,7 +139,7 @@ def build(source: Path, copy: Path, pak) -> None:
     kinds = {o["objdata"]["TypeName"]: o["objdata"] for o in pkg.original.data("planttypes")["objects"] if "TypeName" in o.get("objdata", {})}
     plants = {}
     for kind, group in PLANT_GROUP.items():
-        plants[kind] = C.plant(pak, kind, timing(pkg, kinds, kind))
+        plants[kind] = C.plant(pak, kind, timing(pkg, kinds, C.LIKE.get(kind, kind)))
         install(pkg, group, {pop_of("classic_" + kind): plants[kind]})
     packets(pkg, plants)
     last_world_mowers.install(pkg, pak)
