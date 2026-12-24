@@ -3,7 +3,7 @@
 ## 0.3.14-alfa (Motor M0.8.88) — 2026-12-24 *(Pre-release)*
 
 - Arreglado el botón de actualizar: descargaba la versión nueva y luego la rechazaba. Afectaba a las versiones 0.3.8 a 0.3.13.
-- Desde esas versiones hay que ejecutar el instalador y elegir la misma carpeta. Desde la 0.3.7 el botón funciona.
+- Para llegar a esta versión: cierra el launcher, ejecuta el instalador y elige la misma carpeta. El botón de la 0.3.7 a veces deja la actualización a medias; el instalador lo arregla.
 - Capturas nuevas en la página.
 
 ## 0.3.13-alfa (Motor M0.8.88) — 2026-12-24 *(Pre-release)*
