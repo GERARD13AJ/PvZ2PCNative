@@ -1386,7 +1386,7 @@ foreach (var (label, text, first, second) in new[]
         try { LastWorldMod.BuildAsync(broken, game, pak, world, new Progress<double>(), default).GetAwaiter().GetResult(); }
         catch (InvalidDataException ex) { failed = ex.Message; }
         Check("a failed build keeps the world there was", failed.Length > 0 && LastWorldMod.Ready(world, 100) != null && !Directory.Exists(world + ".partial"), failed);
-        Check("the last world needs engine M0.8.98 and is off by default", LastWorldMod.SupportsEngine("M0.8.98 (build m0898)") &&
+        Check("the last world needs engine M0.9.0 and is off by default", LastWorldMod.SupportsEngine("M0.9.0 (build m0900)") &&
               !LastWorldMod.SupportsEngine("M0.8.97") && !new PlayerProfile().LastWorldEnabled, "gate");
     }
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
@@ -1415,7 +1415,7 @@ foreach (var (label, text, first, second) in new[]
         try { InfiniteWorldMod.BuildAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), game, folder, default).GetAwaiter().GetResult(); }
         catch (InvalidDataException ex) { failed = ex.Message; }
         Check("a failed build keeps the infinite world there was", failed.Length > 0 && InfiniteWorldMod.Ready(folder, 100) != null && !Directory.Exists(folder + ".partial"), failed);
-        Check("the infinite world needs engine M0.8.99 and is off by default", InfiniteWorldMod.SupportsEngine("M0.8.99 (build m0899)") && !InfiniteWorldMod.SupportsEngine("M0.8.98") &&
+        Check("the infinite world needs engine M0.9.0 and is off by default", InfiniteWorldMod.SupportsEngine("M0.9.0 (build m0900)") && !InfiniteWorldMod.SupportsEngine("M0.8.99") &&
               InfiniteWorldMod.SupportsBuild(game) && !InfiniteWorldMod.SupportsBuild(new GameBuild()) && !new PlayerProfile().InfiniteWorldEnabled, "gate");
         var on = new System.Text.StringBuilder();
         var off = new System.Text.StringBuilder();

@@ -20,7 +20,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <chrono>
 #include <cstring>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -30,6 +33,8 @@
 #endif
 #include <windows.h>
 #endif
+
+extern "C" int stbi_write_png(char const *, int, int, int, const void *, int); /* in main.c */
 
 namespace {
 
@@ -237,6 +242,71 @@ Bitmap paint_use_key(int pressed, float s) {
     return b;
 }
 
+/* --- the sign ---------------------------------------------------------------- */
+
+constexpr float kSignW = 470.0f, kSignH = 150.0f, kSignY = 176.0f;
+constexpr double kSignSeconds = 5.0, kSignIn = 0.22, kSignOut = 0.45;
+std::mutex g_sign_mutex;
+std::wstring g_sign_title, g_sign_text; /* both under the mutex */
+std::chrono::steady_clock::time_point g_sign_since;
+int g_sign_number = 0; /* 0: none yet */
+
+std::wstring wide(const char *text) {
+#ifdef _WIN32
+    wchar_t out[160] = {};
+    MultiByteToWideChar(CP_UTF8, 0, text, -1, out, 159);
+    return out;
+#else
+    return std::wstring(text, text + std::strlen(text));
+#endif
+}
+
+/* As high as asked, or less if it would not fit in `most`. */
+void fitted_label(Bitmap &b, const std::wstring &text, float x, float cy, float height, float most) {
+    Bitmap probe;
+    const float wide_now = draw_label(probe, text.c_str(), 0, 0, height, false);
+    draw_label(b, text.c_str(), x, cy, wide_now > most ? height * most / wide_now : height, true);
+}
+
+Bitmap paint_sign(int, float s) {
+    std::wstring title, text;
+    {
+        std::lock_guard<std::mutex> hold(g_sign_mutex);
+        title = g_sign_title, text = g_sign_text;
+    }
+    Bitmap b;
+    b.reset((int)std::ceil(kSignW * s), (int)std::ceil(kSignH * s));
+    const float cx = kSignW * s / 2, cy = kSignH * s / 2, hw = cx - 7 * s, hh = cy - 7 * s, r = 20 * s;
+    for (int y = 0; y < b.h; ++y) {
+        for (int x = 0; x < b.w; ++x) {
+            const float px = x + 0.5f, py = y + 0.5f, t = (float)y / b.h;
+            const float d = round_box(px, py, cx, cy, hw, hh, r);
+            b.over(x, y, 0.0f, 0.0f, 0.0f, 0.45f * std::clamp(1.0f - round_box(px, py, cx, cy + 3 * s, hw, hh, r) / (4 * s), 0.0f, 1.0f));
+            b.over(x, y, 0.23f, 0.11f, 0.03f, cover(d));                                                  /* outline */
+            b.over(x, y, 1.0f - 0.18f * t, 0.84f - 0.32f * t, 0.30f - 0.20f * t, cover(d + 2.5f * s));    /* gold */
+            b.over(x, y, 0.23f, 0.11f, 0.03f, cover(d + 8 * s));
+            /* Planks, as the signs of the game. */
+            const float plank = std::fmod(py, 34 * s) / (34 * s), grain = 0.02f * std::sin(px / (23 * s) + 3 * std::sin(py / (5 * s)));
+            const float light = (plank < 0.05f ? 0.62f : 1.0f) * (1.05f - 0.2f * plank) + grain;
+            b.over(x, y, 0.44f * light, 0.26f * light, 0.13f * light, cover(d + 10 * s));
+        }
+    }
+    fitted_label(b, title, cx, 45 * s, 33 * s, (kSignW - 60) * s);
+    draw_image(b, g_art->button, 38 * s, 74 * s, (kSignW - 76) * s, 52 * s, 75);
+    fitted_label(b, text, cx, (74 + 52 * 0.47f) * s, 24 * s, (kSignW - 130) * s);
+    return b;
+}
+
+/* How much of it is to be seen now, 0 if there is none; `number` tells one sign from another. */
+float sign_now(int *number) {
+    std::lock_guard<std::mutex> hold(g_sign_mutex);
+    *number = g_sign_number;
+    if (g_sign_number == 0) return 0.0f;
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_sign_since).count();
+    if (t >= kSignSeconds) return 0.0f;
+    return (float)std::clamp(std::min(t / kSignIn, (kSignSeconds - t) / kSignOut), 0.02, 1.0);
+}
+
 struct Texture {
     GLuint id = 0;
     int key = -1;      /* what is painted: number of keys, or pressed */
@@ -277,7 +347,7 @@ struct Texture {
     }
 };
 
-Texture g_counter_tex, g_button_tex;
+Texture g_counter_tex, g_button_tex, g_sign_tex;
 GLuint g_wood_tex = 0;
 bool g_button_shown = false;
 bool g_button_held = false;
@@ -327,10 +397,32 @@ void log_button(float x, float y, int drawable_w, int drawable_h) {
 
 }  // namespace
 
+extern "C" void pvz2_sign_show(const char *title, const char *text) {
+    std::lock_guard<std::mutex> hold(g_sign_mutex);
+    g_sign_title = wide(title), g_sign_text = wide(text);
+    g_sign_since = std::chrono::steady_clock::now();
+    ++g_sign_number;
+}
+
+extern "C" int pvz2_sign_picture(const char *title, const char *text, const char *png) {
+    if (g_art != nullptr) return 0;
+    g_art = new Art;
+    load_art(g_art);
+    pvz2_sign_show(title, text);
+    const Bitmap b = paint_sign(0, 2.0f);
+    std::vector<std::uint8_t> out;
+    for (const Rgba &p : b.px) {
+        const float a = std::max(p.a, 1e-6f), c[4] = {p.r / a, p.g / a, p.b / a, p.a};
+        for (const float v : c) out.push_back((std::uint8_t)std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+    }
+    return stbi_write_png(png, b.w, b.h, 4, out.data(), b.w * 4);
+}
+
 extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x, int y, int w, int h) {
     if (g_close_step > 0 && --g_close_step == 0) pvz2_input_push_touch(PVZ2_TOUCH_UP, g_close_x, g_close_y);
     if (g_art == nullptr) {
-        if (!pvz2_worldkeys_available()) return;
+        int any = 0;
+        if (!pvz2_worldkeys_available() && sign_now(&any) == 0.0f) return;
         g_art = new Art;
         std::thread(load_art, g_art).detach();
     }
@@ -338,7 +430,9 @@ extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x,
     const int view = g_art->ready.load(std::memory_order_acquire) ? pvz2_worldkeys_map_view(&keys) : PVZ2_WORLDKEYS_MAP_NONE;
     g_button_shown = view == PVZ2_WORLDKEYS_MAP_USE_KEY;
     if (!g_button_shown) g_button_held = g_button_logged = false;
-    if (view == PVZ2_WORLDKEYS_MAP_NONE || h < 100 || w < 100) return;
+    int sign = 0;
+    const float shown = g_art->ready.load(std::memory_order_acquire) ? sign_now(&sign) : 0.0f;
+    if ((view == PVZ2_WORLDKEYS_MAP_NONE && shown == 0.0f) || h < 100 || w < 100) return;
 
     GLint read_fbo = 0, draw_fbo = 0, array_buffer = 0, program = 0, vao = 0, matrix_mode = GL_MODELVIEW;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
@@ -393,9 +487,14 @@ extern "C" void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x,
         const float bx = x + w * 0.5f + kUseKey.x * s, by = y + kUseKey.y * s;
         g_button_tex.draw(bx, by);
         if (!g_button_logged) log_button(bx, by, drawable_w, drawable_h);
-    } else {
+    } else if (view == PVZ2_WORLDKEYS_MAP_COUNTER) {
         g_counter_tex.ensure(keys, s, paint_counter);
         g_counter_tex.draw(x + w + kCounter.x * s, y + kCounter.y * s);
+    }
+    if (shown > 0.0f) {
+        glColor4f(shown, shown, shown, shown);
+        g_sign_tex.ensure(sign, s, paint_sign);
+        g_sign_tex.draw(x + (w - g_sign_tex.w) * 0.5f, y + (kSignY - 26.0f * (1.0f - shown)) * s);
     }
 
     glPopMatrix();

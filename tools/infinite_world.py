@@ -224,11 +224,28 @@ def add(obb, files: dict[str, dict]) -> list[tuple[int, int, str]]:
     return won
 
 
-def notes(won: list[tuple[int, int, str]], place: str) -> str:
+def prizes(obb, kinds: dict | None = None) -> list[str]:
+    """Lines for infinite.txt: what the shop sells and the worlds do not give, the most common first, with its name in each language."""
+    plants = [o["objdata"] for o in (kinds or obb.data("planttypes"))["objects"] if o.get("objdata", {}).get("Premium") and "IntegerID" in o["objdata"]]
+    order = {"common": 0, "uncommon": 1, "rare": 2, "epic": 3, "legendary": 4}
+    plants.sort(key=lambda p: (order.get(p.get("Rarity"), 5), p["IntegerID"]))
+    out, called = [], {}
+    for language in WORDS:
+        values = obb.data(f"lawnstrings-{language}")["objects"][0]["objdata"]["LocStringValues"]
+        called[language[:2]] = dict(zip(values[::2], values[1::2]))
+    for p in plants:
+        kind = p["TypeName"]
+        if all(kind.upper() in texts for texts in called.values()):
+            out.append(f"prize {p['IntegerID']} {kind} " + "|".join(f"{language}={texts[kind.upper()].strip()}" for language, texts in called.items()))
+    return out
+
+
+def notes(won: list[tuple[int, int, str]], place: str, prize: list[str]) -> str:
     """textures/infinite.txt, for infinite_world.cpp. place: the picture its island is painted over, or - if it has one of its own."""
     return "\n".join(["# the infinite world: its level, and the unused one that lends it its place in the game's list", f"level {LEVEL} {LENT}",
                       "# whose pictures it uses: the island's, and those of its map", f"island {place}", "maps MODERN",
                       "# its two buttons between rounds: go on, and leave it there", f"buttons [{GO}] [{STOP}]",
+                      "# what a round won gives while the player has not got it: number, plant, and its name in each language", *prize,
                       "# a key for each: number of the world and of its last day in the save", *(f"key {w} {e} {n}" for w, e, n in won),
                       "# a place, how many strengths, how many mixes, and a level whose rules it has", *(f"place {p} {len(STRENGTH)} {MIXES} -" for p in PLACES)]) + "\n"
 
@@ -332,8 +349,27 @@ def island(atlas: Image.Image, spots: dict[str, tuple[int, int, int, int]]) -> I
     return whole
 
 
+# Where each key goes, in units of the small island (345x612), in the order of PLACES.
+KEY_SPOTS = [(32, 150), (76, 142), (32, 200), (80, 194), (34, 248), (82, 246), (268, 142), (312, 150), (264, 194), (312, 200), (288, 246)]
+
+
+def world_keys(obb, lock) -> list[Image.Image]:
+    """The key each world gives when it is finished, as the game draws it."""
+    group = next(g for g in obb.rton("\\RESOURCES.RTON")["groups"] if g["id"] == "CollectableKeys_1536")
+    spots = {r["id"].removeprefix("IMAGE_WORLDKEY_ICON_KEY_").lower(): (r["ax"], r["ay"], r["ax"] + r["aw"], r["ay"] + r["ah"]) for r in group["resources"] if "ax" in r}
+    sheet = lock.atlas(obb, "CollectableKeys_1536")
+    return [sheet.crop(spots[p]) for p in PLACES]
+
+
+def shadow(key: Image.Image) -> Image.Image:
+    """A key still to be won: its shape, dark."""
+    grey = ImageEnhance.Brightness(ImageEnhance.Color(key.convert("RGB")).enhance(0.15)).enhance(0.36).convert("RGBA")
+    grey.putalpha(key.getchannel("A"))
+    return grey
+
+
 def pictures(obb, resources: dict, folder: Path, places: dict[int, tuple[int, int]]) -> list[str]:
-    """Lines for patches.txt: the island in chains until the first key, and open from then on."""
+    """Lines for patches.txt: the island in chains, each key lit when its world is finished, and open with all of them."""
     import zlib
 
     import last_world_lock as lock
@@ -344,7 +380,27 @@ def pictures(obb, resources: dict, folder: Path, places: dict[int, tuple[int, in
     great = bleed(island(lock.atlas(obb, "UI_Universe_1536"), spots))
     small = (345, 612)
     free = {1536: great, 768: great.resize(small, Image.LANCZOS)}
-    shut, live = lock.closed(obb, free)
+    keys = world_keys(obb, lock)
+    shut, live = lock.closed(obb, free, keys[0])
+    # The eleven of them, at both sides of the padlock (the user, 2026-12-24: they are what opens it): dark until won.
+    lit = {q: [] for q in shut}
+    for q, k in ((1536, 2), (768, 1)):
+        for key, (cx, cy) in zip(keys, KEY_SPOTS):
+            high = 50 * k
+            part = key.resize((round(key.width * high / key.height), high), Image.LANCZOS)
+            size, at = (part.width + 12 * k, high + 12 * k), (max(0, round(cx * k - part.width / 2) - 6 * k), round(cy * k - high / 2) - 6 * k)
+            alpha = Image.new("L", size, 0)
+            alpha.paste(part.getchannel("A"), (6 * k, 6 * k))
+            for won in (True, False):
+                ring = Image.new("RGBA", size, (255, 236, 150, 0) if won else (10, 6, 20, 0))
+                ring.putalpha(alpha.filter(ImageFilter.MaxFilter(2 * k + 1)).filter(ImageFilter.GaussianBlur(2 * k)))
+                ring.alpha_composite(part if won else shadow(part), (6 * k, 6 * k))
+                spot = shut[q].crop((*at, at[0] + size[0], at[1] + size[1]))
+                spot.alpha_composite(ring)
+                if won:
+                    lit[q].append((spot, at))
+                else:
+                    shut[q].paste(spot, at)
     lines, last = [], len(PLACES)
     for q, (x, y) in places.items():
         fmt, aw, ah, data = obb.atlas(f"UI_Universe_{q}")
@@ -353,12 +409,13 @@ def pictures(obb, resources: dict, folder: Path, places: dict[int, tuple[int, in
         free[q].save(folder / f"infinite_{q}.png")
         shut[q].save(folder / f"infinite_shut_{q}.png")
         rgb, alpha = (zlib.crc32(part) for part in (data[:aw * ah // 2], data[aw * ah // 2:]))
-        for name, when in ((f"infinite_shut_{q}.png", "won=0"), (f"infinite_{q}.png", f"won=1-{last}")):
+        for name, when in ((f"infinite_shut_{q}.png", f"won=0-{last - 1}"), (f"infinite_{q}.png", f"won={last}")):
             lines += [f"rgb {rgb:08x} {aw} {ah} {x} {y} {name} {when}", f"alpha {alpha:08x} {aw} {ah} {x} {y} {name} {when}"]
         for condition, name, part, dx, dy in live[q]:
-            if condition.startswith("keys=") and condition != "keys=0":
-                continue
             part.convert("RGB").save(folder / f"infinite_{name}_{q}.png")
-            condition = "won=0" if condition == "keys=0" else f"{condition} won=0"
+            condition = condition.replace("keys=", "won=") if condition.startswith("keys=") else f"{condition} won=0-{last - 1}"
             lines.append(f"rgb {rgb:08x} {aw} {ah} {x + dx} {y + dy} infinite_{name}_{q}.png {condition}")
+        for i, (part, (dx, dy)) in enumerate(lit[q]):
+            part.convert("RGB").save(folder / f"infinite_key_{i}_{q}.png")
+            lines.append(f"rgb {rgb:08x} {aw} {ah} {x + dx} {y + dy} infinite_key_{i}_{q}.png won=0-{last - 1} key={i}")
     return lines

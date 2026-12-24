@@ -2129,7 +2129,7 @@ public partial class MainWindow : Window
                 if (_worldCancellation != null)
                     throw new InvalidDataException("«Los orígenes» se está creando. Espera a que termine o cancélalo.");
                 if (!LastWorldMod.SupportsEngine(runtime.Version))
-                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.8.98 o posterior. Actualiza el motor o apaga el mundo en Ajustes, «Extras de PC Native».");
+                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.9.0 o posterior. Actualiza el motor o apaga el mundo en Ajustes, «Extras de PC Native».");
                 if (ReadyWorld(build) == null)
                     throw new InvalidDataException("«Los orígenes» está activado, pero no está creado en este ordenador. Créalo o apágalo en Ajustes, «Extras de PC Native».");
                 string world = LastWorldMod.FolderFor(_store.RootDirectory, build);
@@ -2148,7 +2148,7 @@ public partial class MainWindow : Window
                 if (_infiniteCancellation != null)
                     throw new InvalidDataException("«El mundo infinito» se está preparando. Espera a que termine.");
                 if (!InfiniteWorldMod.SupportsEngine(runtime.Version))
-                    throw new InvalidDataException("«El mundo infinito» necesita el motor M0.8.99 o posterior. Actualiza el motor o apágalo en Ajustes, «Extras de PC Native».");
+                    throw new InvalidDataException("«El mundo infinito» necesita el motor M0.9.0 o posterior. Actualiza el motor o apágalo en Ajustes, «Extras de PC Native».");
                 if (gamePackage != build.ObbPath)
                 {
                     if (!InfiniteWorldMod.IsIn(mummyMemoryPath!))

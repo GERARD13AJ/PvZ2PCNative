@@ -14,7 +14,7 @@
  * - A world of the list is there only if 0x1396520(list, row) says so: it asks for the package group
  *   "WorldExists_" + its name, which the game has for its own worlds. Ours asks for the one of modern
  *   (M0.8.96: without this the island was never made, and nothing said why).
- * - One finished world opens it, with that world's places; each of the others adds its own (the user, 2026-12-24).
+ * - It opens with the keys of all the worlds (the user, 2026-12-24): each finished world lights its own on the island in chains.
  * - You go in with every plant you have (the user, 2026-12-24). The record's own cards are the list at +0x18, the
  *   same numbers as the player's plants (player+0x11c): 0xc804fc(chooser, list) shows them, called at 0xc84040
  *   and, back from the screen between rounds, at 0x1051af4. There r1 becomes a list of both. The player's are also put
@@ -22,6 +22,9 @@
  * - The game's own screen between rounds, 0x185c424(screen), has its copy of the record at +0xb8; the text of each of
  *   its buttons is r2 when 0x18a4194 is called: to go on (0x185f5fc), to start (0x185f80c, 0x185fa5c), and to keep it
  *   and leave (0x185f04c). In our world those are to take the challenge and to leave it there.
+ * - Each round won gives a prize: the round in the record goes up by one when it is. While the player lacks any plant of the
+ *   shop (the numbers in infinite.txt against player+0x11c) it is the next of them; with none left the second part begins:
+ *   only coins and gems, and harder. The coins are the game's own table for its endless zones (CashOutRanks).
  * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is. */
 #include <pvz2native/mods/infinite_world.h>
 
@@ -43,6 +46,7 @@
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
 #include <pvz2native/mods/player_tools.h>
+#include <pvz2native/mods/worldkeys_map.h>
 
 #include "../runtime/runtime_internal.h"
 
@@ -86,6 +90,10 @@ Pick g_pick;
 std::vector<int> g_bag;            /* places still to come before any is repeated */
 bool g_pick_read = false;
 bool g_screen_ours = false;        /* the screen between rounds is of this world */
+struct Prize { std::uint32_t number; std::string plant, name; };
+std::vector<Prize> g_prizes;
+int g_round_seen = 0;              /* the round this player was on; 0: not known */
+bool g_only_basics = false;        /* no prizes left: the second part */
 struct Seen { std::uint32_t record = 0, cards = 0, cards_end = 0, plants = 0, plants_end = 0; } g_seen;
 
 const pvz2_elf_image_t *image() { return pvz2native::runtime::g_image; }
@@ -119,7 +127,16 @@ void load() {
         else if (what == "island") s >> g_island;
         else if (what == "maps") s >> g_maps;
         else if (what == "buttons") s >> g_go >> g_stop;
-        else if (what == "key") {
+        else if (what == "prize") {
+            Prize p;
+            std::string names;
+            if (!(s >> p.number >> p.plant) || !std::getline(s >> std::ws, names)) continue;
+            std::istringstream each(names);
+            const std::string language = std::string(pvz2_config()->user_locale).substr(0, 2) + "=";
+            for (std::string one; std::getline(each, one, '|');)
+                if (one.size() > 3 && (one.compare(0, 3, language) == 0 || (p.name.empty() && one.compare(0, 3, "en=") == 0))) p.name = one.substr(3);
+            if (!p.name.empty()) g_prizes.push_back(p);
+        } else if (what == "key") {
             Key k{};
             if (s >> k.world >> k.day >> k.name) g_needs.push_back(k);
         } else if (what == "place") {
@@ -230,8 +247,9 @@ int count_won(std::uint32_t player) {
 void see(std::uint32_t player) {
     if (player == 0) return;
     const bool first = g_player.exchange(player) != player;
+    if (first) g_round_seen = 0, g_only_basics = false;
     const int won = count_won(player), before = g_won.exchange(won);
-    if (first || won != before) pvz2_event_log_printf("MODS", "infinite_world", "keys=%d of=%d open=%d", won, (int)g_needs.size(), won > 0 ? 1 : 0);
+    if (first || won != before) pvz2_event_log_printf("MODS", "infinite_world", "keys=%d of=%d open=%d", won, (int)g_needs.size(), won == (int)g_needs.size() ? 1 : 0);
 }
 
 bool named_ours(std::uint32_t text) {
@@ -301,6 +319,66 @@ void keep_cards() {
     g_seen = now();
 }
 
+/* What the sign says, in the player's language. */
+struct Say { char lang[3]; const char *won, *plant, *coins, *gems, *last; };
+const Say &say() {
+    static const Say kSay[] = {
+        {"en", "Round %d survived!", "New plant: %s", "%d coins", "%d gems", "How long can you last?"},
+        {"es", "¡Ronda %d superada!", "Planta nueva: %s", "%d monedas", "%d gemas", "¡A ver cuánto aguantas!"},
+        {"fr", "Manche %d réussie !", "Nouvelle plante : %s", "%d pièces", "%d gemmes", "Jusqu'où tiendrez-vous ?"},
+        {"de", "Runde %d geschafft!", "Neue Pflanze: %s", "%d Münzen", "%d Edelsteine", "Wie lange hältst du durch?"},
+        {"it", "Round %d superato!", "Nuova pianta: %s", "%d monete", "%d gemme", "Quanto resisterai?"},
+        {"pt", "Rodada %d vencida!", "Planta nova: %s", "%d moedas", "%d gemas", "Até onde você aguenta?"}};
+    for (const Say &one : kSay)
+        if (std::strncmp(pvz2_config()->user_locale, one.lang, 2) == 0) return one;
+    return kSay[0];
+}
+
+/* The next plant of the shop the player has not got, or null. */
+const Prize *next_prize(std::uint32_t player, std::size_t from = 0) {
+    std::vector<std::uint32_t> own;
+    if (!numbers(player + kPlants, own)) return nullptr;
+    for (std::size_t i = from; i < g_prizes.size(); ++i)
+        if (std::find(own.begin(), own.end(), g_prizes[i].number) == own.end()) return &g_prizes[i];
+    return nullptr;
+}
+
+/* A round was won. Only between frames. */
+void reward(std::uint32_t player, int round) {
+    constexpr int kCoins[] = {100, 300, 600, 1000, 1500, 2100, 2800, 3600, 4500, 5500}, kMore = 1000, kMostCoins = 50000, kMostGems = 10;
+    const Say &words = say();
+    char title[96], text[128], coins[40], gems[40];
+    std::snprintf(title, sizeof(title), words.won, round);
+    for (const Prize *p = next_prize(player); p != nullptr; p = next_prize(player, (std::size_t)(p - g_prizes.data()) + 1)) {
+        if (pvz2_player_tools_give_plant(p->plant.c_str()) == 0) continue; /* the game would not: the next one */
+        std::snprintf(text, sizeof(text), words.plant, p->name.c_str());
+        pvz2_sign_show(title, text);
+        std::printf("pvz2: [infinite] round %d won: the plant %s\n", round, p->plant.c_str());
+        pvz2_event_log_printf("MODS", "infinite_prize", "round=%d plant=%s", round, p->plant.c_str());
+        return;
+    }
+    const bool begins = !g_only_basics;
+    g_only_basics = true;
+    const int c = round <= 10 ? kCoins[round - 1] : std::min(kCoins[9] + (round - 10) * kMore, kMostCoins), g = std::min(kMostGems, 1 + round / 5);
+    pvz2_player_tools_add(c, g);
+    std::snprintf(coins, sizeof(coins), words.coins, c);
+    std::snprintf(gems, sizeof(gems), words.gems, g);
+    std::snprintf(text, sizeof(text), "%s + %s", coins, gems);
+    pvz2_sign_show(begins ? words.last : title, text);
+    std::printf("pvz2: [infinite] round %d won: %d coins and %d gems, no plants left to win\n", round, c, g);
+    pvz2_event_log_printf("MODS", "infinite_prize", "round=%d coins=%d gems=%d", round, c, g);
+}
+
+/* Watches the round of the record: one more than it was, for the same player, is a round won. */
+void watch_round() {
+    const std::uint32_t player = g_player, record = record_of(player);
+    const int now = record != 0 ? std::clamp((int)word(record + kRecordRound), 0, 1000000) : 0, before = g_round_seen;
+    if (now == before) return;
+    if (player == 0 || pvz2_player_tools_player() != player) return;
+    g_round_seen = now;
+    if (before >= 1 && now == before + 1) reward(player, before);
+}
+
 /* A button's text becomes ours, where it is: its memory holds 31 letters and ours are never longer. */
 void button(std::uint32_t text, const std::string &ours) {
     if (!g_screen_ours || ours.empty()) return;
@@ -359,7 +437,7 @@ void draw_lots(int round) {
     g_bag.pop_back();
     /* Harder and harder, every two rounds, but never the same for everybody: a little less or up to two more. */
     constexpr int kLuck[] = {-1, 0, 0, 0, 1, 1, 2};
-    p.strength = std::clamp(std::min(4, (round - 1) / 2) + kLuck[lots() % 7], 0, g_places[p.place].strengths - 1);
+    p.strength = std::clamp(std::min(4, (round - 1) / 2 + (g_only_basics ? 2 : 0)) + kLuck[lots() % 7], 0, g_places[p.place].strengths - 1);
     p.mix = (int)(lots() % (unsigned)g_places[p.place].mixes);
     g_pick = p;
     const Place &where = g_places[p.place];
@@ -409,6 +487,7 @@ extern "C" int pvz2_infinite_world_serve(const char *rel, char *out, unsigned si
 
 extern "C" int pvz2_infinite_world_needed(void) { return there() ? (int)g_needs.size() : 0; }
 extern "C" int pvz2_infinite_world_won(void) { return g_no_keys ? (int)g_needs.size() : g_won.load(); }
+extern "C" unsigned pvz2_infinite_world_which(void) { return g_no_keys ? ~0u : g_have.load(); }
 extern "C" int pvz2_infinite_world_has_no_keys(void) { return g_no_keys ? 1 : 0; }
 extern "C" void pvz2_infinite_world_no_keys(int on) {
     g_no_keys = on != 0;
@@ -419,7 +498,7 @@ extern "C" int pvz2_infinite_world_lock(unsigned text) {
     if (!there()) return 0;
     std::string name;
     std::uint32_t letters = 0;
-    return text_at(text, name, letters) && same(name, kName) ? (pvz2_infinite_world_won() < 1 ? 1 : 2) : 0;
+    return text_at(text, name, letters) && same(name, kName) ? (pvz2_infinite_world_won() < (int)g_needs.size() ? 1 : 2) : 0;
 }
 
 extern "C" int pvz2_infinite_world_hook_at(unsigned va, int *reg, int *answers) {
@@ -478,6 +557,7 @@ extern "C" void pvz2_infinite_world_tick(void) {
             g_block = 0, g_no_memory = true;
         }
     }
+    watch_round();
     keep_cards();
     if (--g_wait > 0) return;
     see(pvz2_player_tools_player());

@@ -64,3 +64,9 @@ CONSTRUIDO (motor M0.8.96, launcher 0.3.15; con el M0.8.95 la isla no salía en 
 
 - Se entra con todas las plantas del jugador; los botones entre rondas dicen «Aceptar el reto» y «Dejarlo aquí»; la fuerza sube cada dos rondas y no tiene fin.
 - Falta: premios en su orden, segunda parte solo con lo básico (el juego trae `CashOutRanks`, sin confirmar), y una pantalla más bonita si la del juego no basta.
+
+## Motor M0.9.0, esperando la prueba del usuario
+
+- **Hacen falta las 11 llaves para entrar** (corrección del usuario; ya no vale con una). Los orígenes no tiene llave. En la isla, las 11 originales: oscuras hasta terminar cada mundo.
+- Premios: una planta de la tienda por ronda superada, de las más comunes a las más raras; sin plantas por ganar, monedas y gemas y más dificultad.
+- Cartel de madera al superar la ronda. Faltan las cinco plantas del 1 (van primero cuando existan).

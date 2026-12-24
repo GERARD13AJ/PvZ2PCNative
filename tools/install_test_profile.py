@@ -27,7 +27,7 @@ ENGINE = "pruebas-origenes"
 BUILD = hashlib.sha256(b"PvZ2 PC Native: test build, Los origenes").hexdigest()
 SO_BUILD = "eb19db6ce6799abad34851f3e55507f96b7d8a1170c2ef611dcae5f407d05b6e"
 GAME = "D:\\PVZ2PC\\PVZ2PCNative\\GameVersions\\" + SO_BUILD + "\\native\\"
-VERSION = "M0.8.99 (build m0899)"
+VERSION = "M0.9.0 (build m0900)"
 
 
 def sha(path):

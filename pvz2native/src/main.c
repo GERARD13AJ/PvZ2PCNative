@@ -1019,6 +1019,7 @@ static void print_usage(const char *argv0) {
 }
 
 static char g_worldkeys_selftest[1024];
+static char **g_sign_picture = NULL;
 static char g_crash_dump_test[1024];
 
 static int parse_command_line(int argc, char **argv, char *config_path, size_t capacity) {
@@ -1053,6 +1054,11 @@ static int parse_command_line(int argc, char **argv, char *config_path, size_t c
                 return -1;
             }
             memcpy(g_worldkeys_selftest, value, strlen(value) + 1);
+            continue;
+        }
+        if (strcmp(argv[i], "--sign-picture") == 0 && i + 3 < argc) { /* <title> <text> <png>: after --config */
+            g_sign_picture = &argv[i + 1];
+            i += 3;
             continue;
         }
         if (strcmp(argv[i], "--config") == 0) {
@@ -1138,6 +1144,7 @@ int main(int argc, char **argv) {
         SDL_snprintf(ini_path, sizeof(ini_path), "%sconfig.ini", base_path ? base_path : "");
     }
     pvz2_config_load(ini_path, base_path ? base_path : "");
+    if (g_sign_picture != NULL) return pvz2_sign_picture(g_sign_picture[0], g_sign_picture[1], g_sign_picture[2]) ? 0 : 1;
         if (base_path) SDL_free(base_path);
     const pvz2_config_t *cfg = pvz2_config();
 
@@ -1162,7 +1169,7 @@ int main(int argc, char **argv) {
         pvz2_event_log_path(active_event_log_path, sizeof(active_event_log_path));
         pvz2_crash_set_event_log_path(active_event_log_path, pvz2_event_log_session_id());
 #endif
-        pvz2_event_log_identity("M0.8.99 (build m0899)", exe_path, NULL, cfg->so_path);
+        pvz2_event_log_identity("M0.9.0 (build m0900)", exe_path, NULL, cfg->so_path);
         if (log_mode == PVZ2_EVENT_LOG_DEEP)
             printf("log: event_log_mode=deep -- more events and arguments are recorded; "
                    "this can cost performance\n");

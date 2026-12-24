@@ -18,6 +18,11 @@ void pvz2_worldkeys_map_render(int drawable_w, int drawable_h, int x, int y, int
  * surface). Returns 1 when the button took it and the game must not see it. */
 int pvz2_worldkeys_map_touch(int action, int x, int y, int game_w, int game_h);
 
+/* A sign over the game for a few seconds, with its own lettering: a title and what was won (UTF-8). Any thread. */
+void pvz2_sign_show(const char *title, const char *text);
+/* Paints that sign alone into a PNG, to look at it without the game. 0 if it could not. */
+int pvz2_sign_picture(const char *title, const char *text, const char *png);
+
 #ifdef __cplusplus
 }
 #endif

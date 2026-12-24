@@ -25,6 +25,10 @@ void pvz2_player_tools_unlock_plants(void);
 enum { PVZ2_PLANTS_IDLE = 0, PVZ2_PLANTS_RUNNING, PVZ2_PLANTS_DONE, PVZ2_PLANTS_FAILED };
 int pvz2_player_tools_plants_state(int *added);
 
+/* One plant, for good, as the game gives it; only between frames. 1: the player has it now and had not.
+ * 0: it could not be. Never one the shop only sells for real money. */
+int pvz2_player_tools_give_plant(const char *name);
+
 unsigned pvz2_player_tools_player(void); /* where the player is, or 0; only between frames */
 void pvz2_player_tools_tick(void); /* game thread, between frames */
 

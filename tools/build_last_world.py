@@ -566,7 +566,7 @@ def only_infinite(obb: Obb, out: Path) -> int:
     places = {q: spot(resources, f"UI_Universe_{q}", ISLAND)[:2] for q in (768, 1536)}
     lines = ["# kind  crc32 of the original atlas  w h  x y  picture", *black_chile(obb, resources, folder), *infinite_world.pictures(obb, resources, folder, places)]
     (folder / "patches.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (folder / "infinite.txt").write_text(infinite_world.notes(won, "TWISTER"), encoding="utf-8")
+    (folder / "infinite.txt").write_text(infinite_world.notes(won, "TWISTER", infinite_world.prizes(obb)), encoding="utf-8")
     print(f"{len(files)} data files and {len(list(folder.glob('*.png')))} pictures in {out}")
     return 0
 
@@ -612,7 +612,7 @@ def main() -> int:
     music(pak, Path(sys.argv[2]).parent, out, files)
     save(out, files)
     pictures(obb, pak, out)
-    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-"), encoding="utf-8")
+    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-", infinite_world.prizes(obb)), encoding="utf-8")
     print(f"{len(files)} data files and {len(list((out / 'textures').glob('*.png')))} pictures in {out}")
     if len(sys.argv) == 5:
         from last_world_package import build

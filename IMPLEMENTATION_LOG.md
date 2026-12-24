@@ -2304,3 +2304,13 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
   the record; the buttons of the game's own screen between rounds say "take the challenge" / "leave it here"; strength goes up
   every two rounds and each round adds more points for ever.
 - NOT done: the prizes in order, the second part with only basic rewards. The cards between rounds are still the game's.
+
+## 2026-12-24 - M0.9.0: the infinite world's prizes, its sign, and its eleven original keys
+
+- It opens with the keys of ALL eleven worlds (user's correction; 0.8.98 and 0.8.99 opened with one). The island shows the
+  game's own key of each world, dark until that world is finished (patches.txt: `key=<n>`), and counts 0/11 to 10/11.
+- A round won (record +0xc goes up by one) gives the next shop plant the player lacks (`prize` lines of infinite.txt, made
+  from PLANTTYPES `Premium`), with the game's own 0x1aa15c8. The six sold only for real money are never given.
+- With none left, the second part: coins (the game's CashOutRanks table) and gems, and two steps harder.
+- A wooden sign with the game's font and button says what was won (`pvz2_sign_show`; `--sign-picture` draws it to a PNG).
+- NOT done: the five missing PvZ 1 plants, which go first in the prizes, do not exist yet.

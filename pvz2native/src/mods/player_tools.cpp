@@ -184,6 +184,18 @@ extern "C" int pvz2_player_tools_plants_state(int *added) {
 
 extern "C" unsigned pvz2_player_tools_player(void) { return pvz2_player_tools_supported() ? player() : 0; }
 
+extern "C" int pvz2_player_tools_give_plant(const char *name) {
+    const auto same = [&](const char *known) { return std::strcmp(known, name) == 0; };
+    if (!pvz2_player_tools_supported() || std::none_of(std::begin(kPlantNames), std::end(kPlantNames), same)) return 0;
+    const std::uint32_t p = player();
+    if (p == 0 || !block()) return 0;
+    const int before = owned(p);
+    give(p, name);
+    const int after = owned(p);
+    say("give_plant", after > before ? "OK" : "THE_GAME_DID_NOT_ADD_IT", before, after);
+    return after > before ? 1 : 0;
+}
+
 extern "C" void pvz2_player_tools_tick(void) {
     if (!pvz2_player_tools_supported()) return;
     for (int i = 0; i < PVZ2_KEEP_COUNT; ++i) {

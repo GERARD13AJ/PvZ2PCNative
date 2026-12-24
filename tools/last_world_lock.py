@@ -162,11 +162,11 @@ def letters(d: ImageDraw.ImageDraw, at, text: str, font, fill, k: int, anchor: s
     d.text(at, text, font=font, fill=fill, stroke_width=5 * k, stroke_fill=(18, 10, 12), anchor=anchor)
 
 
-def lines(obb) -> dict[tuple[str, str], tuple[Image.Image, tuple[int, int]]]:
+def lines(obb, own_key: Image.Image | None = None) -> dict[tuple[str, str], tuple[Image.Image, tuple[int, int]]]:
     """(condition for patches.txt, name) -> picture at 1536 and its corner in the island: the word, and the count."""
     k = 3
     x, y, w, h = KEY[1]
-    key = atlas(obb, KEY[0]).crop((x, y, x + w, y + h))
+    key = own_key or atlas(obb, KEY[0]).crop((x, y, x + w, y + h))
     entries, _, offset, header = obb.group(FONT[0])
     from build_last_world import u32
     files = obb._part(offset, u32(header, 0x18), u32(header, 0x1C) or u32(header, 0x20))
@@ -235,14 +235,14 @@ def island(open_island: Image.Image, lock: Image.Image) -> Image.Image:
     return dark.resize(open_island.size, Image.LANCZOS)
 
 
-def closed(obb, islands: dict[int, Image.Image]) -> tuple[dict[int, Image.Image], dict[int, list[tuple[str, str, Image.Image, int, int]]]]:
+def closed(obb, islands: dict[int, Image.Image], own_key: Image.Image | None = None) -> tuple[dict[int, Image.Image], dict[int, list[tuple[str, str, Image.Image, int, int]]]]:
     """({768, 1536: island in chains}, {quality: (condition, name, picture, x, y) in the island})."""
     from last_world_art import bleed
     great = bleed(island(islands[1536], padlock(obb)))
     out, live = {1536: great}, {1536: [], 768: []}
     w, h = islands[768].size
     out[768] = great.resize((w, h), Image.LANCZOS)
-    for (condition, name), (picture, (x, y)) in lines(obb).items():
+    for (condition, name), (picture, (x, y)) in lines(obb, own_key).items():
         live[1536].append((condition, name, picture, x, y))
         # Whole pixels at half size too: both parts of the line start and end on even ones.
         live[768].append((condition, name, picture.resize((picture.width // 2, picture.height // 2), Image.LANCZOS), x // 2, y // 2))
