@@ -1347,6 +1347,68 @@ foreach (var (label, text, first, second) in new[]
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
 }
 
+/* 23. The last world: finding the first game, and never taking a half-made world for a finished one. */
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2pc-world-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        void Pak(string path, bool good)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using var f = File.Create(path);
+            f.Write(good ? [0x37, 0xBD, 0x37, 0x4D] : [1, 2, 3, 4]);
+            f.SetLength(11_000_000);
+        }
+        string steam = Path.Combine(root, "Steam"), library = Path.Combine(root, "Juegos"), shop = Path.Combine(root, "Shop");
+        Directory.CreateDirectory(Path.Combine(steam, "steamapps"));
+        File.WriteAllText(Path.Combine(steam, "steamapps", "libraryfolders.vdf"), "\"0\" { \"path\"\t\t\"" + library.Replace(@"\", @"\\") + "\" }");
+        Check("no first game is reported when there is none", LastWorldMod.FindFirstGame(steam, [shop]) == null, "empty folders");
+        Pak(Path.Combine(shop, "Plants vs. Zombies", "main.pak"), false);
+        Check("another file called main.pak is not the first game", LastWorldMod.FindFirstGame(steam, [shop]) == null, "wrong header");
+        Pak(Path.Combine(shop, "Plants vs. Zombies", "main.pak"), true);
+        Check("the first game is found in a shop's folder", LastWorldMod.FindFirstGame(null, [shop])?.StartsWith(shop) == true, "no Steam");
+        Pak(Path.Combine(library, "steamapps", "common", "Plants Vs Zombies", "main.pak"), true);
+        Check("the first game is found in another Steam library", LastWorldMod.FindFirstGame(steam, [shop])?.StartsWith(library) == true, "libraryfolders.vdf");
+
+        string world = Path.Combine(root, "Mundo", "b");
+        Directory.CreateDirectory(Path.Combine(world, LastWorldMod.DataFolder));
+        File.WriteAllBytes(Path.Combine(world, LastWorldMod.PackageFile), new byte[120]);
+        File.WriteAllText(Path.Combine(world, LastWorldMod.DataFolder, "worldmaplist.rton"), "x");
+        Check("a world without its record is not finished", LastWorldMod.Ready(world, 100) == null, "stopped half way");
+        File.WriteAllText(Path.Combine(world, LastWorldMod.RecordFile), System.Text.Json.JsonSerializer.Serialize(new LastWorldMod.WorldRecord(100, 5, true, DateTime.UtcNow)));
+        Check("a finished world is accepted", LastWorldMod.Ready(world, 100) is { Music: true }, "record and files");
+        Check("a world made from another package is refused", LastWorldMod.Ready(world, 101) == null, "other length");
+
+        var game = new GameBuild { Id = "b", ObbPath = Path.Combine(root, "game.obb") };
+        File.WriteAllBytes(game.ObbPath, new byte[100]);
+        string pak = Path.Combine(shop, "Plants vs. Zombies", "main.pak"), failed = "";
+        string broken = Path.Combine(Environment.SystemDirectory, "where.exe"); /* a program that is not the builder: it ends with an error */
+        try { LastWorldMod.BuildAsync(broken, game, pak, world, new Progress<double>(), default).GetAwaiter().GetResult(); }
+        catch (InvalidDataException ex) { failed = ex.Message; }
+        Check("a failed build keeps the world there was", failed.Length > 0 && LastWorldMod.Ready(world, 100) != null && !Directory.Exists(world + ".partial"), failed);
+        Check("the last world needs engine M0.8.88 and is off by default", LastWorldMod.SupportsEngine("M0.8.88 (build m0888)") &&
+              !LastWorldMod.SupportsEngine("M0.8.87") && !new PlayerProfile().LastWorldEnabled, "gate");
+    }
+    finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+}
+
+/* 24. With a real builder: the whole world, as the button makes it. */
+if (Environment.GetEnvironmentVariable("PVZ2_TEST_WORLD_BUILDER") is string worldBuilder &&
+    Environment.GetEnvironmentVariable("PVZ2_TEST_WORLD_OBB") is string worldObb &&
+    Environment.GetEnvironmentVariable("PVZ2_TEST_WORLD_OUT") is string worldOut)
+{
+    string? first = LastWorldMod.FindFirstGame(null, LastWorldMod.ShopFolders());
+    Check("this PC's first game is found", first != null, first ?? "null");
+    var game = new GameBuild { Id = "real", ObbPath = worldObb };
+    string folder = LastWorldMod.FolderFor(worldOut, game);
+    var made = LastWorldMod.BuildAsync(worldBuilder, game, first!, folder, new Progress<double>(), default).GetAwaiter().GetResult();
+    LastWorldMod.SetMummyMemory(folder, worldObb, true);
+    bool on = File.Exists(Path.Combine(folder, LastWorldMod.DataFolder, "levels", "egypt7.rton"));
+    LastWorldMod.SetMummyMemory(folder, worldObb, false);
+    Check("the button makes the whole world", LastWorldMod.Ready(folder, new FileInfo(worldObb).Length) != null && made.Music, folder);
+    Check("Mummy Memory goes in and out of the world's data", on && !File.Exists(Path.Combine(folder, LastWorldMod.DataFolder, "levels", "egypt7.rton")), "egypt7");
+}
+
 /* 21. A whole download of a REAL installer is accepted and gets its final name (PVZ2_TEST_INSTALLER, needed
  * before every release): 0.3.8 to 0.3.13 refused each one because of the temporary name. */
 if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is not { Length: > 0 } realInstaller)

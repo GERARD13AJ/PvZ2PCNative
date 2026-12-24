@@ -1,6 +1,6 @@
 """Assemble the PvZ2 PC Native release package (no publishing).
 
-  python tools/build_release.py <version> <previous version> <PUBLICAR dir> <launcher exe> <engine exe> <novedades.txt>
+  python tools/build_release.py <version> <previous version> <PUBLICAR dir> <launcher exe> <engine exe> <novedades.txt> [path in the package=file]...
 
 Copies the previous package's fixed files (licences, runtime DLLs, tools), puts in
 the new engine and launcher, rewrites the version texts, the SHA-256 manifest and
@@ -36,7 +36,7 @@ def replace_once(text: str, pattern: str, new: str) -> str:
 
 
 def main() -> int:
-    if len(sys.argv) != 7:
+    if len(sys.argv) < 7 or any("=" not in a for a in sys.argv[7:]):
         print(__doc__)
         return 2
     version, previous = sys.argv[1], sys.argv[2]
@@ -53,6 +53,8 @@ def main() -> int:
     shutil.copytree(old, new)
     shutil.copyfile(engine, new / "JUGAR/pvz2native.exe")
     shutil.copyfile(launcher, new / "Launcher/PVZ2 PC Native Launcher.exe")
+    for name, source in (a.split("=", 1) for a in sys.argv[7:]):   # new or newer files, as the world's builder
+        shutil.copyfile(source, new / name)
     for tool in (new / "herramientas").glob("*.py"):
         shutil.copyfile(Path(__file__).parent / tool.name, tool)
 

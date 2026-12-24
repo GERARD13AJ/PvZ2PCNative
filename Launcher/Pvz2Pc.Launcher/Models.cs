@@ -310,6 +310,8 @@ public sealed class PlayerProfile
     /* Mummy Memory on Ancient Egypt Day 7, 16 and 23 (13.5.2). Off by default:
      * it replaces those three levels while it is on. */
     public bool MummyMemoryEnabled { get; set; }
+    /* The last world (13.5.2), once it has been made on this PC. Off until then. */
+    public bool LastWorldEnabled { get; set; }
     /* Resource overlays are independently selected and enabled per profile and game build. */
     public Dictionary<string, string> ResourceOverlayIdsByBuild { get; set; } = [];
     public HashSet<string> EnabledResourceOverlayBuildIds { get; set; } = [];

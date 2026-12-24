@@ -166,7 +166,7 @@ def spot(resources: dict, group: str, image: str) -> tuple[int, int, int, int]:
     raise KeyError(f"{image} in {group}")
 
 
-OPEN = False
+OPEN = True
 
 
 def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:

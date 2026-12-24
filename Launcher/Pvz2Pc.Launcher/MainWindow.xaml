@@ -467,6 +467,20 @@
                     </ItemsControl>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"
                                Text="Lo normal es usarlas dentro del juego, como en la 8.8.1: en el mapa de mundos, VISTA PREVIA y luego USAR LLAVE. Los que abras aquí se abren en tu partida la próxima vez que pulses JUGAR (el juego tiene que estar cerrado). Cada perfil y cada partida tienen sus propias llaves."/>
+                    <StackPanel x:Name="LastWorldPanel" Margin="0,18,0,0">
+                        <TextBlock Text="Los orígenes" FontSize="22" FontWeight="SemiBold"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
+                                   Text="Un mundo más para la 13.5.2. Se crea en tu ordenador y necesita tu propio Plants vs. Zombies de PC, el primero. Tus dos juegos no se modifican."/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="LastWorldButton" Content="CREAR EL MUNDO" Click="LastWorldButton_Click" Margin="0,0,10,0"/>
+                            <Button x:Name="LastWorldPickButton" Content="Elegir la carpeta del juego…" Style="{StaticResource SecondaryButton}" Click="LastWorldPickButton_Click"/>
+                        </StackPanel>
+                        <ProgressBar x:Name="LastWorldProgress" Height="12" Minimum="0" Maximum="100" Margin="0,10,0,0" Visibility="Collapsed"/>
+                        <TextBlock x:Name="LastWorldStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,8"/>
+                        <CheckBox x:Name="LastWorldSwitch" Style="{StaticResource SwitchCheckBox}" Click="LastWorldSwitch_Click">
+                            <TextBlock Text="Usar «Los orígenes» en este perfil (experimental)" FontWeight="SemiBold"/>
+                        </CheckBox>
+                    </StackPanel>
                     <StackPanel x:Name="MummyMemoryPanel" Margin="0,18,0,0">
                         <TextBlock Text="Mummy Memory (minijuego clásico)" FontSize="22" FontWeight="SemiBold"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"

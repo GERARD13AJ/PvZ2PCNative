@@ -63,6 +63,7 @@ public partial class MainWindow : Window
         {
             StopDownloadWatcher();
             _downloadCancellation?.Cancel();
+            _worldCancellation?.Cancel();
         };
 
         try
@@ -730,6 +731,7 @@ public partial class MainWindow : Window
         MummyMemoryPanel.Visibility = MummyMemoryMod.SupportsBuild(BuildList.SelectedItem as GameBuild)
             ? Visibility.Visible : Visibility.Collapsed;
         MummyMemorySwitch.IsChecked = profile?.MummyMemoryEnabled == true;
+        RefreshLastWorld();
         if (originalKeys)
         {
             WorldKeysWorldsList.ItemsSource = Array.Empty<WorldKeyCard>();
@@ -786,6 +788,123 @@ public partial class MainWindow : Window
         SetStatus(profile.WorldKeysEnabled
             ? "World Keys activado para «" + profile.Name + "»."
             : "World Keys desactivado para «" + profile.Name + "». Los mundos ya abiertos siguen abiertos.");
+    }
+
+    private CancellationTokenSource? _worldCancellation;
+    private string? _firstGame;
+
+    private void RefreshLastWorld()
+    {
+        var build = BuildList.SelectedItem as GameBuild;
+        LastWorldPanel.Visibility = LastWorldMod.SupportsBuild(build) ? Visibility.Visible : Visibility.Collapsed;
+        if (!LastWorldMod.SupportsBuild(build) || _worldCancellation != null)
+            return;
+        LastWorldMod.WorldRecord? made = ReadyWorld(build!);
+        string? builder = LastWorldMod.FindBuilder(AppContext.BaseDirectory);
+        if (_firstGame == null || !File.Exists(_firstGame))
+            _firstGame = LastWorldMod.FindFirstGame(
+                Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string, LastWorldMod.ShopFolders());
+        LastWorldButton.IsEnabled = builder != null && _firstGame != null;
+        LastWorldButton.Content = made == null ? "CREAR EL MUNDO" : "VOLVER A CREARLO";
+        LastWorldPickButton.IsEnabled = builder != null;
+        LastWorldSwitch.IsEnabled = made != null;
+        LastWorldSwitch.IsChecked = made != null && ActiveProfile?.LastWorldEnabled == true;
+        LastWorldStatus.Text =
+            made != null && builder != null && made.BuilderLength != new FileInfo(builder).Length
+                ? "El mundo está creado, pero esta versión del launcher trae uno más nuevo: pulsa VOLVER A CREARLO."
+            : made != null ? "El mundo está creado." + (made.Music ? "" : " Va sin su música: falta bass.dll en la carpeta del primer juego.")
+            : builder == null ? "Esta copia del launcher no trae el constructor del mundo. Viene con el instalador."
+            : _firstGame == null ? "No encuentro tu Plants vs. Zombies de PC. Si lo tienes, elige su carpeta."
+            : "Juego encontrado: " + Path.GetDirectoryName(_firstGame) + ". Tarda unos minutos y ocupa algo más de 1 GB.";
+    }
+
+    private LastWorldMod.WorldRecord? ReadyWorld(GameBuild build)
+    {
+        var package = new FileInfo(build.ObbPath);
+        return package.Exists ? LastWorldMod.Ready(LastWorldMod.FolderFor(_store.RootDirectory, build), package.Length) : null;
+    }
+
+    private void LastWorldPickButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Elige main.pak en la carpeta de tu Plants vs. Zombies de PC",
+            Filter = "Datos del juego (main.pak)|main.pak",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        if (!LastWorldMod.IsGamePackage(dialog.FileName))
+        {
+            MessageBox.Show("Ese archivo no es de Plants vs. Zombies para PC.", "Los orígenes", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        _firstGame = dialog.FileName;
+        RefreshLastWorld();
+    }
+
+    private async void LastWorldButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_worldCancellation != null)
+        {
+            _worldCancellation.Cancel();
+            return;
+        }
+        if (BuildList.SelectedItem is not GameBuild build || _firstGame is not string firstGame ||
+            LastWorldMod.FindBuilder(AppContext.BaseDirectory) is not string builder)
+            return;
+        if (RunningGames.Current().Count > 0)
+        {
+            MessageBox.Show("Cierra el juego antes de crear el mundo.", "Los orígenes", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        PlayerProfile? profile = ActiveProfile;
+        _worldCancellation = new CancellationTokenSource();
+        LastWorldButton.Content = "CANCELAR";
+        LastWorldPickButton.IsEnabled = LastWorldSwitch.IsEnabled = false;
+        LastWorldProgress.Value = 0;
+        LastWorldProgress.Visibility = Visibility.Visible;
+        LastWorldStatus.Text = "Creando el mundo. Puedes seguir usando el launcher; no abras el juego hasta que termine.";
+        string? failure = null;
+        try
+        {
+            var progress = new Progress<double>(p => LastWorldProgress.Value = p * 100);
+            CancellationToken cancel = _worldCancellation.Token;
+            string folder = LastWorldMod.FolderFor(_store.RootDirectory, build);
+            await Task.Run(() => LastWorldMod.BuildAsync(builder, build, firstGame, folder, progress, cancel));
+            if (profile != null)
+            {
+                profile.LastWorldEnabled = true;
+                SaveState();
+            }
+            SetStatus("«Los orígenes» está creado" + (profile != null ? " y activado para «" + profile.Name + "»." : "."));
+        }
+        catch (OperationCanceledException)
+        {
+            failure = "Cancelado. No se ha cambiado nada.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            failure = "No se pudo crear el mundo: " + ex.Message;
+        }
+        finally
+        {
+            _worldCancellation.Dispose();
+            _worldCancellation = null;
+            LastWorldProgress.Visibility = Visibility.Collapsed;
+            RefreshLastWorld();
+            if (failure != null)
+                LastWorldStatus.Text = failure;
+        }
+    }
+
+    private void LastWorldSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || ActiveProfile is not PlayerProfile profile)
+            return;
+        profile.LastWorldEnabled = LastWorldSwitch.IsChecked == true;
+        SaveState();
+        SetStatus("«Los orígenes» " + (profile.LastWorldEnabled ? "activado" : "desactivado") + " para «" + profile.Name + "».");
     }
 
     private void MummyMemorySwitch_Click(object sender, RoutedEventArgs e)
@@ -1842,8 +1961,27 @@ public partial class MainWindow : Window
                 await Task.Run(() => MummyMemoryMod.Build(build.ObbPath, mummyMemoryPath));
             }
 
+            string gamePackage = build.ObbPath;
+            if (profile.LastWorldEnabled && LastWorldMod.SupportsBuild(build))
+            {
+                if (_worldCancellation != null)
+                    throw new InvalidDataException("«Los orígenes» se está creando. Espera a que termine o cancélalo.");
+                if (!LastWorldMod.SupportsEngine(runtime.Version))
+                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.8.88 o posterior. Actualiza el motor o apaga el mundo en la pestaña World Keys.");
+                if (ReadyWorld(build) == null)
+                    throw new InvalidDataException("«Los orígenes» está activado, pero no está creado en este ordenador. Créalo o apágalo en la pestaña World Keys.");
+                string world = LastWorldMod.FolderFor(_store.RootDirectory, build);
+                if (running.Count == 0)
+                    await Task.Run(() => LastWorldMod.SetMummyMemory(world, build.ObbPath, profile.MummyMemoryEnabled));
+                else
+                    File.AppendAllText(runtimeLogPath, "[launcher] lastWorld: another game is open, Mummy Memory levels left as they were\n");
+                gamePackage = Path.Combine(world, LastWorldMod.PackageFile);
+                mummyMemoryPath = Path.Combine(world, LastWorldMod.DataFolder);
+                File.AppendAllText(runtimeLogPath, "[launcher] lastWorld=" + world + "\n");
+            }
+
             string so = PackageProbe.SafeConfigValue(build.SoPath, "so");
-            string obb = PackageProbe.SafeConfigValue(build.ObbPath, "obb");
+            string obb = PackageProbe.SafeConfigValue(gamePackage, "obb");
             string save = PackageProbe.SafeConfigValue(preferences, "save");
             string userdata = PackageProbe.SafeConfigValue(gameData, "userdata");
             string sandboxDataConfig = PackageProbe.SafeConfigValue(sandboxData, "sandbox_data");
