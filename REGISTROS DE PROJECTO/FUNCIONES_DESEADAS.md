@@ -332,3 +332,9 @@ gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_I
 ### «Los orígenes» — 2026-12-23 (M0.8.78)
 - Hecho: Zomboss del primer juego, niebla en los días 21–26, textos en seis idiomas y nombres de nivel propios.
 - Lo siguiente se elige en `IDEAS_PARA_APROBAR_2026-12-23.md`; nada de esa lista se empieza sin el sí del usuario.
+
+### Llevarlo a móviles — idea del usuario, 2026-12-24 (para más adelante)
+- El juego ya está en móviles; lo que allí no existe son nuestros añadidos. Lo que tendría sentido es un launcher de móvil con las versiones y
+  los mismos «Extras de PC Native», y pasar del original al modificado con un clic, como en PC.
+- Sin empezar ni investigar. Dudas que mirar entonces: el motor de PC traduce el juego a Windows y en un móvil no haría falta, así que los
+  añadidos tendrían que engancharse de otra forma; y «Los orígenes» se crea con el primer juego de PC, que en un móvil no está.

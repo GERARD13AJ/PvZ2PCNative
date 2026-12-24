@@ -82,6 +82,10 @@
                                            Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
                                 <Button x:Name="HomePlayButton" Content="JUGAR" Style="{StaticResource PlayButton}"
                                         HorizontalAlignment="Left" Click="HomePlay_Click"/>
+                                <CheckBox x:Name="HomeExtrasSwitch" Style="{StaticResource SwitchCheckBox}" Click="ExtrasMaster_Click" Margin="0,10,0,0"
+                                          ToolTip="Apagado = el juego original, sin nada nuestro. Cada extra se elige en Ajustes, en «Extras de PC Native».">
+                                    <TextBlock x:Name="HomeExtrasText" Text="Jugar con nuestros extras" FontWeight="SemiBold"/>
+                                </CheckBox>
                                 <Button x:Name="HomeExchangeButton" Content="CAMBIAR MONEDAS → GEMAS"
                                         Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
                                         Margin="0,10,0,0" Click="HomeExchange_Click"/>
@@ -467,32 +471,8 @@
                     </ItemsControl>
                     <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,10,4,0"
                                Text="Lo normal es usarlas dentro del juego, como en la 8.8.1: en el mapa de mundos, VISTA PREVIA y luego USAR LLAVE. Los que abras aquí se abren en tu partida la próxima vez que pulses JUGAR (el juego tiene que estar cerrado). Cada perfil y cada partida tienen sus propias llaves."/>
-                    <StackPanel x:Name="LastWorldPanel" Margin="0,18,0,0">
-                        <TextBlock Text="Los orígenes" FontSize="22" FontWeight="SemiBold"/>
-                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
-                                   Text="Un mundo más para la 13.5.2. Se crea en tu ordenador y necesita el primer Plants vs. Zombies de PC: vale la demo oficial, que es gratis en Steam. Ningún juego se modifica."/>
-                        <StackPanel Orientation="Horizontal">
-                            <Button x:Name="LastWorldButton" Content="CREAR EL MUNDO" Click="LastWorldButton_Click" Margin="0,0,10,0"/>
-                            <Button x:Name="LastWorldDemoButton" Content="Conseguir la demo gratis en Steam" Style="{StaticResource SecondaryButton}" Click="LastWorldDemoButton_Click" Margin="0,0,10,0"/>
-                            <Button x:Name="LastWorldPickButton" Content="Elegir la carpeta del juego…" Style="{StaticResource SecondaryButton}" Click="LastWorldPickButton_Click"/>
-                        </StackPanel>
-                        <ProgressBar x:Name="LastWorldProgress" Height="12" Minimum="0" Maximum="100" Margin="0,10,0,0" Visibility="Collapsed"/>
-                        <TextBlock x:Name="LastWorldStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,8"/>
-                        <CheckBox x:Name="LastWorldSwitch" Style="{StaticResource SwitchCheckBox}" Click="LastWorldSwitch_Click">
-                            <TextBlock Text="Usar «Los orígenes» en este perfil (experimental)" FontWeight="SemiBold"/>
-                        </CheckBox>
-                    </StackPanel>
-                    <StackPanel x:Name="MummyMemoryPanel" Margin="0,18,0,0">
-                        <TextBlock Text="Mummy Memory (minijuego clásico)" FontSize="22" FontWeight="SemiBold"/>
-                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
-                                   Text="Toca los carteles de los camellos momia y empareja los símbolos. El juego lo quitó en la 6.7.1, pero la 13.5.2 conserva su código. Los tres niveles se preparan con los datos de tu propio juego."/>
-                        <CheckBox x:Name="MummyMemorySwitch" Style="{StaticResource SwitchCheckBox}" Click="MummyMemorySwitch_Click">
-                            <StackPanel>
-                                <TextBlock Text="Activar Mummy Memory en este perfil (experimental)" FontWeight="SemiBold"/>
-                                <TextBlock Text="Sustituye los Días 7, 16 y 23 de Antiguo Egipto mientras esté activado. Apagado = niveles originales. El Día 7 está jugado y ganado; los Días 16 y 23 aún no se han probado. Necesita el motor M0.8.69 o posterior." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
-                            </StackPanel>
-                        </CheckBox>
-                    </StackPanel>
+                    <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="4,14,4,0"
+                               Text="Los orígenes, Mummy Memory y el resto de lo que hemos añadido se encienden y se apagan en Ajustes, en «Extras de PC Native»."/>
                 </StackPanel>
                 </ScrollViewer>
             </TabItem>
@@ -536,6 +516,7 @@
                                        Margin="8,8,8,6" Text="Los cambios se guardan al momento y se aplican al pulsar JUGAR."/>
                             <ListBox x:Name="SettingsCategoryList" SelectionChanged="SettingsCategoryList_SelectionChanged"
                                      Background="Transparent" BorderThickness="0">
+                                <ListBoxItem Tag="extras" Content="Extras de PC Native"/>
                                 <ListBoxItem Tag="graficos" Content="Gráficos"/>
                                 <ListBoxItem Tag="pantalla" Content="Pantalla"/>
                                 <ListBoxItem Tag="rendimiento" Content="Rendimiento"/>
@@ -562,6 +543,79 @@
                             <TextBlock x:Name="SettingsNoResults" Visibility="Collapsed" TextWrapping="Wrap"
                                        Foreground="{StaticResource WarnBrush}" Margin="4,10,4,0"
                                        Text="Ningún ajuste coincide con la búsqueda. Prueba con otra palabra (por ejemplo: fps, perfil, monedas, registro)."/>
+
+                            <!-- EXTRAS: todo lo nuestro, junto (pedido del usuario, 2026-12-24) -->
+                            <Border x:Name="SettingsCatExtras" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
+                                    BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
+                                <StackPanel>
+                                    <TextBlock Text="Extras de PC Native" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}"/>
+                                    <TextBlock x:Name="ExtrasIntro" Text="Todo lo que hemos añadido nosotros y no viene así en el juego original. Se guarda en cada perfil." TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,2,0,4"/>
+                                    <StackPanel x:Name="RowExtrasMaster" Margin="0,8,0,0">
+                                      <Border Background="{StaticResource PanelAltBrush}" CornerRadius="12" Padding="14,8">
+                                        <CheckBox x:Name="ExtrasMasterSwitch" Style="{StaticResource SwitchCheckBox}" Click="ExtrasMaster_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="Jugar con nuestros extras" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Apagado = el juego original, sin nada nuestro. Lo que elijas debajo se recuerda para cuando lo vuelvas a encender." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                      </Border>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowExtrasKeys" Margin="0,12,0,0">
+                                        <CheckBox x:Name="ExtrasKeysSwitch" Style="{StaticResource SwitchCheckBox}" Click="ExtrasSwitch_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="Llaves de mundo (World Keys)" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Para la 13.5.2. La 8.8.1 ya trae las suyas y no cambia con esto. Las llaves que tienes y los mundos se ven en la pestaña World Keys." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowExtrasMenu" Margin="0,12,0,0">
+                                        <CheckBox x:Name="ExtrasMenuSwitch" Style="{StaticResource SwitchCheckBox}" Click="ExtrasSwitch_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="Menú de mods y trucos (F8)" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Se abre con F8 dentro del juego. Los trucos en directo funcionan en la 13.5.2; en la 8.8.1 todavía no." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowExtrasExchange" Margin="0,12,0,0">
+                                        <CheckBox x:Name="ExtrasExchangeSwitch" Style="{StaticResource SwitchCheckBox}" Click="ExtrasSwitch_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="Botones de cambiar monedas y gemas" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Los dos botones de la pantalla de inicio. Las cantidades se eligen en la categoría Juego." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowExtrasWorld" Margin="0,0,0,0">
+                                    <StackPanel x:Name="LastWorldPanel" Margin="0,16,0,0">
+                                        <TextBlock Text="Los orígenes" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
+                                                   Text="Un mundo más para la 13.5.2. Se crea en tu ordenador y necesita el primer Plants vs. Zombies de PC. Si ya tienes la edición GOTY, se usa esa; si no, vale la demo oficial, que es gratis. El mundo sale igual con las dos."/>
+                                        <WrapPanel>
+                                            <Button x:Name="LastWorldButton" Content="CREAR EL MUNDO" Click="LastWorldButton_Click" Margin="0,0,10,8"/>
+                                            <Button x:Name="LastWorldDemoButton" Content="No lo tengo: demo gratis en Steam" Style="{StaticResource SecondaryButton}" Click="LastWorldDemoButton_Click" Margin="0,0,10,8"/>
+                                            <Button x:Name="LastWorldPickButton" Content="Ya tengo el juego (GOTY): elegir carpeta…" Style="{StaticResource SecondaryButton}" Click="LastWorldPickButton_Click" Margin="0,0,0,8"/>
+                                        </WrapPanel>
+                                        <ProgressBar x:Name="LastWorldProgress" Height="12" Minimum="0" Maximum="100" Margin="0,10,0,0" Visibility="Collapsed"/>
+                                        <TextBlock x:Name="LastWorldStatus" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,8,0,8"/>
+                                        <CheckBox x:Name="LastWorldSwitch" Style="{StaticResource SwitchCheckBox}" Click="LastWorldSwitch_Click">
+                                            <TextBlock Text="Usar «Los orígenes» en este perfil (experimental)" FontWeight="SemiBold"/>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel x:Name="RowExtrasMummy" Margin="0,0,0,0">
+                                    <StackPanel x:Name="MummyMemoryPanel" Margin="0,16,0,0">
+                                        <TextBlock Text="Mummy Memory (minijuego clásico)" FontSize="16" FontWeight="SemiBold"/>
+                                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
+                                                   Text="Toca los carteles de los camellos momia y empareja los símbolos. El juego lo quitó en la 6.7.1, pero la 13.5.2 conserva su código. Los tres niveles se preparan con los datos de tu propio juego."/>
+                                        <CheckBox x:Name="MummyMemorySwitch" Style="{StaticResource SwitchCheckBox}" Click="MummyMemorySwitch_Click">
+                                            <StackPanel>
+                                                <TextBlock Text="Activar Mummy Memory en este perfil (experimental)" FontWeight="SemiBold"/>
+                                                <TextBlock Text="Sustituye los Días 7, 16 y 23 de Antiguo Egipto mientras esté activado. Apagado = niveles originales. El Día 7 está jugado y ganado; los Días 16 y 23 aún no se han probado. Necesita el motor M0.8.69 o posterior." TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}"/>
+                                            </StackPanel>
+                                        </CheckBox>
+                                    </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
 
                             <!-- GRAFICOS -->
                             <Border x:Name="SettingsCatGraficos" Background="{StaticResource PanelBrush}" CornerRadius="14" Padding="20,16"
@@ -719,7 +773,7 @@
                                         </CheckBox>
                                     </StackPanel>
                                     <TextBlock TextWrapping="Wrap" FontSize="11.5" Foreground="{StaticResource MutedBrush}" Margin="0,10,0,0"
-                                               Text="El Mod Menu y los demás mods se activan por perfil en la pestaña Mods, no aquí. Dentro del juego, el Mod Menu se abre con F8."/>
+                                               Text="El Mod Menu se activa en «Extras de PC Native» o en la pestaña Mods. Dentro del juego se abre con F8."/>
                                 </StackPanel>
                             </Border>
 

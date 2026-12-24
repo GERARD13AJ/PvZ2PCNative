@@ -312,6 +312,16 @@ public sealed class PlayerProfile
     public bool MummyMemoryEnabled { get; set; }
     /* The last world (13.5.2), once it has been made on this PC. Off until then. */
     public bool LastWorldEnabled { get; set; }
+    /* One click for the original game: nothing of ours is used while it is on, and what the
+     * player had chosen comes back when it is off. Read the Uses... values, not the switches. */
+    public bool PlayOriginal { get; set; }
+    /* The two buttons of the start page that change coins and gems. */
+    public bool ExchangeButtons { get; set; } = true;
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesModMenu => !PlayOriginal && EnabledModIds?.Contains(BuiltInMods.ModMenuId) == true;
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesWorldKeys => !PlayOriginal && WorldKeysEnabled;
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesMummyMemory => !PlayOriginal && MummyMemoryEnabled;
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesLastWorld => !PlayOriginal && LastWorldEnabled;
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesExchange => !PlayOriginal && ExchangeButtons;
     /* Resource overlays are independently selected and enabled per profile and game build. */
     public Dictionary<string, string> ResourceOverlayIdsByBuild { get; set; } = [];
     public HashSet<string> EnabledResourceOverlayBuildIds { get; set; } = [];

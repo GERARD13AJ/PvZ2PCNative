@@ -22,6 +22,7 @@ public static class SettingsCatalog
 {
     public static readonly SettingsCategory[] Categories =
     [
+        new("extras", "Extras de PC Native", "Lo que hemos añadido nosotros al juego."),
         new("graficos", "Gráficos", "Perfil de resolución, ventana y VSync."),
         new("pantalla", "Pantalla", "Cómo se abre la ventana del juego."),
         new("rendimiento", "Rendimiento", "Límite de FPS y velocidad del traductor."),
@@ -34,6 +35,24 @@ public static class SettingsCatalog
 
     public static readonly SettingsEntry[] Entries =
     [
+        new("extrasmaster", "extras", "Jugar con nuestros extras",
+            "Un clic para pasar del juego original al modificado. Lo que tengas elegido debajo se recuerda.",
+            [], "extras original modificado normal mods quitar poner todo"),
+        new("extraskeys", "extras", "Llaves de mundo (World Keys)",
+            "Las llaves para abrir mundos, reconstruidas para la 13.5.2. La 8.8.1 trae las suyas.",
+            [], "llaves mundo world keys keysplosion abrir"),
+        new("extrasworld", "extras", "Los orígenes",
+            "Un mundo más para la 13.5.2, creado en tu ordenador con el primer Plants vs. Zombies de PC o su demo gratis.",
+            [], "origenes mundo nuevo goty demo steam crear"),
+        new("extrasmummy", "extras", "Mummy Memory",
+            "El minijuego clásico de Antiguo Egipto, Días 7, 16 y 23.",
+            [], "mummy memory memoria momia minijuego egipto camello"),
+        new("extrasmenu", "extras", "Menú de mods (F8)",
+            "El menú con los trucos, dentro del juego.",
+            [], "menu mods f8 trucos hacks sandbox"),
+        new("extrasexchange", "extras", "Botones de cambiar monedas y gemas",
+            "Los dos botones de la pantalla de inicio.",
+            [], "botones cambiar monedas gemas inicio intercambio"),
         new("profile", "graficos", "Perfil gráfico",
             "Elige la resolución de render y el modo de ventana. El límite de FPS es independiente y se conserva al cambiar de perfil.",
             ["PerformanceProfile", "WindowWidth", "WindowHeight", "MaximizeAfterBoot"],

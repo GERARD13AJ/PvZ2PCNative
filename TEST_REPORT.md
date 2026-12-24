@@ -2124,3 +2124,7 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Botón «Crear el mundo» pulsado en el launcher, y entrar en el mundo | NOT TESTED | construido, espera la prueba del usuario |
 | Demo oficial de Steam frente al juego completo | PASS | `main.pak`: 3195 archivos comunes, 3193 iguales; los 2 distintos no se usan; `bass.dll` idéntico |
 | Mundo entero creado solo con la demo | PASS | datos y copia del juego idénticos byte a byte a los creados con el juego completo |
+| Instalador con «Extras de PC Native» (sha `3828015d…`): pruebas del launcher | PASS | 232 PASS, 0 FAIL, con `PVZ2_TEST_INSTALLER` |
+| El mismo, instalado en una carpeta aislada | PASS | código 0, 35 archivos con su SHA-256; ningún archivo del juego dentro |
+| Página de extras e Inicio, con los extras encendidos y apagados | PASS | fotos con `--captura`, datos aislados, revisadas a ojo |
+| Pulsar los interruptores en el launcher y jugar al original con una partida que ya usó los extras | NOT TESTED | construido, espera la prueba del usuario |

@@ -24,7 +24,10 @@ public partial class App : Application
         if (capture >= 0 && capture + 1 < e.Args.Length)
         {
             int tab = Array.IndexOf(e.Args, "--pestana");
-            RunCapture(e.Args[capture + 1], tab >= 0 && tab + 1 < e.Args.Length ? e.Args[tab + 1] : null);
+            /* "--alto <pixels>": a taller window, to see a long page whole. */
+            int tall = Array.IndexOf(e.Args, "--alto");
+            RunCapture(e.Args[capture + 1], tab >= 0 && tab + 1 < e.Args.Length ? e.Args[tab + 1] : null,
+                       tall >= 0 && tall + 1 < e.Args.Length && int.TryParse(e.Args[tall + 1], out int pixels) ? pixels : 0);
             return;
         }
 
@@ -183,7 +186,7 @@ public partial class App : Application
         }
     }
 
-    private void RunCapture(string pngPath, string? tabHeader)
+    private void RunCapture(string pngPath, string? tabHeader, int height)
     {
         Pvz2Pc.Launcher.MainWindow.SuppressStartupDialogs = true;
         var window = new MainWindow
@@ -194,6 +197,8 @@ public partial class App : Application
             ShowActivated = false,
             ShowInTaskbar = false,
         };
+        if (height > 0)
+            window.Height = height;
         MainWindow = window;
         if (tabHeader != null)
             window.SelectTabByHeader(tabHeader);

@@ -575,6 +575,12 @@ public partial class MainWindow : Window
 
     private void InitializeSettingsView()
     {
+        _settingRows["extrasmaster"] = RowExtrasMaster;
+        _settingRows["extraskeys"] = RowExtrasKeys;
+        _settingRows["extrasmenu"] = RowExtrasMenu;
+        _settingRows["extrasexchange"] = RowExtrasExchange;
+        _settingRows["extrasworld"] = RowExtrasWorld;
+        _settingRows["extrasmummy"] = RowExtrasMummy;
         _settingRows["profile"] = RowProfile;
         _settingRows["vsync"] = RowVSync;
         _settingRows["maximized"] = RowMaximized;
@@ -589,6 +595,7 @@ public partial class MainWindow : Window
         _settingRows["engine"] = RowEngine;
         _settingRows["datapath"] = RowDataPath;
 
+        _settingCategories["extras"] = SettingsCatExtras;
         _settingCategories["graficos"] = SettingsCatGraficos;
         _settingCategories["pantalla"] = SettingsCatPantalla;
         _settingCategories["rendimiento"] = SettingsCatRendimiento;
@@ -607,7 +614,7 @@ public partial class MainWindow : Window
         }
 
         _settingsViewReady = true;
-        SelectSettingsCategory("graficos");
+        SelectSettingsCategory("extras");
     }
 
     private void SelectSettingsCategory(string categoryId)
@@ -729,10 +736,10 @@ public partial class MainWindow : Window
         WorldKeysWorldsList.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
         WorldKeysSwitch.Visibility = originalKeys ? Visibility.Collapsed : Visibility.Visible;
         WorldKeysSwitch.IsEnabled = !originalKeys;
-        MummyMemoryPanel.Visibility = MummyMemoryMod.SupportsBuild(BuildList.SelectedItem as GameBuild)
-            ? Visibility.Visible : Visibility.Collapsed;
+        MummyMemoryPanel.IsEnabled = MummyMemoryMod.SupportsBuild(BuildList.SelectedItem as GameBuild);
         MummyMemorySwitch.IsChecked = profile?.MummyMemoryEnabled == true;
         RefreshLastWorld();
+        RefreshExtras();
         if (originalKeys)
         {
             WorldKeysWorldsList.ItemsSource = Array.Empty<WorldKeyCard>();
@@ -797,9 +804,16 @@ public partial class MainWindow : Window
     private void RefreshLastWorld()
     {
         var build = BuildList.SelectedItem as GameBuild;
-        LastWorldPanel.Visibility = LastWorldMod.SupportsBuild(build) ? Visibility.Visible : Visibility.Collapsed;
-        if (!LastWorldMod.SupportsBuild(build) || _worldCancellation != null)
+        if (_worldCancellation != null)
             return;
+        /* Not read back from the panel: IsEnabled is also false while anything around it is off. */
+        bool supported = LastWorldMod.SupportsBuild(build);
+        LastWorldPanel.IsEnabled = supported;
+        if (!supported)
+        {
+            LastWorldStatus.Text = "Solo existe para la 13.5.2. Elige esa versión en la Biblioteca.";
+            return;
+        }
         LastWorldMod.WorldRecord? made = ReadyWorld(build!);
         string? builder = LastWorldMod.FindBuilder(AppContext.BaseDirectory);
         if (_firstGame == null || !File.Exists(_firstGame))
@@ -808,7 +822,6 @@ public partial class MainWindow : Window
         LastWorldButton.IsEnabled = builder != null && _firstGame != null;
         LastWorldButton.Content = made == null ? "CREAR EL MUNDO" : "VOLVER A CREARLO";
         LastWorldPickButton.IsEnabled = builder != null;
-        LastWorldDemoButton.Visibility = builder != null && _firstGame == null ? Visibility.Visible : Visibility.Collapsed;
         LastWorldSwitch.IsEnabled = made != null;
         LastWorldSwitch.IsChecked = made != null && ActiveProfile?.LastWorldEnabled == true;
         LastWorldStatus.Text =
@@ -921,6 +934,54 @@ public partial class MainWindow : Window
         profile.LastWorldEnabled = LastWorldSwitch.IsChecked == true;
         SaveState();
         SetStatus("«Los orígenes» " + (profile.LastWorldEnabled ? "activado" : "desactivado") + " para «" + profile.Name + "».");
+    }
+
+    /* Ajustes, «Extras de PC Native»: every addition of ours in one place, and one switch for all. */
+    private void RefreshExtras()
+    {
+        if (ActiveProfile is not PlayerProfile profile)
+            return;
+        bool extras = !profile.PlayOriginal;
+        ExtrasMasterSwitch.IsChecked = HomeExtrasSwitch.IsChecked = extras;
+        HomeExtrasText.Text = extras ? "Jugar con nuestros extras" : "Juego original, sin nuestros extras";
+        ExtrasIntro.Text = "Todo lo que hemos añadido nosotros y no viene así en el juego original. Se guarda en el perfil «" + profile.Name + "».";
+        ExtrasKeysSwitch.IsChecked = WorldKeysSwitch.IsChecked = profile.WorldKeysEnabled;
+        ExtrasMenuSwitch.IsChecked = profile.EnabledModIds?.Contains(BuiltInMods.ModMenuId) == true;
+        ExtrasExchangeSwitch.IsChecked = profile.ExchangeButtons;
+        foreach (FrameworkElement row in new FrameworkElement[] { RowExtrasKeys, RowExtrasMenu, RowExtrasExchange, RowExtrasWorld, RowExtrasMummy })
+            row.IsEnabled = extras;
+        HomeExchangeButton.Visibility = HomeExchangeHint.Visibility = HomeSellButton.Visibility = HomeSellHint.Visibility =
+            profile.UsesExchange ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void ExtrasMaster_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || sender is not CheckBox box || ActiveProfile is not PlayerProfile profile)
+            return;
+        profile.PlayOriginal = box.IsChecked != true;
+        SaveState();
+        RefreshExtras();
+        SetStatus(profile.PlayOriginal
+            ? "«" + profile.Name + "» jugará al juego original, sin nuestros extras. Tus elecciones se recuerdan."
+            : "«" + profile.Name + "» jugará con los extras que tengas elegidos en Ajustes.");
+    }
+
+    private void ExtrasSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || ActiveProfile is not PlayerProfile profile)
+            return;
+        profile.WorldKeysEnabled = ExtrasKeysSwitch.IsChecked == true;
+        profile.ExchangeButtons = ExtrasExchangeSwitch.IsChecked == true;
+        profile.EnabledModIds ??= [];
+        profile.SandboxToolkitEnabled = ExtrasMenuSwitch.IsChecked == true;
+        if (profile.SandboxToolkitEnabled)
+            profile.EnabledModIds.Add(BuiltInMods.ModMenuId);
+        else
+            profile.EnabledModIds.Remove(BuiltInMods.ModMenuId);
+        SaveState();
+        RefreshWorldKeys();
+        RefreshMods();
+        SetStatus("Extras de «" + profile.Name + "» guardados. Se aplican la próxima vez que pulses JUGAR.");
     }
 
     private void MummyMemorySwitch_Click(object sender, RoutedEventArgs e)
@@ -1476,6 +1537,7 @@ public partial class MainWindow : Window
         profile.SandboxToolkitEnabled = enabled;
         SaveState();
         RefreshMods();
+        RefreshExtras();
         SetStatus(enabled
             ? "Mod Menu activado solo para «" + profile.Name + "». Abre el juego y pulsa F8."
             : "Mod Menu desactivado para «" + profile.Name + "». Sus archivos locales se conservan.");
@@ -1584,6 +1646,7 @@ public partial class MainWindow : Window
     {
         var build = BuildList.SelectedItem as GameBuild;
         UpdateBuildDetails(build);
+        RefreshWorldKeys();
         if (_ready && build != null && ActiveProfile is PlayerProfile profile)
         {
             profile.PreferredBuildId = build.Id;
@@ -1941,7 +2004,7 @@ public partial class MainWindow : Window
             ResourceOverlayValidation? overlayValidation = null;
             profile.ResourceOverlayIdsByBuild ??= [];
             profile.EnabledResourceOverlayBuildIds ??= [];
-            if (profile.EnabledResourceOverlayBuildIds.Contains(build.Id))
+            if (!profile.PlayOriginal && profile.EnabledResourceOverlayBuildIds.Contains(build.Id))
             {
                 if (!runtime.SupportsResourceOverlay)
                     throw new InvalidDataException("El motor seleccionado no declara soporte para resource_overlay; no se enviará una clave que ese runtime podría ignorar.");
@@ -1963,32 +2026,32 @@ public partial class MainWindow : Window
             Directory.CreateDirectory(preferences);
             Directory.CreateDirectory(gameData);
             profile.EnabledModIds ??= [];
-            bool modMenuEnabled = profile.EnabledModIds.Contains(BuiltInMods.ModMenuId);
+            bool modMenuEnabled = profile.UsesModMenu;
             if (modMenuEnabled)
                 Directory.CreateDirectory(sandboxData);
 
             string? mummyMemoryPath = null;
-            if (profile.MummyMemoryEnabled && MummyMemoryMod.SupportsBuild(build))
+            if (profile.UsesMummyMemory && MummyMemoryMod.SupportsBuild(build))
             {
                 if (!MummyMemoryMod.SupportsEngine(runtime.Version))
-                    throw new InvalidDataException("Mummy Memory necesita el motor M0.8.69 o posterior; con uno anterior el juego se queda bloqueado al entrar en el Día 7. Actualiza el motor o apaga Mummy Memory en la pestaña World Keys.");
+                    throw new InvalidDataException("Mummy Memory necesita el motor M0.8.69 o posterior; con uno anterior el juego se queda bloqueado al entrar en el Día 7. Actualiza el motor o apaga Mummy Memory en Ajustes, «Extras de PC Native».");
                 SetStatus("Preparando los niveles de Mummy Memory…");
                 mummyMemoryPath = Path.Combine(sessionDirectory, MummyMemoryMod.FolderName);
                 await Task.Run(() => MummyMemoryMod.Build(build.ObbPath, mummyMemoryPath));
             }
 
             string gamePackage = build.ObbPath;
-            if (profile.LastWorldEnabled && LastWorldMod.SupportsBuild(build))
+            if (profile.UsesLastWorld && LastWorldMod.SupportsBuild(build))
             {
                 if (_worldCancellation != null)
                     throw new InvalidDataException("«Los orígenes» se está creando. Espera a que termine o cancélalo.");
                 if (!LastWorldMod.SupportsEngine(runtime.Version))
-                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.8.88 o posterior. Actualiza el motor o apaga el mundo en la pestaña World Keys.");
+                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.8.88 o posterior. Actualiza el motor o apaga el mundo en Ajustes, «Extras de PC Native».");
                 if (ReadyWorld(build) == null)
-                    throw new InvalidDataException("«Los orígenes» está activado, pero no está creado en este ordenador. Créalo o apágalo en la pestaña World Keys.");
+                    throw new InvalidDataException("«Los orígenes» está activado, pero no está creado en este ordenador. Créalo o apágalo en Ajustes, «Extras de PC Native».");
                 string world = LastWorldMod.FolderFor(_store.RootDirectory, build);
                 if (running.Count == 0)
-                    await Task.Run(() => LastWorldMod.SetMummyMemory(world, build.ObbPath, profile.MummyMemoryEnabled));
+                    await Task.Run(() => LastWorldMod.SetMummyMemory(world, build.ObbPath, profile.UsesMummyMemory));
                 else
                     File.AppendAllText(runtimeLogPath, "[launcher] lastWorld: another game is open, Mummy Memory levels left as they were\n");
                 gamePackage = Path.Combine(world, LastWorldMod.PackageFile);
@@ -2018,7 +2081,7 @@ public partial class MainWindow : Window
                 config.AppendLine("cursor = system");
             /* Shared with the tests: exact [video], [game], [mods], [log] and
              * [cpu] keys the engine reads. */
-            settings.AppendEngineSettings(config, modMenuEnabled, profile.WorldKeysEnabled,
+            settings.AppendEngineSettings(config, modMenuEnabled, profile.UsesWorldKeys,
                 resourceOverlayPath != null ? PackageProbe.SafeConfigValue(resourceOverlayPath, "resource_overlay") : null,
                 mummyMemoryPath != null ? PackageProbe.SafeConfigValue(mummyMemoryPath, "hotpackage_overlay") : null);
 
@@ -2047,6 +2110,7 @@ public partial class MainWindow : Window
             File.AppendAllText(runtimeLogPath,
                 "[launcher] config=" + configPath + "\n" +
                 "[launcher] arguments=--config \"" + configPath + "\"\n" +
+                "[launcher] playOriginal=" + profile.PlayOriginal + "\n" +
                 "[launcher] modMenu=" + (modMenuEnabled ? "enabled (mod-menu)" : "disabled") + "\n" +
                 "[launcher] enabledMods=" + (profile.EnabledModIds.Count == 0 ? "(none)" : string.Join(", ", profile.EnabledModIds.OrderBy(x => x, StringComparer.Ordinal))) + "\n" +
                 "[launcher] resourceOverlay=" + (overlayValidation?.OverlayId ?? "disabled") + "\n" +

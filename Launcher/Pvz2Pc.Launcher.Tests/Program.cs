@@ -1420,6 +1420,22 @@ if (Environment.GetEnvironmentVariable("PVZ2_TEST_WORLD_BUILDER") is string worl
           results[InstallerTrustStatus.HashMismatch].RiskReason.Contains("manipulado") && results[InstallerTrustStatus.HashMismatch].RiskReason != results[InstallerTrustStatus.Unverified].RiskReason, "reasons differ");
 }
 
+/* 26. One click for the original game: nothing of ours is used, and the choices come back. */
+{
+    var p = new PlayerProfile { WorldKeysEnabled = true, MummyMemoryEnabled = true, LastWorldEnabled = true, EnabledModIds = [BuiltInMods.ModMenuId] };
+    bool Any(PlayerProfile q) => q.UsesModMenu || q.UsesWorldKeys || q.UsesMummyMemory || q.UsesLastWorld || q.UsesExchange;
+    bool All(PlayerProfile q) => q.UsesModMenu && q.UsesWorldKeys && q.UsesMummyMemory && q.UsesLastWorld && q.UsesExchange;
+    Check("a profile from before keeps its extras", All(p) && !p.PlayOriginal, "PlayOriginal is off by default");
+    p.PlayOriginal = true;
+    string saved = System.Text.Json.JsonSerializer.Serialize(p);
+    var back = System.Text.Json.JsonSerializer.Deserialize<PlayerProfile>(saved)!;
+    Check("the original game uses nothing of ours", !Any(p) && !Any(back), "after saving and loading too");
+    back.PlayOriginal = false;
+    Check("the choices come back with the extras", All(back) && !saved.Contains("UsesModMenu"), "one switch");
+    Check("every extra can be found in the settings", new[] { "llaves", "origenes", "mummy", "f8", "gemas", "original" }
+        .All(w => SettingsCatalog.Search(w).Any(r => r.CategoryId == "extras")), "search");
+}
+
 /* 21. A whole download of a REAL installer is accepted and gets its final name (PVZ2_TEST_INSTALLER, needed
  * before every release): 0.3.8 to 0.3.13 refused each one because of the temporary name. */
 if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is not { Length: > 0 } realInstaller)
