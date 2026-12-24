@@ -15,6 +15,13 @@
  *   "WorldExists_" + its name, which the game has for its own worlds. Ours asks for the one of modern
  *   (M0.8.96: without this the island was never made, and nothing said why).
  * - One finished world opens it, with that world's places; each of the others adds its own (the user, 2026-12-24).
+ * - You go in with every plant you have (the user, 2026-12-24). The record's own cards are the list at +0x18, the
+ *   same numbers as the player's plants (player+0x11c): 0xc804fc(chooser, list) shows them, called at 0xc84040
+ *   and, back from the screen between rounds, at 0x1051af4. There r1 becomes a list of both. The player's are also put
+ *   in the record (0x9c67f4(list, from, to, how many)), so that the prize cards are of plants still missing.
+ * - The game's own screen between rounds, 0x185c424(screen), has its copy of the record at +0xb8; the text of each of
+ *   its buttons is r2 when 0x18a4194 is called: to go on (0x185f5fc), to start (0x185f80c, 0x185fa5c), and to keep it
+ *   and leave (0x185f04c). In our world those are to take the challenge and to leave it there.
  * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is. */
 #include <pvz2native/mods/infinite_world.h>
 
@@ -45,15 +52,19 @@ constexpr const char *kVersion = "13.5.2-row-arm32";
 constexpr char kName[] = "infinite";
 struct Word { std::uint32_t va, value; };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-enum { kNone, kListed, kPlace, kBossPlace, kPlate, kIslandB, kIsland, kIslandAway, kWorldAsked, kRecordAsked, kExists };
+enum { kNone, kListed, kPlace, kBossPlace, kPlate, kIslandB, kIsland, kIslandAway, kWorldAsked, kRecordAsked, kExists,
+       kCards, kCardsAgain, kScreen, kGoOn, kStart, kStartAgain, kLeave };
 constexpr Hook kHooks[] = {{0, 0, false}, {0xa983dc, 1, false}, {0xa7f974, 2, true}, {0xa7f670, 2, true}, {0x192b9ec, 2, true}, {0x1185fcc, 2, true},
-                           {0xd5fa84, 2, true}, {0xd5fbcc, 2, true}, {0xb8a0e4, 1, false}, {0x1aa4c2c, 0, false}, {0x13965b4, 1, false}};
+                           {0xd5fa84, 2, true}, {0xd5fbcc, 2, true}, {0xb8a0e4, 1, false}, {0x1aa4c2c, 0, false}, {0x13965b4, 1, false},
+                           {0xc84040, 1, true}, {0x1051af4, 1, true}, {0x185c424, 0, false}, {0x185f5fc, 2, false}, {0x185f80c, 2, false}, {0x185fa5c, 2, false}, {0x185f04c, 2, false}};
 constexpr Word kCode[] = {{0xa983dc, 0xe92d48f0}, {0xa97d34, 0xe28d5028}, {0xa97d38, 0xe28d7018}, {0xa97d78, 0xe1a01005}, {0xa97d7c, 0xe1a02007}, {0xa97d80, 0xeb000195},
                           {0xa7f974, 0xeb54c94f}, {0xa7f670, 0xeb54ca10}, {0x192b9ec, 0xeb1a1931}, {0x1185fcc, 0xeb38afb9}, {0xd5fa84, 0xeb2a6474}, {0xd5fbcc, 0xeb2a6422},
-                          {0xb8a0e4, 0xe92d4ff0}, {0x1aa4c2c, 0xe92d4ff0}, {0x1aa4c54, 0xe5b07174}, {0x1aa4cdc, 0xe2877048}, {0x139659c, 0xebdcfad9}, {0x13965b0, 0xe1a01005}, {0x13965b4, 0xebdbd116}};
-constexpr std::uint32_t kPathBelow = 0x10, kDaysWon = 0x140, kWorldSize = 0x14, kRecords = 0x174, kRecordSize = 0x48, kRecordRound = 0xc, kNewVa = 0x2896d80;
+                          {0xb8a0e4, 0xe92d4ff0}, {0x1aa4c2c, 0xe92d4ff0}, {0x1aa4c54, 0xe5b07174}, {0x1aa4cdc, 0xe2877048}, {0x139659c, 0xebdcfad9}, {0x13965b0, 0xe1a01005}, {0x13965b4, 0xebdbd116},
+                          {0xc84038, 0xe2801018}, {0xc84040, 0xebfff12d}, {0x1051af0, 0xe2851018}, {0x1051af4, 0xebf0ba80}, {0x9c67f4, 0xe92d4df0}, {0x185c424, 0xe92d4c70},
+                          {0x185f5fc, 0xeb0112e4}, {0x185f80c, 0xeb011260}, {0x185fa5c, 0xeb0111cc}, {0x185f04c, 0xeb011450}, {0x185f5ec, 0xe28d2038}, {0x185f038, 0xe28d2044}};
+constexpr std::uint32_t kPathBelow = 0x10, kDaysWon = 0x140, kWorldSize = 0x14, kRecords = 0x174, kRecordSize = 0x48, kRecordRound = 0xc, kRecordCards = 0x18, kScreenRecord = 0xb8, kPlants = 0x11c, kAssignVa = 0x9c67f4, kNewVa = 0x2896d80;
 /* Our block in the game's memory: the names to use, as the game's short text and as plain letters. */
-constexpr std::uint32_t kBlock = 0x40, kIslandText = 0, kIslandLetters = 0x10, kMapLetters = 0x20;
+constexpr std::uint32_t kIslandText = 0, kIslandLetters = 0x10, kMapLetters = 0x20, kList = 0x40, kListed0 = 0x4c, kMostCards = 1000, kBlock = kListed0 + 4 * kMostCards;
 constexpr int kLookAgain = 30, kLookWhenKnown = 120;
 
 struct Key { int world, day; std::string name; };
@@ -61,7 +72,7 @@ struct Place { std::string name, rules; int strengths = 0, mixes = 0; };
 struct Pick { int round = 0, place = 0, strength = 0, mix = 0; };
 
 bool g_loaded = false, g_listed = false, g_no_memory = false;
-std::string g_level, g_lent, g_island, g_maps;
+std::string g_level, g_lent, g_island, g_maps, g_go, g_stop;
 std::vector<Key> g_needs;
 std::vector<Place> g_places;
 std::atomic<std::uint32_t> g_player{0};
@@ -74,6 +85,8 @@ std::mutex g_lock;                 /* what follows: files are asked for from mor
 Pick g_pick;
 std::vector<int> g_bag;            /* places still to come before any is repeated */
 bool g_pick_read = false;
+bool g_screen_ours = false;        /* the screen between rounds is of this world */
+struct Seen { std::uint32_t record = 0, cards = 0, cards_end = 0, plants = 0, plants_end = 0; } g_seen;
 
 const pvz2_elf_image_t *image() { return pvz2native::runtime::g_image; }
 std::uint32_t so() { return static_cast<std::uint32_t>(image()->so_base); }
@@ -105,6 +118,7 @@ void load() {
         if (what == "level") s >> level >> g_lent;
         else if (what == "island") s >> g_island;
         else if (what == "maps") s >> g_maps;
+        else if (what == "buttons") s >> g_go >> g_stop;
         else if (what == "key") {
             Key k{};
             if (s >> k.world >> k.day >> k.name) g_needs.push_back(k);
@@ -118,6 +132,7 @@ void load() {
         std::printf("pvz2: [infinite] infinite.txt is not whole; no infinite world\n");
         return;
     }
+    if (g_go.size() > 31 || g_stop.size() > 31) g_go.clear(), g_stop.clear();
     if (g_island == "-") g_island.clear();
     g_level = level;
     std::printf("pvz2: [infinite] %zu places, %zu keys to open it%s\n", g_places.size(), g_needs.size(), pvz2_config()->infinite_world ? "" : "; switched off");
@@ -219,19 +234,79 @@ void see(std::uint32_t player) {
     if (first || won != before) pvz2_event_log_printf("MODS", "infinite_world", "keys=%d of=%d open=%d", won, (int)g_needs.size(), won > 0 ? 1 : 0);
 }
 
+bool named_ours(std::uint32_t text) {
+    std::string name;
+    std::uint32_t letters = 0;
+    return text_at(text, name, letters) && same(name, kName);
+}
+
+/* This world's record of a player, or 0 if there is none yet. */
+std::uint32_t record_of(std::uint32_t player) {
+    std::uint32_t at = player != 0 ? word(player + kRecords) : 0;
+    const std::uint32_t end = player != 0 ? word(player + kRecords + 4) : 0;
+    if (at == 0 || end < at || end - at > 64 * kRecordSize) return 0;
+    for (; at < end; at += kRecordSize)
+        if (named_ours(at)) return at;
+    return 0;
+}
+
 /* The round the player is on: 1 if none was ever played, 0 if there is no player yet. */
 int round_now() {
     const std::uint32_t player = g_player;
     if (player == 0) return 0;
-    std::uint32_t at = word(player + kRecords);
-    const std::uint32_t end = word(player + kRecords + 4);
-    if (at == 0 || end < at || end - at > 64 * kRecordSize) return 1;
-    for (; at < end; at += kRecordSize) {
-        std::string name;
-        std::uint32_t letters = 0;
-        if (text_at(at, name, letters) && same(name, kName)) return std::clamp((int)word(at + kRecordRound), 1, 1000000);
+    const std::uint32_t at = record_of(player);
+    return at != 0 ? std::clamp((int)word(at + kRecordRound), 1, 1000000) : 1;
+}
+
+/* A list of numbers of the game (where it starts and ends). false if that is no such list. */
+bool numbers(std::uint32_t list, std::vector<std::uint32_t> &out) {
+    const std::uint32_t from = word(list), to = word(list + 4);
+    if (to < from || ((to - from) & 3u) != 0 || (to - from) / 4 > kMostCards) return false;
+    const std::size_t before = out.size();
+    out.resize(before + (to - from) / 4);
+    return to == from || read(from, out.data() + before, to - from);
+}
+
+/* The cards of a list and every plant of the player, none twice, in our memory. How many; 0 if it could not be. */
+std::uint32_t all_cards(std::uint32_t list, std::uint32_t player, std::uint32_t *already) {
+    std::vector<std::uint32_t> cards, plants;
+    if (g_block == 0 || player == 0 || !numbers(list, cards) || !numbers(player + kPlants, plants)) return 0;
+    *already = (std::uint32_t)cards.size();
+    for (const std::uint32_t p : plants)
+        if (std::find(cards.begin(), cards.end(), p) == cards.end()) cards.push_back(p);
+    if (cards.empty() || cards.size() > kMostCards) return 0;
+    const std::uint32_t n = (std::uint32_t)cards.size(), from = g_block + kListed0;
+    const std::uint32_t as_list[3] = {from, from + 4 * n, from + 4 * kMostCards};
+    return write(from, cards.data(), 4 * n) && write(g_block + kList, as_list, sizeof(as_list)) ? n : 0;
+}
+
+/* The player's plants, in the record. Only between frames, and only when either list is not as it was left. */
+void keep_cards() {
+    const std::uint32_t player = g_player, record = record_of(player);
+    if (record == 0 || g_block == 0) return;
+    const std::uint32_t list = record + kRecordCards;
+    const auto now = [&] { return Seen{record, word(list), word(list + 4), word(player + kPlants), word(player + kPlants + 4)}; };
+    const Seen s = now();
+    if (std::memcmp(&s, &g_seen, sizeof(s)) == 0) return;
+    if (pvz2_player_tools_player() != player) return;   /* another player by now: see() will say so */
+    std::uint32_t before = 0;
+    const std::uint32_t n = all_cards(list, player, &before);
+    if (n > before) {
+        const std::uint32_t args[4] = {list, g_block + kListed0, g_block + kListed0 + 4 * n, n};
+        pvz2native::call_guest_between_frames_n(so() + kAssignVa, args, 4);
+        const bool done = word(list + 4) - word(list) == 4 * n;
+        std::printf("pvz2: [infinite] cards of the zone: %u, now %u with the player's plants%s\n", before, n, done ? "" : " (the game did NOT take them)");
+        pvz2_event_log_printf("MODS", "infinite_world", "cards_before=%u cards=%u ok=%d", before, n, done ? 1 : 0);
     }
-    return 1;
+    g_seen = now();
+}
+
+/* A button's text becomes ours, where it is: its memory holds 31 letters and ours are never longer. */
+void button(std::uint32_t text, const std::string &ours) {
+    if (!g_screen_ours || ours.empty()) return;
+    const std::uint32_t head = word(text), room = head & ~1u, letters = word(text + 8), length = (std::uint32_t)ours.size();
+    const bool done = (head & 1u) != 0 && length < room && write(letters, ours.c_str(), length + 1) && write(text + 4, &length, 4);
+    if (!done) std::printf("pvz2: [infinite] the button %s could NOT be put\n", ours.c_str());
 }
 
 std::string pick_file() {
@@ -282,9 +357,9 @@ void draw_lots(int round) {
     p.round = round;
     p.place = g_bag.back();
     g_bag.pop_back();
-    /* Harder and harder, every four rounds, but never the same for everybody: a little less or up to two more. */
+    /* Harder and harder, every two rounds, but never the same for everybody: a little less or up to two more. */
     constexpr int kLuck[] = {-1, 0, 0, 0, 1, 1, 2};
-    p.strength = std::clamp(std::min(4, (round - 1) / 4) + kLuck[lots() % 7], 0, g_places[p.place].strengths - 1);
+    p.strength = std::clamp(std::min(4, (round - 1) / 2) + kLuck[lots() % 7], 0, g_places[p.place].strengths - 1);
     p.mix = (int)(lots() % (unsigned)g_places[p.place].mixes);
     g_pick = p;
     const Place &where = g_places[p.place];
@@ -377,6 +452,15 @@ extern "C" void pvz2_infinite_world_on_hook(int hook, unsigned value, unsigned s
         std::uint32_t letters = 0;
         if (text_at(value, now, letters) && same(now, kName)) answer = g_block + kIslandText;
     }
+    if ((hook == kCards || hook == kCardsAgain) && named_ours(value - kRecordCards)) {
+        std::uint32_t before = 0;
+        const std::uint32_t n = all_cards(value, g_player, &before);
+        if (n != 0) answer = g_block + kList;
+        std::printf("pvz2: [infinite] plants to choose from: %u of the zone, %u with the player's%s\n", before, n, n != 0 ? "" : " (could NOT be put together)");
+    }
+    if (hook == kScreen) g_screen_ours = named_ours(value + kScreenRecord);
+    if (hook >= kGoOn && hook <= kStartAgain) button(value, g_go);
+    if (hook == kLeave) button(value, g_stop);
     if (kHooks[hook].answers) write(sp - 4, &answer, 4);
 }
 
@@ -394,6 +478,7 @@ extern "C" void pvz2_infinite_world_tick(void) {
             g_block = 0, g_no_memory = true;
         }
     }
+    keep_cards();
     if (--g_wait > 0) return;
     see(pvz2_player_tools_player());
     g_wait = g_player != 0 ? kLookWhenKnown : kLookAgain;

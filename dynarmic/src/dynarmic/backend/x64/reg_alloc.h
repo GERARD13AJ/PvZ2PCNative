@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include <boost/container/small_vector.hpp>
 #include <mcl/stdint.hpp>
 #include <xbyak/xbyak.h>
 
@@ -62,7 +63,7 @@ private:
     size_t total_uses = 0;
 
     // Value state
-    std::vector<IR::Inst*> values;
+    boost::container::small_vector<IR::Inst*, 4> values;  // PVZ2: was std::vector, one heap allocation per value
     size_t max_bit_width = 0;
 };
 
@@ -154,6 +155,10 @@ private:
 
     std::vector<HostLoc> gpr_order;
     std::vector<HostLoc> xmm_order;
+
+    // PVZ2: one past the highest location this block has touched. Everything from there on is still
+    // empty, so the scans over all locations (most of them spills no block uses) can stop here.
+    size_t touched = NonSpillHostLocCount;
 
     HostLoc SelectARegister(const std::vector<HostLoc>& desired_locations) const;
     std::optional<HostLoc> ValueLocation(const IR::Inst* value) const;

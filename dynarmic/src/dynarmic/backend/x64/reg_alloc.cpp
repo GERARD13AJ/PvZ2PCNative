@@ -123,6 +123,10 @@ void HostLocInfo::ReleaseOne() {
 }
 
 void HostLocInfo::ReleaseAll() {
+    // PVZ2: nothing to do for a location that is empty and was not used by this instruction.
+    if (is_being_used_count == 0 && total_uses == 0 && values.empty() && !is_set_last_use && !is_scratch)
+        return;
+
     accumulated_uses += current_references;
     current_references = 0;
 
@@ -140,7 +144,12 @@ void HostLocInfo::ReleaseAll() {
 }
 
 bool HostLocInfo::ContainsValue(const IR::Inst* inst) const {
-    return std::find(values.begin(), values.end(), inst) != values.end();
+    // PVZ2: these lists hold one or two values; a call to the vectorised std::find costs more than the search.
+    for (const IR::Inst* value : values) {
+        if (value == inst)
+            return true;
+    }
+    return false;
 }
 
 size_t HostLocInfo::GetMaxBitWidth() const {
@@ -504,8 +513,8 @@ void RegAlloc::ReleaseStackSpace(size_t stack_space) {
 }
 
 void RegAlloc::EndOfAllocScope() {
-    for (auto& iter : hostloc_info) {
-        iter.ReleaseAll();
+    for (size_t i = 0; i < touched; i++) {
+        hostloc_info[i].ReleaseAll();
     }
 }
 
@@ -520,19 +529,22 @@ void RegAlloc::EmitVerboseDebuggingOutput() {
 }
 
 HostLoc RegAlloc::SelectARegister(const std::vector<HostLoc>& desired_locations) const {
-    std::vector<HostLoc> candidates = desired_locations;
+    // PVZ2: a copy on the stack instead of a heap allocation per request.
+    std::array<HostLoc, NonSpillHostLocCount> candidates;
+    ASSERT(desired_locations.size() <= candidates.size());
+    const auto candidates_begin = candidates.begin();
+    const auto candidates_end = std::copy(desired_locations.begin(), desired_locations.end(), candidates_begin);
 
     // Find all locations that have not been allocated..
-    const auto allocated_locs = std::partition(candidates.begin(), candidates.end(), [this](auto loc) {
+    const auto allocated_locs = std::partition(candidates_begin, candidates_end, [this](auto loc) {
         return !this->LocInfo(loc).IsLocked();
     });
-    candidates.erase(allocated_locs, candidates.end());
-    ASSERT_MSG(!candidates.empty(), "All candidate registers have already been allocated");
+    ASSERT_MSG(allocated_locs != candidates_begin, "All candidate registers have already been allocated");
 
     // Selects the best location out of the available locations.
     // TODO: Actually do LRU or something. Currently we just try to pick something without a value if possible.
 
-    std::partition(candidates.begin(), candidates.end(), [this](auto loc) {
+    std::partition(candidates_begin, allocated_locs, [this](auto loc) {
         return this->LocInfo(loc).IsEmpty();
     });
 
@@ -540,7 +552,7 @@ HostLoc RegAlloc::SelectARegister(const std::vector<HostLoc>& desired_locations)
 }
 
 std::optional<HostLoc> RegAlloc::ValueLocation(const IR::Inst* value) const {
-    for (size_t i = 0; i < hostloc_info.size(); i++) {
+    for (size_t i = 0; i < touched; i++) {
         if (hostloc_info[i].ContainsValue(value)) {
             return static_cast<HostLoc>(i);
         }
@@ -667,6 +679,7 @@ HostLoc RegAlloc::FindFreeSpill() const {
 
 HostLocInfo& RegAlloc::LocInfo(HostLoc loc) {
     ASSERT(loc != HostLoc::RSP && loc != HostLoc::R15);
+    touched = std::max(touched, static_cast<size_t>(loc) + 1);
     return hostloc_info[static_cast<size_t>(loc)];
 }
 

@@ -1415,7 +1415,7 @@ foreach (var (label, text, first, second) in new[]
         try { InfiniteWorldMod.BuildAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), game, folder, default).GetAwaiter().GetResult(); }
         catch (InvalidDataException ex) { failed = ex.Message; }
         Check("a failed build keeps the infinite world there was", failed.Length > 0 && InfiniteWorldMod.Ready(folder, 100) != null && !Directory.Exists(folder + ".partial"), failed);
-        Check("the infinite world needs engine M0.8.98 and is off by default", InfiniteWorldMod.SupportsEngine("M0.8.98 (build m0898)") && !InfiniteWorldMod.SupportsEngine("M0.8.97") &&
+        Check("the infinite world needs engine M0.8.99 and is off by default", InfiniteWorldMod.SupportsEngine("M0.8.99 (build m0899)") && !InfiniteWorldMod.SupportsEngine("M0.8.98") &&
               InfiniteWorldMod.SupportsBuild(game) && !InfiniteWorldMod.SupportsBuild(new GameBuild()) && !new PlayerProfile().InfiniteWorldEnabled, "gate");
         var on = new System.Text.StringBuilder();
         var off = new System.Text.StringBuilder();

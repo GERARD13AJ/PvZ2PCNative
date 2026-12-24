@@ -51,3 +51,11 @@ CONSTRUIDO (motor M0.8.96, launcher 0.3.15; con el M0.8.95 la isla no salía en 
 - **Apagarlo**: Ajustes, Extras. `[mods] infinite_world = 0` y el motor sirve `worldmaplist_without`.
 - **Solo se sabrá jugando**: el mapa de un único nodo, el cambio de mundo entre rondas, el aspecto de la isla y los dos chiles.
 - **Falta**: premios (primero las cinco plantas del 1), y los jardines y zombis de Los orígenes en la mezcla de quien lo tenga.
+
+## Leído del juego para el cambio pedido (13.5.2), todavía sin usar
+
+- Registro de una zona infinita (0x48 bytes, lista en jugador+0x174; lo busca o lo crea 0x1aa4c2c): nombre en +0, ronda en +0xc, lista en +0x18 (de 4 bytes cada una; parece el
+  número de cada carta que se tiene, por confirmar), +0x28 a +0x35 sin identificar, lista en +0x38 (de 16 bytes cada una, sin identificar).
+- `DangerRoomModule` (tabla 0x2986a84): copia el registro al empezar (0x1cc2a60) y en 0x1cc2bc8 (parece el final de la ronda). `StartingPlants` se declara en 0x1cbffe8.
+- Pantalla entre rondas: `DangerRoomLevelIntro` 0x1051530 crea `DangerRoomStatScreen` (0x185b584) salvo si app+0xb0c vale 7. Candidata para «Aceptar el reto / Dejarlo aquí».
+- Las razones por las que una carta no se ofrece se deciden en la función que contiene 0xc7a2ec.

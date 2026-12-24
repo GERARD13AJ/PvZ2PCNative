@@ -502,6 +502,12 @@ set_target_properties(dynarmic PROPERTIES
     SOVERSION ${dynarmic_VERSION_MAJOR}.${dynarmic_VERSION_MINOR}
 )
 target_compile_options(dynarmic PRIVATE ${DYNARMIC_CXX_FLAGS})
+if (MSVC)
+    # PVZ2: the translator is made of tiny functions in many files; whole-program optimisation lets them
+    # be inlined, and translating is most of the time the game takes to start.
+    target_compile_options(dynarmic PRIVATE $<$<CONFIG:Release>:/GL>)
+    target_link_options(dynarmic INTERFACE $<$<CONFIG:Release>:/LTCG>)
+endif()
 target_link_libraries(dynarmic
     PRIVATE
         Boost::boost

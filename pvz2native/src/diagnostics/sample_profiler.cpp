@@ -47,6 +47,9 @@ struct RegionInfo {
 
 HANDLE g_target = nullptr;
 
+/* PVZ2_SAMPLE_PERIOD_MS: a shorter period than the usual 10 s, to look at the start-up alone. */
+const DWORD kReportMs = std::getenv("PVZ2_SAMPLE_PERIOD_MS") != nullptr ? (DWORD)std::max(500, std::atoi(std::getenv("PVZ2_SAMPLE_PERIOD_MS"))) : 10000;
+
 } // namespace
 
 /* runtime/dynarmic_config.cpp (M0.8.46): the window thread's current guest
@@ -335,7 +338,7 @@ void sampler_loop() {
         ++samples;
 
         const DWORD now = GetTickCount();
-        if (now - window_start >= 10000 && samples > 0) {
+        if (now - window_start >= kReportMs && samples > 0) {
             std::vector<std::pair<std::string, uint64_t>> regions(by_region.begin(), by_region.end());
             std::sort(regions.begin(), regions.end(),
                       [](const auto &a, const auto &b) { return a.second > b.second; });
@@ -350,7 +353,7 @@ void sampler_loop() {
             std::sort(rvas.begin(), rvas.end(),
                       [](const auto &a, const auto &b) { return a.second > b.second; });
             std::printf("pvz2: [sample] pvz2native.exe top RVAs (name them with pvz2native.map):");
-            for (size_t i = 0; i < rvas.size() && i < 25; ++i) {
+            for (size_t i = 0; i < rvas.size() && i < 4000; ++i) {
                 std::printf(" %x=%.1f%%", rvas[i].first, 100.0 * (double)rvas[i].second / (double)samples);
             }
             std::printf("\n");

@@ -3,6 +3,9 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -228,7 +231,13 @@ private:
         }
         Optimization::IdentityRemovalPass(ir_block);
         Optimization::VerificationPass(ir_block);
-        return emitter.Emit(ir_block);
+        const auto emitted = emitter.Emit(ir_block);
+        if (dump != nullptr) {
+            const u64 header[2] = {descriptor.Value(), emitted.size};
+            std::fwrite(header, sizeof(header), 1, dump);
+            std::fwrite(emitted.entrypoint, 1, emitted.size, dump);
+        }
+        return emitted;
     }
 
     void PerformRequestedCacheInvalidation(HaltReason hr) {
@@ -259,6 +268,15 @@ private:
     Optimization::PolyfillOptions polyfill_options;
 
     const A32::UserConfig conf;
+
+    // PVZ2: PVZ2_JIT_DUMP=<file> writes every block the first Jit translates (location, size, code), to
+    // check that a change made to translate faster still produces the same code.
+    static std::FILE* OpenDump() {
+        static std::atomic<bool> taken{false};
+        const char* const path = std::getenv("PVZ2_JIT_DUMP");
+        return path != nullptr && !taken.exchange(true) ? std::fopen(path, "wb") : nullptr;
+    }
+    std::FILE* const dump = OpenDump();
 
     Jit* jit_interface;
 

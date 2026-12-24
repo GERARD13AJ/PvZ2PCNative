@@ -3,8 +3,9 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <algorithm>
 #include <cstdio>
-#include <map>
+#include <vector>
 
 #include <mcl/assert.hpp>
 #include <mcl/stdint.hpp>
@@ -29,18 +30,27 @@ void VerificationPass(const IR::Block& block) {
         }
     }
 
-    std::map<IR::Inst*, size_t> actual_uses;
+    // PVZ2: the same check as before (each value is used as often as it says), counting over a sorted
+    // list instead of a tree that needed an allocation per value.
+    thread_local std::vector<IR::Inst*> actual_uses;
+    actual_uses.clear();
     for (const auto& inst : block) {
         for (size_t i = 0; i < inst.NumArgs(); i++) {
             const auto arg = inst.GetArg(i);
             if (!arg.IsImmediate()) {
-                actual_uses[arg.GetInst()]++;
+                actual_uses.push_back(arg.GetInst());
             }
         }
     }
 
-    for (const auto& pair : actual_uses) {
-        ASSERT(pair.first->UseCount() == pair.second);
+    std::sort(actual_uses.begin(), actual_uses.end());
+    for (size_t i = 0; i < actual_uses.size();) {
+        size_t end = i + 1;
+        while (end < actual_uses.size() && actual_uses[end] == actual_uses[i]) {
+            end++;
+        }
+        ASSERT(actual_uses[i]->UseCount() == end - i);
+        i = end;
     }
 }
 

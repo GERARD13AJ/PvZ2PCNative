@@ -2148,7 +2148,7 @@ public partial class MainWindow : Window
                 if (_infiniteCancellation != null)
                     throw new InvalidDataException("«El mundo infinito» se está preparando. Espera a que termine.");
                 if (!InfiniteWorldMod.SupportsEngine(runtime.Version))
-                    throw new InvalidDataException("«El mundo infinito» necesita el motor M0.8.98 o posterior. Actualiza el motor o apágalo en Ajustes, «Extras de PC Native».");
+                    throw new InvalidDataException("«El mundo infinito» necesita el motor M0.8.99 o posterior. Actualiza el motor o apágalo en Ajustes, «Extras de PC Native».");
                 if (gamePackage != build.ObbPath)
                 {
                     if (!InfiniteWorldMod.IsIn(mummyMemoryPath!))

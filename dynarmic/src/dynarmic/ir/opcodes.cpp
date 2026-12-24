@@ -6,6 +6,7 @@
 #include "dynarmic/ir/opcodes.h"
 
 #include <array>
+#include <initializer_list>
 #include <vector>
 
 #include "dynarmic/ir/type.h"
@@ -52,16 +53,47 @@ static const std::array opcode_info{
 
 }  // namespace OpcodeInfo
 
+// PVZ2: the same facts laid out flat. The translator asks for them several times per instruction.
+namespace OpcodeInfo {
+
+struct FlatMeta {
+    Type type = Type::Void;
+    size_t num_args = 0;
+    std::array<Type, 4> arg_types{};
+};
+
+constexpr FlatMeta MakeFlat(Type type, std::initializer_list<Type> arg_types) {
+    FlatMeta flat;
+    flat.type = type;
+    for (const Type arg_type : arg_types) {
+        flat.arg_types[flat.num_args++] = arg_type;
+    }
+    return flat;
+}
+
+static constexpr std::array flat_info{
+#define OPCODE(name, type, ...) MakeFlat(type, {__VA_ARGS__}),
+#define A32OPC(name, type, ...) MakeFlat(type, {__VA_ARGS__}),
+#define A64OPC(name, type, ...) MakeFlat(type, {__VA_ARGS__}),
+#include "./opcodes.inc"
+#undef OPCODE
+#undef A32OPC
+#undef A64OPC
+};
+
+}  // namespace OpcodeInfo
+
 Type GetTypeOf(Opcode op) {
-    return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).type;
+    return OpcodeInfo::flat_info[static_cast<size_t>(op)].type;
 }
 
 size_t GetNumArgsOf(Opcode op) {
-    return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).arg_types.size();
+    return OpcodeInfo::flat_info[static_cast<size_t>(op)].num_args;
 }
 
 Type GetArgTypeOf(Opcode op, size_t arg_index) {
-    return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).arg_types.at(arg_index);
+    const auto& info = OpcodeInfo::flat_info[static_cast<size_t>(op)];
+    return info.arg_types.at(arg_index < info.num_args ? arg_index : info.arg_types.size());
 }
 
 std::string GetNameOf(Opcode op) {

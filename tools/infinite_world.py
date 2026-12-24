@@ -27,7 +27,8 @@ LEVEL, LENT = "modern_dangerroom3", "tutorial_plantlevels2"
 RULES = "InfiniteDangerRoomProps"
 PLACES = "egypt pirate cowboy iceage lostcity future dark eighties dino beach modern".split()
 # What a round starts with and what each wave adds, from three chiles to two black ones.
-STRENGTH = [(150, 30, 5), (200, 38, 6), (280, 48, 6), (380, 60, 7), (500, 75, 8)]
+# With every plant the player has, very hard (the user). The game adds the third one again every round: there is no end.
+STRENGTH = [(150, 35, 8), (200, 50, 12), (280, 70, 16), (380, 95, 22), (500, 125, 30)]
 MIXES = 4                                          # as many ways of choosing who comes: see pool()
 # Who may visit each world: the game itself sends them there in some level of its own.
 GUESTS = {
@@ -92,6 +93,16 @@ ROUND = {"es-es": ("Ronda", "Difícil", "Muy difícil", "Extrema", "Un chile neg
          "it-it": ("Round", "Difficile", "Molto difficile", "Estrema", "Un peperoncino nero", "Due peperoncini neri"),
          "pt-br": ("Rodada", "Difícil", "Muito difícil", "Extrema", "Uma pimenta preta", "Duas pimentas pretas")}
 
+# The buttons of the game's own screen between rounds, in this world (the user, 2026-12-24). The names fit where the
+# game writes its own: 31 letters with the brackets.
+GO, STOP = "DANGER_ROOM_INFINITE_GO", "DANGER_ROOM_INFINITE_STOP"
+BUTTONS = {"es-es": ("ACEPTAR EL RETO", "DEJARLO AQUÍ"),
+           "en-us": ("TAKE THE CHALLENGE", "LEAVE IT HERE"),
+           "fr-fr": ("RELEVER LE DÉFI", "S'ARRÊTER LÀ"),
+           "de-de": ("ANNEHMEN", "HIER AUFHÖREN"),
+           "it-it": ("ACCETTA LA SFIDA", "FERMATI QUI"),
+           "pt-br": ("ACEITAR O DESAFIO", "PARAR POR AQUI")}
+
 
 def name_of(place: str, strength: int) -> str:
     return f"DANGER_ROOM_INFINITE_{place.upper()}_{strength + 1}_LEVEL_NAME"
@@ -105,6 +116,7 @@ def words(language: str, present: dict[str, str]) -> dict[str, str]:
         raise ValueError(f"{language}: {len(lines)} texts of {len(NAMES)}")
     lines[-2:] = [d + line for d, line in zip(DAVE, lines[-2:])]
     texts = {n.replace("{}", WORLD.upper()): t for n, t in zip(NAMES, lines)} | {f"WORLD_PREVIEW_{WORLD.upper()}_HIGHLIGHT_COUNT": "1"}
+    texts |= dict(zip((GO, STOP), BUTTONS[language]))
     turn, *hard = ROUND[language]
     for place in PLACES:
         for s, how in enumerate(hard):
@@ -216,6 +228,7 @@ def notes(won: list[tuple[int, int, str]], place: str) -> str:
     """textures/infinite.txt, for infinite_world.cpp. place: the picture its island is painted over, or - if it has one of its own."""
     return "\n".join(["# the infinite world: its level, and the unused one that lends it its place in the game's list", f"level {LEVEL} {LENT}",
                       "# whose pictures it uses: the island's, and those of its map", f"island {place}", "maps MODERN",
+                      "# its two buttons between rounds: go on, and leave it there", f"buttons [{GO}] [{STOP}]",
                       "# a key for each: number of the world and of its last day in the save", *(f"key {w} {e} {n}" for w, e, n in won),
                       "# a place, how many strengths, how many mixes, and a level whose rules it has", *(f"place {p} {len(STRENGTH)} {MIXES} -" for p in PLACES)]) + "\n"
 
