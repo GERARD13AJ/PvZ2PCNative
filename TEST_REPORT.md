@@ -2131,3 +2131,4 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instalador 0.3.15 (sha `3828015d…`) sobre una copia aislada de 0.3.14 con partidas inventadas | PASS | código 0; `Datos` idéntico byte a byte; el resto idéntico al paquete nuevo |
 | Cartel con nombre y versión, y un instalador real con la versión estropeada | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` con `PVZ2_TEST_INSTALLER`: 239 PASS, 0 FAIL; cartel revisado a ojo |
 | Botón de actualizar 0.3.14 → 0.3.15 desde GitHub | NOT TESTED | solo se puede probar cuando 0.3.15 esté publicada |
+| Instalador 0.3.15 final (sha `4c4e4576…`): pruebas, instalación aislada y encima de 0.3.14 | PASS | 239 PASS, 0 FAIL; código 0; `Datos` idéntico; programa idéntico al paquete |
