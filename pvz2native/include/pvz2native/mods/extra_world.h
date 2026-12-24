@@ -20,6 +20,10 @@ void pvz2_texture_patch(int kind, unsigned target, unsigned format, int w, int h
 /* After a piece of the bound texture was uploaded. */
 void pvz2_texture_patch_part(unsigned target, int x, int y, int w, int h, const void *source);
 
+/* The game deletes a texture. A picture that depends on the World Keys held is painted again on
+ * its atlas when they change (M0.8.87), and that must not be on another one with the same number. */
+void pvz2_texture_gone(unsigned texture);
+
 /* Difficulty 6 = one scorched chile in the first of the usual five places. */
 int pvz2_extra_world_hook_at(unsigned va);
 void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned index);

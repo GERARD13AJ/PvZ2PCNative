@@ -38,6 +38,7 @@ import rton_write  # noqa: E402
 import last_world_levels as V  # noqa: E402
 import last_world_boss_anim  # noqa: E402
 import last_world_lawns  # noqa: E402
+import last_world_lock  # noqa: E402
 import last_world_mowers as mowers  # noqa: E402
 import last_world_text as words  # noqa: E402
 import minigames  # noqa: E402
@@ -165,19 +166,29 @@ def spot(resources: dict, group: str, image: str) -> tuple[int, int, int, int]:
     raise KeyError(f"{image} in {group}")
 
 
+OPEN = False
+
+
 def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     resources = obb.rton("\\RESOURCES.RTON")
     folder = out / "textures"
     folder.mkdir(parents=True, exist_ok=True)
     lines = ["# kind  crc32 of the original atlas  w h  x y  picture"]
     spots = [spot(resources, f"UI_Universe_{q}", ISLAND) for q in (768, 1536)]
-    for q, (x, y, w, h), picture in zip((768, 1536), spots, art.island(pak, [s[2:] for s in spots])):
+    islands, live = dict(zip((768, 1536), art.island(pak, [s[2:] for s in spots]))), {}
+    if not OPEN:                                   # in chains, with the count of keys (the user, 2026-12-24)
+        islands, live = last_world_lock.closed(obb, islands)
+    for q, (x, y, w, h) in zip((768, 1536), spots):
+        picture = islands[q]
         fmt, aw, ah, data = obb.atlas(f"UI_Universe_{q}")
         if fmt != 147:
             raise ValueError(f"UI_Universe_{q}: unexpected format {fmt}")
         picture.save(folder / f"island_{q}.png")
         for kind, part in (("rgb", data[:aw * ah // 2]), ("alpha", data[aw * ah // 2:])):
             lines.append(f"{kind} {zlib.crc32(part):08x} {aw} {ah} {x} {y} island_{q}.png")
+        for condition, name, part, dx, dy in live.get(q, []):
+            part.convert("RGB").save(folder / f"{name}_{q}.png")
+            lines.append(f"rgb {zlib.crc32(data[:aw * ah // 2]):08x} {aw} {ah} {x + dx} {y + dy} {name}_{q}.png {condition}")
     for q in (768, 1536):
         fmt, aw, ah, data = obb.atlas(f"UI_AlwaysLoaded_{q}")
         if fmt != 0:
@@ -212,9 +223,6 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
-
-
-OPEN = False
 
 
 def world_map(obb: Obb) -> tuple[dict, dict]:

@@ -1119,6 +1119,7 @@ void gl_glDeleteTextures(GuestCall &c) {
     for (std::uint32_t i = 0; ids != nullptr && i < c.arg(0); ++i) {
         /* A deleted texture that is bound reverts that binding to 0. */
         if (ids[i] == 0) continue;
+        pvz2_texture_gone(ids[i]);
         for (unsigned u = 0; u < kShadowTextureUnits; ++u) {
             if (g_texture_2d[u].load(std::memory_order_relaxed) == ids[i]) {
                 g_texture_2d[u].store(0, std::memory_order_relaxed);

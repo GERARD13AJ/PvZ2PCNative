@@ -25,6 +25,7 @@
  * the cells beside it clear. */
 #include <pvz2native/mods/extra_world.h>
 #include <pvz2native/mods/first_roof.h>
+#include <pvz2native/runtime/worldkeys.h>
 
 #include <algorithm>
 #include <atomic>
@@ -91,8 +92,15 @@ struct Patch {
     std::string file;
     int iw = 0, ih = 0;
     std::vector<std::uint8_t> rgba;
+    int keys = -1;                 /* only with so many World Keys in hand; -1 always */
 };
 std::vector<Patch> g_patches;
+/* Atlases on the screen with a picture that depends on the keys. */
+struct Counting { GLint texture; int kind; unsigned format; int w, h; std::uint32_t crc; };
+std::vector<Counting> g_counting;
+constexpr int kMostKeys = 10;
+std::atomic<int> g_keys{0};        /* held now */
+int g_keys_painted = 0;
 /* Atlases the game is still filling, piece after piece. */
 struct Filling {
     GLint texture;
@@ -141,7 +149,16 @@ bool write(std::uint32_t a, const void *in, std::uint32_t n) {
 }
 std::uint32_t so() { return static_cast<std::uint32_t>(image()->so_base); }
 
-/* Lines: <rgb|alpha|rgba> <crc32 of the original atlas> <w> <h> <x> <y> <png> */
+/* The two letters of the game's language; English for one the first game's world has no words in. */
+std::string language() {
+    const std::string now = std::string(pvz2_config()->user_locale).substr(0, 2);
+    for (const char *l : {"es", "en", "de", "fr", "it", "pt"})
+        if (now == l) return now;
+    return "en";
+}
+
+/* Lines: <rgb|alpha|rgba> <crc32 of the original atlas> <w> <h> <x> <y> <png> [lang=<es>] [keys=<0>]
+ * The last two are when it is painted: a later line goes over the ones before. */
 void load_patches() {
     g_loaded = true;
     const std::string dir = pvz2_config()->hotpackage_overlay_dir;
@@ -157,6 +174,13 @@ void load_patches() {
             std::printf("pvz2: [extraworld] bad line in patches.txt: %s\n", line.c_str());
             continue;
         }
+        std::string when;
+        bool other_language = false;
+        while (s >> when) {
+            if (when.compare(0, 5, "keys=") == 0) p.keys = std::atoi(when.c_str() + 5);
+            else if (when.compare(0, 5, "lang=") == 0) other_language = when.compare(5, std::string::npos, language()) != 0;
+        }
+        if (other_language) continue;
         p.kind = kind == "rgb" ? PVZ2_TEXTURE_RGB : kind == "alpha" ? PVZ2_TEXTURE_ALPHA : PVZ2_TEXTURE_RGBA;
         p.crc = static_cast<std::uint32_t>(std::strtoul(crc.c_str(), nullptr, 16));
         int n = 0;
@@ -260,12 +284,16 @@ bool supported() {
     return known != 0;
 }
 
-void paint(int kind, unsigned target, unsigned format, int w, int h, std::uint32_t crc) {
+void paint(int kind, unsigned target, unsigned format, int w, int h, std::uint32_t crc, bool only_keys = false) {
     GLint align = 4;
+    bool counts = false;
+    if (!only_keys) g_keys_painted = g_counting.empty() ? g_keys.load() : g_keys_painted;
     glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     for (const Patch &p : g_patches) {
         if (p.kind != kind || p.w != w || p.h != h || p.crc != crc) continue;
+        if (p.keys >= 0) counts = true;
+        if ((p.keys >= 0 && p.keys != g_keys_painted) || (only_keys && p.keys < 0)) continue;
         const std::size_t n = (std::size_t)p.iw * p.ih;
         std::vector<std::uint8_t> out;
         if (kind == PVZ2_TEXTURE_RGBA) out = p.rgba;
@@ -280,6 +308,27 @@ void paint(int kind, unsigned target, unsigned format, int w, int h, std::uint32
                               p.file.c_str(), kind, p.x, p.y, w, h, error);
     }
     glPixelStorei(GL_UNPACK_ALIGNMENT, align);
+    if (counts && !only_keys) {
+        GLint texture = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        g_counting.push_back({texture, kind, format, w, h, crc});
+    }
+}
+
+void forget(GLint texture) {
+    g_counting.erase(std::remove_if(g_counting.begin(), g_counting.end(), [&](const Counting &c) { return c.texture == texture; }), g_counting.end());
+}
+
+/* The number of keys has changed with the island on the screen. */
+void count_again() {
+    GLint bound = 0;
+    g_keys_painted = g_keys;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+    for (const Counting &c : g_counting) {
+        glBindTexture(GL_TEXTURE_2D, (GLuint)c.texture);
+        paint(c.kind, GL_TEXTURE_2D, c.format, c.w, c.h, c.crc, true);
+    }
+    glBindTexture(GL_TEXTURE_2D, (GLuint)bound);
 }
 
 bool board_view(std::uint32_t &board, std::int32_t (&size)[2], float (&zoom)[3]) {
@@ -450,6 +499,7 @@ extern "C" void pvz2_extra_world_blow_fog(void) {
 }
 
 extern "C" void pvz2_extra_world_around_draw(int after) {
+    if (after == 0 && !g_counting.empty() && g_keys != g_keys_painted) count_again();
     if (g_fog_when != (after ? 2 : 1)) return;
     g_fog_when = 0;
     draw_fog();
@@ -460,8 +510,9 @@ extern "C" void pvz2_texture_patch(int kind, unsigned target, unsigned format, i
     if (!g_loaded) load_patches();
     if (g_patches.empty() || target != GL_TEXTURE_2D) return;
     GLint texture = 0;
-    if (!g_filling.empty() || source == nullptr) {
+    if (!g_filling.empty() || !g_counting.empty() || source == nullptr) {
         glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        forget(texture);
         g_filling.erase(std::remove_if(g_filling.begin(), g_filling.end(), [&](const Filling &f) { return f.texture == texture; }),
                         g_filling.end());
     }
@@ -491,6 +542,10 @@ extern "C" void pvz2_texture_patch_part(unsigned target, int x, int y, int w, in
     const Filling full = *f;
     g_filling.erase(f);
     paint(full.kind, target, full.format, full.w, full.h, full.crc);
+}
+
+extern "C" void pvz2_texture_gone(unsigned texture) {
+    if (!g_counting.empty()) forget((GLint)texture);
 }
 
 extern "C" int pvz2_extra_world_hook_at(unsigned va) {
@@ -530,6 +585,7 @@ extern "C" int pvz2_extra_world_street(int games) {
 }
 
 extern "C" void pvz2_extra_world_tick(void) {
+    g_keys = std::clamp(pvz2_worldkeys_keys_held(), 0, kMostKeys);
     camera();
     if (g_fog_columns != 0 && g_fog_stub == 0 && supported()) {
         g_fog_stub = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kFogStub), 0);

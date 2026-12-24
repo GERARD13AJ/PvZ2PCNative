@@ -2076,3 +2076,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instrucciones de los ganchos y cambios de código | PASS | 240 palabras y textos de 4 módulos, 0 distintos en `libPVZ2.so` 13.5.2; los 9 cambios, desensamblados |
 | M0.8.85, prueba del usuario | PARTIAL | el menú de minijuegos abre y vuelve; primer nivel de jarrones ganado; bolera pasable. Fallos: saltar nivel, rueda, precio del rábano, plantas `classic_*` a la vista, cuadro rosa del martillo |
 | Todo lo de M0.8.86 dentro del juego | NOT TESTED | lo prueba el usuario |
+
+## M0.8.87 — 2026-12-24
+| Check | Result | Evidence |
+|---|---|---|
+| Motor x64 Release | PASS | `cmake --build build-win64 --config Release --target pvz2native`, código 0; EXE SHA-256 empieza por `dbb628d3c575d7d9` |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 24 y 21 comprobaciones, 0 fallos |
+| Instrucciones de los ganchos y cambios de código | PASS | 247 palabras y textos de 4 módulos, 0 distintos en `libPVZ2.so` 13.5.2 |
+| Dibujos de la isla cerrada | PASS | mirados fuera del juego, compuestos sobre una captura del mapa, en español y alemán; 41 líneas en `patches.txt` |
+| Textos | PASS | los seis `lawnstrings` se vuelven a escribir idénticos antes del cambio; solo cambia una entrada en cada uno |
+| Isla, contador y trucos dentro del juego | NOT TESTED | lo prueba el usuario |

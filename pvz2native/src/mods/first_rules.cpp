@@ -22,6 +22,10 @@
  *   open; the map only asks it if the row names what opens it, whose length is at r0 by 0xa61bac with
  *   the row at r7 by 0xa61b9c. The answer for ours is always no, whatever keys the player has, unless
  *   rules.txt has the line "open": the world is put away until it is finished (the user, 2026-12-23).
+ *   Nor can its island be entered or looked into: 0x1398eb4(list, row*) says if a world is only "coming soon",
+ *   with the row at r1 by 0xa61b68 and the answer at r0 by 0xa61b70, and such an island has no button and no
+ *   preview. By 0xd60730 r5 is the island about to be drawn (its row's number at +0x130) and by 0xd60734 r0 its
+ *   state: with bit 2, "open", the game does not darken it, for ours has its chains painted (last_world_lock.py).
  * - 0x1405014 says if a zombie can eat a lily pad: never on dry land. By 0x14050dc r8 says if
  *   its cell is under water, and then only what stands on it is eaten before. 0x1404f08 asks the
  *   same, at r6 by 0x1404f84.
@@ -50,16 +54,19 @@ namespace {
 constexpr const char *kVersion = "13.5.2-row-arm32";
 struct Word { std::uint32_t va, value; };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned, kStreetA, kStreetB, kStreetC, kStreetD, kRowAsked, kRowOpener, kWorldAsked, kWorldOpen, kTypeAsked, kTypeHidden };
+enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned, kStreetA, kStreetB, kStreetC, kStreetD, kRowAsked, kRowOpener, kWorldAsked, kWorldOpen, kTypeAsked, kTypeHidden, kSoonAsked, kSoon, kIsland, kIslandState };
 constexpr Hook kHooks[] = {{0, 0, false}, {0xccb004, 1, false}, {0xccb524, 10, false}, {0xccb1d0, 4, true}, {0xe266ec, 1, true}, {0x1070b60, 0, true}, {0x14050dc, 8, true}, {0x1404f84, 6, true},
                             {0x1aa1f00, 0, false}, {0x1aa1f08, 1, true}, {0xc806a4, 4, false}, {0xc806bc, 3, true},
                             {0xd0d154, 1, true}, {0xd0d15c, 1, true}, {0xd0d188, 0, true}, {0xd0d604, 1, true},
-                            {0xa61b9c, 7, false}, {0xa61bac, 0, true}, {0xb8a0e4, 0, false}, {0xb8a1cc, 6, true}, {0x10a61b4, 0, false}, {0x10a61b8, 2, true}};
+                            {0xa61b9c, 7, false}, {0xa61bac, 0, true}, {0xb8a0e4, 0, false}, {0xb8a1cc, 6, true}, {0x10a61b4, 0, false}, {0x10a61b8, 2, true},
+                            {0xa61b68, 1, false}, {0xa61b70, 0, true}, {0xd60730, 5, false}, {0xd60734, 0, true}};
 constexpr Word kCode[] = {{0xccb004, 0xe92d4ff0}, {0xccb520, 0xeb4b9f97}, {0xccb524, 0xe5970000}, {0xccb1d0, 0xe59d0020}, {0xccb1e8, 0x01a00004},
                           {0xe266e8, 0xe08f1001}, {0x1070b5c, 0xe12fff32}, {0x1070b60, 0xe5967064}, {0x1070b64, 0xe3500000},
                           {0x14050dc, 0xe3580000}, {0x14050e0, 0x0a000003}, {0x1404f84, 0xe3560000}, {0x1404f88, 0x0a000006},
                           {0x1aa1f00, 0xe1a04000}, {0x1aa1f08, 0xe1a05001}, {0x1aa0888, 0xe5951140}, {0xc806a4, 0xe5941010}, {0xc806bc, 0xe1530001}, {0xd0d150, 0xe597136c}, {0xd0d158, 0xe597136c}, {0xd0d184, 0xe597036c}, {0xd0d600, 0xe595136c},
-                          {0xa61b9c, 0xe5d7100c}, {0xa61bac, 0xe3500000}, {0xa61bf4, 0xeb04a13a}, {0xb8a0e4, 0xe92d4ff0}, {0xb8a1cc, 0xe1a00006}, {0x10a61b4, 0xe5d020a0}, {0x10a61b8, 0xe3a01000}};
+                          {0xa61b9c, 0xe5d7100c}, {0xa61bac, 0xe3500000}, {0xa61bf4, 0xeb04a13a}, {0xb8a0e4, 0xe92d4ff0}, {0xb8a1cc, 0xe1a00006}, {0x10a61b4, 0xe5d020a0}, {0x10a61b8, 0xe3a01000},
+                          {0xa61b64, 0xe0210897}, {0xa61b68, 0xe1a00005}, {0xa61b70, 0xe3500000}, {0xa61b74, 0x0a000003}, {0xd60730, 0xe5d5012c}, {0xd60734, 0xe3100002},
+                          {0xd6144c, 0xe3130004}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantKind = 0x64, kPlantCell = 0x98, kPotBody = 0x2928818, kPotType = 0x29329d8,
                         kOwner = 0xc, kNewVa = 0x2896d80, kNeedsLilyPad = 0x22;
 constexpr char kWords[] = "[ADVICE_CLASSIC_NEEDS_POT]";
@@ -76,7 +83,8 @@ int g_day = 0;
 std::uint32_t g_type_asked = 0;
 std::uint32_t g_player = 0, g_type = 0, g_owned = 0; /* g_owned: kAlwaysOwned in the game's memory */
 constexpr char kOurName[] = "twister";
-bool g_closed = false, g_row_ours = false, g_world_ours = false;
+constexpr std::uint32_t kWorldListVa = 0x2a351f0, kWorldRow = 0x98, kIslandRow = 0x130, kOpenBit = 2;
+bool g_closed = false, g_row_ours = false, g_world_ours = false, g_soon_ours = false, g_island_ours = false;
 bool g_loaded = false, g_ours = false, g_needed = false, g_no_memory = false;
 std::uint32_t g_words = 0;                         /* our words in the game's memory */
 struct Asked { std::uint32_t sp = 0, type = 0; std::int32_t cell[2] = {-1, -1}; } g_asked;
@@ -253,6 +261,10 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook == kRowOpener && g_row_ours) answer = 1;
     if (hook == kWorldAsked) g_world_ours = put_away(value);
     if (hook == kWorldOpen && g_world_ours) answer = 0;
+    if (hook == kSoonAsked) g_soon_ours = put_away(value);
+    if (hook == kSoon && g_soon_ours) answer = 1;
+    if (hook == kIsland) g_island_ours = put_away(word(word(so() + kWorldListVa) + 4) + word(value + kIslandRow) * kWorldRow);
+    if (hook == kIslandState && g_island_ours) answer = value | kOpenBit;
     if (hook == kTypeAsked) g_type_asked = value;
     if (hook == kTypeHidden && !g_ours && !first_plant(g_type_asked + kTypeName).empty()) answer = 1;
     write(sp - 4, &answer, 4);

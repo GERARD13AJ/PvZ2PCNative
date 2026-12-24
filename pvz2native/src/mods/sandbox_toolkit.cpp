@@ -817,6 +817,23 @@ void draw_tool_grid(float x, float &y, float width, const ToolRow *rows, int cou
     }
 }
 
+/* Where the plant or the plant food goes besides the player's own cell. */
+void draw_area_row(float x, float &y, float width, int what, const char *name) {
+    static const char *const areas[4] = {"SOLO UNA", "HORIZONTAL", "VERTICAL", "TODO EL CAMPO"};
+    const float gap = px(8.0f), label_w = px(180.0f), button_w = (width - label_w - gap * 3.0f) / 4.0f;
+    draw_text(x, y + px(12.0f), name, px(1.15f), kText);
+    const int now = pvz2_level_tools_area(what);
+    for (int i = 0; i < 4; ++i) {
+        const float bx = x + label_w + (button_w + gap) * i;
+        if (ui_button(bx, y, button_w, px(34.0f), areas[i], true, i == now) && i != now) {
+            pvz2_level_tools_set_area(what, i);
+            add_event("TRUCO: %s %s", name, areas[i]);
+        }
+        if (i == now) draw_border(bx, y, button_w, px(34.0f), 2.0f, kGood);
+    }
+    y += px(40.0f);
+}
+
 /* A copy of the save as it was before the first time. */
 bool copy_save_once() {
     std::error_code error;
@@ -913,42 +930,34 @@ void draw_gameplay_page(float x, float &y, float width) {
     const bool mummy = pvz2_config()->hotpackage_overlay_dir[0] != '\0';
     const bool tools = pvz2_level_tools_supported() != 0;
     if (tools) {
-        static const ToolRow rows[7] = {
+        static const ToolRow rows[5] = {
             {PVZ2_TOOL_ONE_HIT, "MATAR DE UN GOLPE", "Con cono o cubo tambien. No a Zomboss."},
             {PVZ2_TOOL_STRONG_PLANTS, "PLANTAS INVENCIBLES", "No pierden vida. La pala sigue sirviendo."},
-            {PVZ2_TOOL_ROW_PLANT, "PLANTAR LA FILA ENTERA", "Plantas una y se llena toda su fila."},
-            {PVZ2_TOOL_ROW_FOOD, "NUTRIENTES A LA FILA ENTERA", "Das uno y lo reciben todas las de la fila."},
             {PVZ2_TOOL_FREE_POWERS, "PODERES GRATIS", "Rayo, hielo, lanzar... sin pagar ni esperar."},
             {PVZ2_TOOL_ENDLESS_POWERS, "PODERES INFINITOS", "No se acaban. Clic derecho: soltar el poder."},
             {PVZ2_TOOL_NO_WAVES, "PARAR LAS OLEADAS", "No llegan mas hasta que lo apagues."},
         };
         const float gap = px(10.0f), half = (width - gap) * 0.5f, grid_y = y;
-        draw_tool_grid(x, y, width, rows, 7);
+        draw_tool_grid(x, y, width, rows, 5);
         static const float speeds[4] = {1.0f, 2.0f, 3.0f, 0.5f};
         static const char *const names[4] = {"VELOCIDAD: NORMAL", "VELOCIDAD: X2", "VELOCIDAD: X3", "VELOCIDAD: LENTA"};
         int speed = 0;
         for (int i = 0; i < 4; ++i)
             if (pvz2_level_tools_speed() == speeds[i]) speed = i;
-        if (ui_button(x + half + gap, grid_y + px(135.0f), half, px(40.0f), names[speed], true, speed != 0)) {
+        if (ui_button(x + half + gap, grid_y + px(90.0f), half, px(40.0f), names[speed], true, speed != 0)) {
             speed = (speed + 1) % 4;
             pvz2_level_tools_set_speed(speeds[speed]);
             add_event("TRUCO: %s", names[speed]);
         }
-        if (ui_button(x, y, width, px(34.0f), "MATAR A TODOS LOS ZOMBIS AHORA", pvz2_level_tools_on_lawn() != 0, true)) {
+        draw_area_row(x, y, width, PVZ2_AREA_PLANT, "AL PLANTAR UNA:");
+        draw_area_row(x, y, width, PVZ2_AREA_FOOD, "AL DAR NUTRIENTES:");
+        if (ui_button(x, y, half, px(34.0f), "MATAR A TODOS LOS ZOMBIS", pvz2_level_tools_on_lawn() != 0, true)) {
             pvz2_level_tools_kill_all();
             add_event("TRUCO: MATAR A TODOS");
         }
-        y += px(40.0f);
-        if (pvz2_level_tools_get(PVZ2_TOOL_ENDLESS_POWERS) != 0) {
-            if (ui_button(x, y, width, px(34.0f), "SOLTAR EL PODER QUE ESTAS USANDO", pvz2_level_tools_on_lawn() != 0, true)) {
-                pvz2_level_tools_end_power();
-                add_event("TRUCO: SOLTAR PODER");
-            }
-            y += px(40.0f);
-        }
         const int skip = pvz2_level_tools_skip_state();
         const bool ready = pvz2_level_tools_in_level() != 0 && skip != PVZ2_SKIP_RUNNING;
-        if (ui_button(x, y, width, px(34.0f),
+        if (ui_button(x + half + gap, y, half, px(34.0f),
                       skip == PVZ2_SKIP_RUNNING ? "SALTANDO NIVEL..."
                       : skip == PVZ2_SKIP_WON   ? "NIVEL SUPERADO"
                       : skip == PVZ2_SKIP_FAILED ? "SALTAR NIVEL (NO SE PUDO; REINTENTAR)"
@@ -959,6 +968,13 @@ void draw_gameplay_page(float x, float &y, float width) {
             add_event("GAMEPLAY: SALTAR NIVEL");
         }
         y += px(40.0f);
+        if (pvz2_level_tools_get(PVZ2_TOOL_ENDLESS_POWERS) != 0) {
+            if (ui_button(x, y, width, px(34.0f), "SOLTAR EL PODER QUE ESTAS USANDO", pvz2_level_tools_on_lawn() != 0, true)) {
+                pvz2_level_tools_end_power();
+                add_event("TRUCO: SOLTAR PODER");
+            }
+            y += px(40.0f);
+        }
     } else {
         draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
                      "SALTAR NIVEL y PASAR DE UN GOLPE solo existen para la version 13.5.2.", 2);

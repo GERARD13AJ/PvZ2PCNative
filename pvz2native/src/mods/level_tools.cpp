@@ -100,7 +100,8 @@ constexpr Patch kPatches[] = {
 constexpr std::uint32_t kBoardSun = 0xf4, kPacketReadyAt = 0x140;
 constexpr std::uint32_t kSunRefill = 9990, kSunLow = 9000;
 constexpr const char *kToolName[PVZ2_TOOL_COUNT] = {"one_hit", "infinite_sun", "no_recharge", "free_plants", "infinite_plant_food", "strong_plants", "no_waves",
-                                                         "plant_whole_row", "feed_whole_row", "free_powers", "endless_powers"};
+                                                         "free_powers", "endless_powers"};
+constexpr const char *kAreaName[] = {"one", "row", "column", "all"};
 constexpr std::uint32_t kBoardFood = 0xcc, kBoardMostFood = 0x256, kPlantHealth = 0x84, kClockSpeed = 0x30;
 constexpr float kNever = 1.0e9f;
 constexpr std::uint32_t kLawnAppPtrVa = 0x2a34944, kAppBoard = 0x5c4, kBoardZombies = 0x3a0;
@@ -120,8 +121,10 @@ std::atomic<bool> g_tool[PVZ2_TOOL_COUNT] = {};
 bool g_patched[PVZ2_TOOL_COUNT] = {};
 std::atomic<bool> g_end_power{false};
 struct Planted { std::uint32_t flag, level, extra, plant; bool copy; };
-Planted g_planted = {};            /* the last plant the player put, until the row is done */
+Planted g_planted = {};            /* the last plant the player put, until the rest is done */
 std::uint32_t g_fed = 0, g_cell = 0;
+std::atomic<int> g_area[PVZ2_AREA_COUNT] = {};
+std::vector<int> g_hungry;         /* cells, counted along the rows, whose plants get plant food next */
 std::atomic<bool> g_force_win{false};
 std::atomic<int> g_updates{0};      /* of the board while it is played, since the skip was asked */
 int g_forced_at = 0;
@@ -175,44 +178,61 @@ std::uint32_t cell(int column, int row) {
     return g_cell != 0 && write(g_cell, at, sizeof(at)) ? g_cell : 0;
 }
 
-/* The same plant in the rest of its row, wherever the game lets one be. An imitater is left alone. */
-void plant_row() {
+/* Whether the cell gets the same as the one the player used, which is not in it. */
+bool in_area(int area, int c, int r, int column, int row) {
+    if (c == column && r == row) return false;
+    return area == PVZ2_AREA_ALL || (area == PVZ2_AREA_ROW && r == row) || (area == PVZ2_AREA_COLUMN && c == column);
+}
+
+/* The same plant in the rest of the area, wherever the game lets one be. An imitater is left alone. */
+void plant_area() {
     const Planted p = g_planted;
+    const int area = g_area[PVZ2_AREA_PLANT];
     g_planted = Planted{};
     const std::uint32_t planter = u32(so() + kPlanterVa);
     const int row = (int)u32(p.plant + kPlantCell), column = (int)u32(p.plant + kPlantCell + 4);
     if (planter == 0 || row < 0 || row >= kRows || column < 0 || column >= kColumns) return;
     int put = 0;
-    for (int c = 0; c < kColumns && !p.copy; ++c) {
-        const std::uint32_t at = c != column ? cell(c, row) : 0;
+    for (int i = 0; i < kRows * kColumns && !p.copy; ++i) {
+        const int c = i % kColumns, r = i / kColumns;
+        const std::uint32_t at = in_area(area, c, r, column, row) ? cell(c, r) : 0;
         if (at == 0) continue;
         const std::uint32_t ask[4] = {planter, at, p.plant + kPlantType, p.level};
         if (pvz2native::call_guest_between_frames_n(so() + kWhyNotVa, ask, 4) != 0) continue;
-        const std::uint32_t args[7] = {(std::uint32_t)c, (std::uint32_t)row, p.flag, 0, p.plant + kPlantType, p.level, p.extra};
+        const std::uint32_t args[7] = {(std::uint32_t)c, (std::uint32_t)r, p.flag, 0, p.plant + kPlantType, p.level, p.extra};
         put += pvz2native::call_guest_between_frames_n(so() + kPutPlantVa, args, 7) != 0;
     }
-    pvz2_event_log_printf("MODS", "plant_whole_row", "row=%d column=%d imitater=%d more=%d", row, column, p.copy ? 1 : 0, put);
+    pvz2_event_log_printf("MODS", "plant_area", "area=%s row=%d column=%d imitater=%d more=%d", kAreaName[area], row, column, p.copy ? 1 : 0, put);
 }
 
-/* The plant food the player has just given, to the rest of the row too. */
-void feed_row() {
-    const std::uint32_t fed = g_fed, planter = u32(so() + kPlanterVa);
-    g_fed = 0;
+/* The plant food the player has just given: its cell, and the others that wait for theirs. */
+void feed_area() {
+    const std::uint32_t planter = u32(so() + kPlanterVa);
     const auto plants = [&](int c, int r) {
         const std::uint32_t at = cell(c, r);
         return at != 0 ? pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at) : 0u;
     };
-    int row = -1, more = 0;
-    for (int i = 0; planter != 0 && row < 0 && i < kRows * kColumns; ++i)
-        if (plants(i % kColumns, i / kColumns) == fed) row = i / kColumns;
-    for (int c = 0; row >= 0 && c < kColumns; ++c) {
-        const std::uint32_t p = plants(c, row);
-        if (p == 0 || p == fed || (pvz2native::call_guest_between_frames(so() + kFeedableVa, p, 0) & 0xffu) == 0 ||
+    if (planter == 0) return;
+    if (g_fed != 0) {
+        const int area = g_area[PVZ2_AREA_FOOD];
+        int from = -1;
+        for (int i = 0; from < 0 && i < kRows * kColumns; ++i)
+            if (plants(i % kColumns, i / kColumns) == g_fed) from = i;
+        g_fed = 0;
+        for (int i = 0; from >= 0 && i < kRows * kColumns; ++i)
+            if (in_area(area, i % kColumns, i / kColumns, from % kColumns, from / kColumns)) g_hungry.push_back(i);
+        pvz2_event_log_printf("MODS", "feed_area", "area=%s row=%d column=%d", kAreaName[area], from / kColumns, from % kColumns);
+    }
+    /* A few at a time: a whole lawn at once is a lot for an old PC. */
+    for (int fed = 0; fed < 3 && !g_hungry.empty();) {
+        const int i = g_hungry.front();
+        g_hungry.erase(g_hungry.begin());
+        const std::uint32_t p = plants(i % kColumns, i / kColumns);
+        if (p == 0 || (pvz2native::call_guest_between_frames(so() + kFeedableVa, p, 0) & 0xffu) == 0 ||
             (pvz2native::call_guest_between_frames(so() + kCanFeedVa, p, 0) & 0xffu) == 0) continue;
         pvz2native::call_guest_between_frames(so() + kFeedVa, p, 1);
-        ++more;
+        ++fed;
     }
-    pvz2_event_log_printf("MODS", "feed_whole_row", "row=%d more=%d", row, more);
 }
 
 void end_skip(int state, const char *why) {
@@ -284,11 +304,11 @@ extern "C" void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1) {
         return;
     }
     if (hook == PVZ2_LEVEL_HOOK_PLANTED) {
-        g_planted.plant = g_tool[PVZ2_TOOL_ROW_PLANT] ? r0 : 0;
+        g_planted.plant = g_area[PVZ2_AREA_PLANT] != PVZ2_AREA_ONE ? r0 : 0;
         return;
     }
     if (hook == PVZ2_LEVEL_HOOK_FED) {
-        g_fed = g_tool[PVZ2_TOOL_ROW_FOOD] ? r0 : 0;
+        g_fed = g_area[PVZ2_AREA_FOOD] != PVZ2_AREA_ONE ? r0 : 0;
         return;
     }
     g_waves = r0;
@@ -323,6 +343,12 @@ extern "C" void pvz2_level_tools_set(int tool, int on) {
     std::fflush(stdout);
     pvz2_event_log_printf("MODS", kToolName[tool], "on=%d", g_tool[tool] ? 1 : 0);
 }
+extern "C" int pvz2_level_tools_area(int what) { return what >= 0 && what < PVZ2_AREA_COUNT ? g_area[what].load() : PVZ2_AREA_ONE; }
+extern "C" void pvz2_level_tools_set_area(int what, int area) {
+    if (what < 0 || what >= PVZ2_AREA_COUNT || area < PVZ2_AREA_ONE || area > PVZ2_AREA_ALL || pvz2_level_tools_supported() == 0) return;
+    g_area[what] = area;
+    pvz2_event_log_printf("MODS", what == PVZ2_AREA_PLANT ? "plant_area" : "feed_area", "set=%s", kAreaName[area]);
+}
 extern "C" float pvz2_level_tools_speed(void) { return g_speed; }
 extern "C" void pvz2_level_tools_set_speed(float speed) {
     g_speed = speed;
@@ -347,6 +373,7 @@ extern "C" void pvz2_level_tools_tick(void) {
         g_wave_state = g_wave_index = 0;
         g_planted = Planted{};
         g_fed = 0;
+        g_hungry.clear();
     }
     if (board != 0) ++g_board_frames;
     g_on_lawn = board != 0 && u32(board + kBoardState) != kStateChoosing;
@@ -365,8 +392,8 @@ extern "C" void pvz2_level_tools_tick(void) {
         if (powers != 0) pvz2native::call_guest_between_frames(so() + kEndPowerVa, powers, 0);
         pvz2_event_log_printf("MODS", "end_power", "result=%s", powers != 0 ? "OK" : "NO_POWERS_IN_THIS_LEVEL");
     }
-    if (g_planted.plant != 0 && g_on_lawn) plant_row();
-    if (g_fed != 0 && g_on_lawn) feed_row();
+    if (g_planted.plant != 0 && g_on_lawn) plant_area();
+    if ((g_fed != 0 || !g_hungry.empty()) && g_on_lawn) feed_area();
     if (g_tool[PVZ2_TOOL_SUN] && g_board_frames > 120 && sun < kSunLow) {
         pvz2native::call_guest_between_frames(so() + kSetSunVa, board, kSunRefill);
     }

@@ -2189,3 +2189,12 @@ Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
 - **Aplasta al zombi**: 13.5.2 ya no trae los cuatro dibujos del martillo; en su lugar se pide el sobre de Hammeruit.
 - «Desbloquear todas las plantas» no abre mundos: 0xb8a0e4 mira la lista de mundos de la partida, no las plantas.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native`. Los datos y el paquete son los de M0.8.85.
+
+## M0.8.87 — Los orígenes encadenado y trucos para fila, columna y todo el campo — 2026-12-24
+Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
+- **Los orígenes, prohibido** (`tools/last_world_lock.py`, nuevo): la isla oscura, con trece cadenas dibujadas al estilo de PvZ 2, el candado dorado del propio juego (`UI_Universe_Lock`) y un cartel «REQUIERE [llave] 10/11» con la llave y la letra del juego, en sus seis idiomas. Candado, llave y letra se leen del `.obb` del usuario.
+- **Contador en directo**: `patches.txt` admite `lang=es` y `keys=5`. El motor pinta el número de Llaves del Mundo que quedan y lo repinta en la textura cuando cambia; se olvida de ella cuando el juego la borra.
+- **Sin entrada ni vista previa**: el motor contesta que ese mundo es «próximamente» (0xa61b70), un estado que ya tiene el juego: sin botón y sin nada al tocar la isla. 0xd60734 evita que oscurezca las cadenas. El texto anterior de la vista previa se ha quitado.
+- **Plantar** y **nutrientes**: cada uno con cuatro opciones en F8: solo una, horizontal, vertical y todo el campo. Los nutrientes se dan de tres en tres plantas por cuadro, para no ahogar un PC viejo.
+- Para reabrir el mundo sigue bastando `OPEN = True` en `tools/build_last_world.py`: vuelve también la isla sin cadenas.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native`; dibujos con `build_last_world.pictures`. `origenes.obb` y los niveles no cambian.

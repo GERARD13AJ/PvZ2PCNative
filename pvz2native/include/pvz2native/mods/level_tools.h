@@ -16,9 +16,16 @@ int pvz2_level_tools_on_lawn(void);
 /* Switches; all off at every start. */
 enum { PVZ2_TOOL_ONE_HIT = 0, PVZ2_TOOL_SUN, PVZ2_TOOL_NO_RECHARGE, PVZ2_TOOL_FREE_PLANTS,
        PVZ2_TOOL_PLANT_FOOD, PVZ2_TOOL_STRONG_PLANTS, PVZ2_TOOL_NO_WAVES,
-       PVZ2_TOOL_ROW_PLANT, PVZ2_TOOL_ROW_FOOD, PVZ2_TOOL_FREE_POWERS, PVZ2_TOOL_ENDLESS_POWERS, PVZ2_TOOL_COUNT };
+       PVZ2_TOOL_FREE_POWERS, PVZ2_TOOL_ENDLESS_POWERS, PVZ2_TOOL_COUNT };
 int pvz2_level_tools_get(int tool);
 void pvz2_level_tools_set(int tool, int on);
+
+/* Where else goes the plant the player puts, and the plant food given: nowhere (at every start), the
+ * rest of the row, of the column, or the whole lawn. */
+enum { PVZ2_AREA_PLANT = 0, PVZ2_AREA_FOOD, PVZ2_AREA_COUNT };
+enum { PVZ2_AREA_ONE = 0, PVZ2_AREA_ROW, PVZ2_AREA_COLUMN, PVZ2_AREA_ALL };
+int pvz2_level_tools_area(int what);
+void pvz2_level_tools_set_area(int what, int area);
 
 /* The clock of the level: 1 is the game's own, which then decides (it has its fast button). */
 float pvz2_level_tools_speed(void);
