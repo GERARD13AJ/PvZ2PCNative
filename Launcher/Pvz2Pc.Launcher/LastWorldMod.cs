@@ -22,7 +22,7 @@ public static class LastWorldMod
     public const string DataFolder = "mod_hotpackage";
     public const string DemoPage = "https://store.steampowered.com/app/3590/";
     public const string RecordFile = "mundo.json";
-    public static readonly Version MinimumEngine = new(0, 8, 95);
+    public static readonly Version MinimumEngine = new(0, 8, 98);
 
     public sealed record WorldRecord(long GameLength, long BuilderLength, bool Music, DateTime MadeUtc);
 

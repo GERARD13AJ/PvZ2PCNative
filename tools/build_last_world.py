@@ -180,7 +180,9 @@ BECOMES = {"repeater": "gatlingpea"}
 PEAS = {"gatlingpea": 8}
 # The zombie its Plant Food calls, on the plants' side; the kelp's is the strongest that can swim.
 BRINGS = {"hypnoshroom": "classic_gargantuar", "tanglekelp": "classic_bucket"}
-HEALTH = {"wallnut": 2, "tallnut": 2, "pumpkin": 3, "torchwood": 6}                         # as many times its own, for good
+HEALTH = {"tallnut": 2}                                                                      # as many times its own, for good
+# Their food is an armour of PvZ 2's that never ends as the others do: they change as soon as they are fed.
+ATONCE = ("wallnut", "tallnut", "pumpkin")
 FOREVER = 36000.0                                                                           # ten hours: no level lasts that
 FED = {
     "gloomshroom": ({"Powers": lambda p: {**p, "List": [{**x, "Props": x["Props"].replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl")} for x in p["List"]]}},
@@ -198,6 +200,11 @@ FED = {
     # Twice as fast and half of them butter: a corn and a butter where there was one of them. Butter sticks for less.
     "kernelpult": ({"ButterChance": 0.5, "Actions": lambda a: [{**x, **{k: x[k] / 2 for k in ("CooldownTimeMin", "CooldownTimeMax") if k in x}} for x in a]},
                    {"Kernelpult_ButterDuration": TIMES(0.6)}),
+}
+# The three that only stand there have the armour of their food in their own health, for good.
+FED |= {
+    "wallnut": ({}, {"Hitpoints": lambda v: [n * 2 + 12000 for n in v]}), "pumpkin": ({}, {"Hitpoints": lambda v: [n * 3 + 16000 for n in v]}),
+    "torchwood": ({}, {"Hitpoints": TIMES(6)}),
 }
 # The two that burst, fed in the breath they hold (last_world_cast.HOLD): the whole lawn, a gargantuar too; and
 # everything frozen for three times as long, after a blow that breaks the weak ones.
@@ -337,7 +344,7 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
     (folder / "food.txt").write_text("# what a plant stays like when its Plant Food is over\n" + "".join(
         [f"classic_{kind} become classic_{other}\n" for kind, other in BECOMES.items()] + [f"classic_{kind} become classic_{kind}_fed\n" for kind in FED]
-        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS)) for kind, n in some.items()]
+        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS), ("now", dict.fromkeys(ATONCE, 1))) for kind, n in some.items()]
         + [f"classic_{kind} waits {a} {b}\nclassic_{kind}_fed rushes {c}\n" for kind in HOLD for a, b, c in [waits(kind)]]), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
@@ -404,7 +411,7 @@ def by_alias(root: dict) -> dict[str, dict]:
 def cast(obb: Obb) -> dict[str, dict]:
     """The game's type lists with the first game's plants and zombies added at the end."""
     from last_world_cast import LIKE
-    from last_world_package import PLANT_GROUP, ZOMBIE_GROUP, pop_of
+    from last_world_package import FED_GROUP, PLANT_GROUP, ZOMBIE_GROUP, pop_of
     out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels", "projectiletypes", "powers")}
     at = {n: by_alias(root) for n, root in out.items()}
 
@@ -460,7 +467,7 @@ def cast(obb: Obb) -> dict[str, dict]:
         like = LIKE.get(kind, kind)
         old = at["planttypes"][like]["objdata"]
         # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
-        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, []), *becomes(kind), *zombie(kind)],
+        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, []), *becomes(kind), *zombie(kind), *([FED_GROUP[kind]] if kind in FED_GROUP else [])],
             PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial", AlmanacBackdropName=cards.backdrop(kind))
         out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
@@ -491,7 +498,8 @@ def cast(obb: Obb) -> dict[str, dict]:
         before = now["plantproperties"][kept["Properties"][5:].split("@")[0]]["objdata"]
         name, sheet = f"classic_{kind}_fed", f"Classic{kind.title()}FedDefault"
         for where, like, alias, changes in (("plantproperties", kept["Properties"][5:].split("@")[0], sheet, {k: v(before[k]) if callable(v) else v for k, v in rules.items()}),
-                                            ("planttypes", f"classic_{kind}", name, {"TypeName": name, "IntegerID": number, "Properties": f"RTID({sheet}@PlantProperties)", "HideInPlantViewers": True})):
+                                            ("planttypes", f"classic_{kind}", name, {"TypeName": name, "IntegerID": number, "Properties": f"RTID({sheet}@PlantProperties)", "HideInPlantViewers": True}
+                                             | ({"PopAnim": pop_of(name)} if kind in FED_GROUP else {}))):
             new = copy.deepcopy(now[where][like])
             new["aliases"] = [alias]
             new["objdata"].update(changes)

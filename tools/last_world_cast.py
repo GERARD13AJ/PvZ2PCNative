@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import last_world_anim as L
+from last_world_better import BETTER, FLAME, HALO, halo
 
 I = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
 ONE = "IMAGE_REANIM_ZOMBIE_"
@@ -244,6 +245,7 @@ LIKE = {"iceshroom": "icebloom", "doomshroom": "cherry_bomb", "flowerpot": "lily
         "cobcannon": "banana"}
 COB = ("ZombieSportzballBalloonGroup", "POPANIM_ZOMBIE_ZOMBIE_SPORTZBALL_BALLOON")      # the old event's group where the cob it throws goes
 SIZE = {"cobcannon": 0.66}      # two squares wide in the first game, one here
+GROWN = {"puffshroom": 1.8}    # once fed
 # Labels with a length of their own: (frames, turns of the animation, where its orders go).
 LONGER = {("gloomshroom", "plantfood_start"): (160, 5, {0: 0, 27: 5})}      # five seconds, a puff for each blow
 # The two that burst: where in its label each holds its breath, (label, the frame it would go off at, how many the
@@ -283,12 +285,13 @@ def breathless(layers: list, foot: tuple[float, float], i: int) -> list:
             for depth, sprite, m, alpha in layers]
 
 
-def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SCALE) -> L.Anim:
-    """labels: (name, frames, commands) of the PvZ 2 animation, whose timing stays."""
+def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SCALE, fed: bool = False) -> L.Anim:
+    """labels: (name, frames, commands) of the PvZ 2 animation, whose timing stays. fed: as it stays after its food."""
     file, idle, action, special, heads = PLANT[kind]
-    scale *= SIZE.get(kind, 1)
+    scale *= SIZE.get(kind, 1) * (GROWN.get(kind, 1) if fed else 1)
     r = L.Reanim(pak, file)
     a = L.Anim(pak, kind, scale)
+    better, glows = {}, {}
     order = {t: i for i, (t, _) in enumerate(r.tracks)}
     head_tracks = set()
     for stem, still, _ in heads:
@@ -297,20 +300,37 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
     place = [0.0, 0.0]
     crack: str | None = None
 
-    def layer(track: str, f: dict, dx: float = 0, dy: float = 0) -> tuple:
+    def shown(image: str) -> int | None:
+        """The sprite of a picture, or None if a fed one does without it."""
+        if fed and image not in better:
+            better[image] = BETTER[kind](image, pak.image(L.picture_file(pak, image)))
+        if fed and better[image] is None:
+            return None
+        return a.sprite(f"{kind}_{image[len('IMAGE_REANIM_'):].lower()}", [("picture", a.picture(image, better.get(image)), I)])
+
+    def layers(track: str, f: dict, i: int, dx: float = 0, dy: float = 0) -> list[tuple]:
         image = f["i"]
         if crack and image == DAMAGE[kind][0]:
             image = crack
-        s = a.sprite(f"{kind}_{image[len('IMAGE_REANIM_'):].lower()}", [("picture", a.picture(image), I)])
-        m = L.matrix(f)
-        return order[track] + 1, s, (*m[:4], m[4] + dx + place[0], m[5] + dy + place[1]), f["a"]
+        s, m = shown(image), L.matrix(f)
+        low = 2 if fed and kind == "torchwood" else 1       # the light of its fire goes under it all
+        out = [] if s is None else [(order[track] + low, s, (*m[:4], m[4] + dx + place[0], m[5] + dy + place[1]), f["a"])]
+        if fed and kind == "torchwood" and "_FIRE" in image and out:
+            if image not in glows:
+                glows[image] = halo(pak.image(L.picture_file(pak, image)))
+            light = a.sprite(f"{kind}_{image[len('IMAGE_REANIM_'):].lower()}_light", [("picture", a.picture(image + "_LIGHT", glows[image]), I)])
+            out.insert(0, (1, light, L.mul(out[0][2], (1, 0, 0, 1, -HALO, -HALO)), f["a"]))
+        if fed and kind in FLAME and FLAME[kind][:2] == (track, image):
+            fires, at = FLAME[kind][2:]
+            out.append((len(order) + 1, shown(fires[i // 3 % len(fires)]), L.mul(out[0][2], at), 1.0))
+        return out
 
-    def body_at(t: float, skip: bool) -> list:
+    def body_at(t: float, skip: bool, i: int) -> list:
         out = []
         for track, _ in r.tracks:
             f = r.at(track, t)
             if f is not None and f["i"] and not (skip and track in head_tracks):
-                out.append(layer(track, f))
+                out += layers(track, f, i)
         return out
 
     def clip(track: str, n: int, loop: bool, shoot: bool = False, turns: int = 0) -> list:
@@ -319,7 +339,7 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
         frames = []
         for i in range(n):
             q = (i / n * turns) % 1 if loop else i / max(1, n - 1)
-            now = body_at(lo + (hi - lo) * q, bool(heads))
+            now = body_at(lo + (hi - lo) * q, bool(heads), i)
             for stem, still, fire in heads:
                 a0, a1 = r.span(fire if shoot else still)
                 t = lo + (hi - lo) * q
@@ -328,7 +348,7 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
                 for name in sorted(head_tracks):
                     f = r.at(name, h)
                     if f is not None and f["i"]:
-                        now.append(layer(name, f, here["x"] - rest["x"], here["y"] - rest["y"]))
+                        now += layers(name, f, i, here["x"] - rest["x"], here["y"] - rest["y"])
             frames.append(now)
         return frames
 

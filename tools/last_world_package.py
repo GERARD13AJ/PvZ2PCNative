@@ -45,6 +45,9 @@ _left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GRO
 if len(_left) < len(C.PLANT):
     raise ValueError(f"{len(C.PLANT)} plants and only {len(_left)} free groups")
 PLANT_GROUP = dict(zip(C.PLANT, _left))
+FED_GROUP = dict(zip(C.BETTER, (g for g in _left[len(C.PLANT):] if g != C.COB[0])))
+if len(FED_GROUP) < len(C.BETTER):
+    raise ValueError("the fed plants do not have a group each")
 if C.COB[0] not in _left[len(C.PLANT):]:
     raise ValueError("the cob has no group of its own")
 MAKE = {"classic_door": lambda pak: C.basic(pak, "door"), "classic_football": C.football, "classic_newspaper": C.newspaper, "classic_imp": C.imp,
@@ -58,7 +61,7 @@ def pop_of(name: str) -> str:
         return "POPANIM_ZOMBIE_ZOMBIE_TUTORIAL_BIRTHDAY"
     if name == "classic_flag":
         return "POPANIM_ZOMBIE_ZOMBIE_TUTORIAL_FLAG_BIRTHDAY"
-    return POPS[ZOMBIE_GROUP.get(name) or PLANT_GROUP[name[len("classic_"):]]]
+    return POPS[ZOMBIE_GROUP.get(name) or FED_GROUP.get(name[len("classic_"):].removesuffix("_fed") if name.endswith("_fed") else "") or PLANT_GROUP[name[len("classic_"):]]]
 
 
 ODD = {"LawnOfDoom": "LAWN_OF_DOOM", "LunarNewYear": "LUNAR_NEW_YEAR", "Roman": "ROMAN_WORLD"}
@@ -150,6 +153,8 @@ def build(source: Path, copy: Path, pak) -> None:
     for kind, group in PLANT_GROUP.items():
         plants[kind] = C.plant(pak, kind, timing(pkg, kinds, C.LIKE.get(kind, kind)))
         install(pkg, group, {pop_of("classic_" + kind): plants[kind]})
+        if kind in FED_GROUP:
+            install(pkg, FED_GROUP[kind], {pop_of(f"classic_{kind}_fed"): C.plant(pak, kind, timing(pkg, kinds, C.LIKE.get(kind, kind)), fed=True)})
     install(pkg, C.COB[0], {C.COB[1]: C.cob(pak)})
     packets(pkg, plants)
     last_world_cards.places(pkg)

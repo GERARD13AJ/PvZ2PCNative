@@ -86,3 +86,10 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
 
 - Una zona aparte: cada victoria da algo que no se puede conseguir jugando en ningún mundo. Cuando ya lo tienes todo, solo gemas, monedas y recursos.
 - Aquí van las plantas menos esenciales. Antes: mirar si la zona infinita original admite esos premios. No toca compras ni pagos.
+
+## Dibujos de las que se quedan mejoradas (M0.8.98): CONSTRUIDOS, por probar
+
+- Nuez cascarrabias (músculos, sin brazos), calabaza de hierro, plantorcha de obsidiana, hielaguisantes con llama de hielo y seta desesporada grande.
+- El usuario vio la hoja (24-12): el fuego de la plantorcha «parece de hielo», lo quiere blanco vivo, «como una estrella de neutrones»; y la seta, más grande. Hecho: blanco incandescente con
+  borde dorado y resplandor, y la seta 1,8 veces la normal.
+- La nuez alta no cambia de dibujo, solo de vida.

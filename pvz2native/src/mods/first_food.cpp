@@ -43,6 +43,9 @@
  *                            while there is plant food in the player's hand; if not, it goes straight to b.
  *                            Until then it can be fed, and becomes the other one at once
  *   <type> rushes <a>        straight to a frames before the end
+ *   <type> now 1             all of it as soon as it is fed: the food of PvZ 2's nuts is an armour, whose end
+ *                            (0x14565ac says when) did not come in a minute and a half of the user's game
+ * The end of the others is watched for in +0xf8 too, not only waited for at 0x1aef078.
  * Ours, on top: a pad or a pot also feeds the plants standing on the ones around it, and the
  * chomper, once it has eaten, the rest of its row. What we feed does not feed anybody else.
  * The potato mine fills the cells around it, and what PvZ 2 throws beyond those goes where it did.
@@ -54,6 +57,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -98,11 +102,14 @@ constexpr int kRows = 5, kColumns = 9;
 constexpr int kHandLasts = 3;
 constexpr int kPadWait = 20, kChomperWait = 200;     /* frames: the chomper pulls, eats and swallows first */
 
-struct After { std::string become, brings; int peas = 0, health = 0, waits = 0, goes = 0, rushes = 0; };
+struct After { std::string become, brings; int peas = 0, health = 0, waits = 0, goes = 0, rushes = 0; bool now = false; };
 std::map<std::string, After> g_after;                /* by plant, without its "classic_" */
 std::vector<std::uint32_t> g_ended;                  /* plants whose food has ended since the last frame */
 std::uint32_t g_new = 0;
 bool g_loaded = false;
+struct Watched { std::uint64_t itself; int frames; bool eating; };
+std::map<std::uint32_t, Watched> g_watched;          /* fed plants whose food is not over yet */
+constexpr int kWatchFrames = 7200;                   /* two minutes: the longest food takes twenty seconds */
 struct Waiting { int cell, frames; bool on_pad; };
 struct Fed { std::uint32_t plant; bool ours; };
 std::vector<Fed> g_fed;                              /* plants fed since the last frame, and whether we did it */
@@ -314,6 +321,17 @@ void burst() {
     }
 }
 
+/* As many times its health, once and for all, and whole again. */
+void toughen(std::uint32_t plant, const std::string &kind, int times, int row, int column) {
+    std::uint64_t itself = 0;
+    float whole = 0;
+    if (times <= 1 || !read(plant + kItself, &itself, 8) || !read(plant + kWhole, &whole, 4) || !(whole > 0)) return;
+    if (g_hard.insert(itself).second) whole *= (float)times;
+    write(plant + kWhole, &whole, 4);
+    write(plant + kHealth, &whole, 4);
+    pvz2_event_log_printf("MODS", "first_food", "after plant=%s row=%d column=%d health=%d", kind.c_str(), row, column, (int)whole);
+}
+
 /* A plant has just been given Plant Food, by us or not: what it does, who else gets some, and when. */
 void fed(std::uint32_t plant, bool ours, std::vector<int> &done) {
     g_mines.erase(plant);                            /* another plant may have had its place in memory */
@@ -342,6 +360,13 @@ void fed(std::uint32_t plant, bool ours, std::vector<int> &done) {
     if (after != g_after.end() && !after->second.brings.empty() && room()) {
         if (kind == "hypnoshroom") g_hypno.insert(plant);
         bring(after->second.brings.c_str(), plant, row);
+    }
+    if (after != g_after.end() && after->second.now) {
+        toughen(plant, kind, after->second.health, row, column);
+        turn(plant, kind, after->second.become, row, column);
+    } else if (after != g_after.end() && after->second.waits == 0 && (after->second.health > 1 || after->second.peas > 0 || !after->second.become.empty())) {
+        Watched w{0, 0, false};
+        if (read(plant + kItself, &w.itself, 8)) g_watched[plant] = w;
     }
     if (ours) return;
     if (kind == "chomper")
@@ -375,6 +400,7 @@ void load() {
         if (what == "peas") a.peas = std::atoi(value.c_str());
         if (what == "health") a.health = std::atoi(value.c_str());
         if (what == "brings") a.brings = value;
+        if (what == "now") a.now = value == "1";
         if (what == "rushes") a.rushes = std::atoi(value.c_str());
         if (what == "waits") {
             a.waits = std::atoi(value.c_str());
@@ -398,17 +424,25 @@ void ended(std::uint32_t plant) {
         write(component + kPeas, &peas, 4);
         pvz2_event_log_printf("MODS", "first_food", "after plant=%s row=%d column=%d peas=%d", kind.c_str(), at[0], at[1], peas);
     }
-    if (it->second.health > 1) {
-        std::uint64_t itself = 0;
-        float whole = 0;
-        if (read(plant + kItself, &itself, 8) && read(plant + kWhole, &whole, 4) && whole > 0) {
-            if (g_hard.insert(itself).second) whole *= (float)it->second.health;
-            write(plant + kWhole, &whole, 4);
-            write(plant + kHealth, &whole, 4);
-            pvz2_event_log_printf("MODS", "first_food", "after plant=%s row=%d column=%d health=%d", kind.c_str(), at[0], at[1], (int)whole);
-        }
-    }
+    toughen(plant, kind, it->second.health, at[0], at[1]);
     turn(plant, kind, it->second.become, at[0], at[1]);
+}
+
+/* The fed ones, one by one, until their food is over. */
+void watch() {
+    std::vector<std::uint32_t> over;
+    for (auto it = g_watched.begin(); it != g_watched.end();) {
+        const std::uint32_t plant = it->first;
+        std::uint64_t itself = 0;
+        std::uint8_t food = 0;
+        const bool same = word(plant) == so() + kPlantTable && read(plant + kItself, &itself, 8) && itself == it->second.itself && read(plant + kInFood, &food, 1);
+        if (food != 0) it->second.eating = true;
+        const bool late = same && ++it->second.frames >= kWatchFrames;
+        if (late) pvz2_event_log_printf("MODS", "first_food", "result=NO_END plant=%s eating=%d state=%d", kind_of(plant).c_str(), (int)food, (int)word(plant + kState));
+        if (same && food == 0 && it->second.eating) over.push_back(plant);
+        it = !same || late || (food == 0 && it->second.eating) ? g_watched.erase(it) : std::next(it);
+    }
+    for (std::uint32_t plant : over) ended(plant);
 }
 
 } // namespace
@@ -449,10 +483,11 @@ extern "C" void pvz2_first_food_on_hook(int hook, unsigned value, unsigned sp) {
 }
 
 extern "C" void pvz2_first_food_tick(void) {
-    if (g_fed.empty() && g_waiting.empty() && g_ended.empty() && g_throwing.empty() && g_mines.empty() && g_hypno.empty() && g_hard.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
+    if (g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_mines.empty() && g_hypno.empty() && g_hard.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
     if (!supported() || word(word(so() + kAppVa) + kAppBoard) == 0) {
         g_fed.clear();
         g_waiting.clear();
+        g_watched.clear();
         g_ended.clear();
         g_throwing.clear();
         g_mines.clear();
@@ -463,11 +498,15 @@ extern "C" void pvz2_first_food_tick(void) {
         g_hand = 0;
         return;
     }
-    if (g_fed.empty() && g_waiting.empty() && g_ended.empty() && g_throwing.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
+    if (g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
     load();
     std::vector<std::uint32_t> over;
     over.swap(g_ended);
-    for (std::uint32_t plant : over) ended(plant);
+    for (std::uint32_t plant : over) {
+        g_watched.erase(plant);
+        ended(plant);
+    }
+    watch();
     std::vector<std::uint32_t> throwing;
     throwing.swap(g_throwing);
     for (std::uint32_t plant : throwing) fill_around(plant);

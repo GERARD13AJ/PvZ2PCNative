@@ -15,6 +15,16 @@ Va primero, antes que los nutrientes que faltan (lo pidió el usuario el 24-12 p
   empiezan por lo siguiente de la lista.
 - Los jardines y zombis de Los orígenes salen en la mezcla solo si esa persona ya ha creado ese mundo.
 
+## Cambio pedido por el usuario (24-12, 21:1x): manda sobre lo de arriba
+
+- Se empieza con **todas las plantas que tenga el jugador** hasta ese momento, no con las cartas de una zona infinita.
+- **Llaves**: las ORIGINALES de cada mundo (pirámide, calavera pirata, sombrero de vaquero, futuro, gorro de mago, caracola, hielo, engranaje, radiocasete, cráneo de
+  dinosaurio y reloj; foto suya). Cada mundo ganado **abre un poco más** del infinito. Ya no hacen falta las once para entrar. No son las World Keys que ya tenemos.
+- **Ultra difícil**: cada avance es para ver cuánto aguantas.
+- **Dos partes.** Primera: se ganan los premios. Segunda, «a ver cuánto aguantas»: empieza cuando ya no quedan premios; solo da lo básico (gemas, monedas…) y en cada
+  ronda se multiplican más los zombis y la dificultad.
+- Al pasar a la segunda, y entre rondas, una pantalla para elegir: **«Aceptar el reto» o «Dejarlo aquí»**, muy bonita, al estilo de PvZ 2. Si el juego no la tiene, se hace.
+
 ## Solo apuntado, para más adelante (no hacerlo ahora: gastaría mucho uso)
 
 - Una escena al entrar por primera vez, con el propio jugador como narrador, jugando en un móvil. Le da pereza gastar dinero y pregunta a Chris y Dave

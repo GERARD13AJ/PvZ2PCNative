@@ -320,7 +320,7 @@ def island(atlas: Image.Image, spots: dict[str, tuple[int, int, int, int]]) -> I
 
 
 def pictures(obb, resources: dict, folder: Path, places: dict[int, tuple[int, int]]) -> list[str]:
-    """Lines for patches.txt: the island in chains with how many keys there are, and open when there are all."""
+    """Lines for patches.txt: the island in chains until the first key, and open from then on."""
     import zlib
 
     import last_world_lock as lock
@@ -340,10 +340,12 @@ def pictures(obb, resources: dict, folder: Path, places: dict[int, tuple[int, in
         free[q].save(folder / f"infinite_{q}.png")
         shut[q].save(folder / f"infinite_shut_{q}.png")
         rgb, alpha = (zlib.crc32(part) for part in (data[:aw * ah // 2], data[aw * ah // 2:]))
-        for name, when in ((f"infinite_shut_{q}.png", f"won=0-{last - 1}"), (f"infinite_{q}.png", f"won={last}")):
+        for name, when in ((f"infinite_shut_{q}.png", "won=0"), (f"infinite_{q}.png", f"won=1-{last}")):
             lines += [f"rgb {rgb:08x} {aw} {ah} {x} {y} {name} {when}", f"alpha {alpha:08x} {aw} {ah} {x} {y} {name} {when}"]
         for condition, name, part, dx, dy in live[q]:
+            if condition.startswith("keys=") and condition != "keys=0":
+                continue
             part.convert("RGB").save(folder / f"infinite_{name}_{q}.png")
-            condition = condition.replace("keys=", "won=") if condition.startswith("keys=") else f"{condition} won=0-{last - 1}"
+            condition = "won=0" if condition == "keys=0" else f"{condition} won=0"
             lines.append(f"rgb {rgb:08x} {aw} {ah} {x + dx} {y + dy} infinite_{name}_{q}.png {condition}")
     return lines

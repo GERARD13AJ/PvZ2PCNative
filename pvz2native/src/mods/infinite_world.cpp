@@ -14,6 +14,7 @@
  * - A world of the list is there only if 0x1396520(list, row) says so: it asks for the package group
  *   "WorldExists_" + its name, which the game has for its own worlds. Ours asks for the one of modern
  *   (M0.8.96: without this the island was never made, and nothing said why).
+ * - One finished world opens it, with that world's places; each of the others adds its own (the user, 2026-12-24).
  * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is. */
 #include <pvz2native/mods/infinite_world.h>
 
@@ -65,6 +66,7 @@ std::vector<Key> g_needs;
 std::vector<Place> g_places;
 std::atomic<std::uint32_t> g_player{0};
 std::atomic<int> g_won{0};
+std::atomic<unsigned> g_have{0};   /* which ones, a bit each, in the order of g_needs */
 std::atomic<bool> g_no_keys{false}; /* the trick of the mod menu */
 std::uint32_t g_block = 0;
 int g_wait = 0;
@@ -204,6 +206,9 @@ int count_won(std::uint32_t player) {
             }
         }
     }
+    unsigned bits = 0;
+    for (std::size_t i = 0; i < have.size() && i < 32; ++i) bits |= have[i] ? 1u << i : 0;
+    g_have = bits;
     return (int)std::count(have.begin(), have.end(), true);
 }
 
@@ -211,7 +216,7 @@ void see(std::uint32_t player) {
     if (player == 0) return;
     const bool first = g_player.exchange(player) != player;
     const int won = count_won(player), before = g_won.exchange(won);
-    if (first || won != before) pvz2_event_log_printf("MODS", "infinite_world", "keys=%d of=%d open=%d", won, (int)g_needs.size(), won >= (int)g_needs.size() ? 1 : 0);
+    if (first || won != before) pvz2_event_log_printf("MODS", "infinite_world", "keys=%d of=%d open=%d", won, (int)g_needs.size(), won > 0 ? 1 : 0);
 }
 
 /* The round the player is on: 1 if none was ever played, 0 if there is no player yet. */
@@ -255,11 +260,21 @@ void read_pick() {
     if (p.place >= 0 && p.round > 0 && p.strength >= 0 && p.strength < g_places[p.place].strengths && p.mix >= 0 && p.mix < g_places[p.place].mixes) g_pick = p;
 }
 
+/* Whether a place can come: its world is finished. */
+bool can_come(int place) {
+    if (g_no_keys) return true;
+    for (std::size_t i = 0; i < g_needs.size() && i < 32; ++i)
+        if (g_needs[i].name == g_places[place].name) return (g_have >> i & 1u) != 0;
+    return false;
+}
+
 void draw_lots(int round) {
     static std::mt19937 lots{std::random_device{}()};
     const int before = g_pick.round > 0 ? g_pick.place : -1;
+    g_bag.erase(std::remove_if(g_bag.begin(), g_bag.end(), [](int i) { return !can_come(i); }), g_bag.end());
     if (g_bag.empty()) {
-        for (std::size_t i = 0; i < g_places.size(); ++i) g_bag.push_back((int)i);
+        for (std::size_t i = 0; i < g_places.size(); ++i) if (can_come((int)i)) g_bag.push_back((int)i);
+        if (g_bag.empty()) return;                   /* shut: nobody gets here */
         std::shuffle(g_bag.begin(), g_bag.end(), lots);
         if (g_bag.size() > 1 && g_bag.back() == before) std::swap(g_bag.front(), g_bag.back());
     }
@@ -329,7 +344,7 @@ extern "C" int pvz2_infinite_world_lock(unsigned text) {
     if (!there()) return 0;
     std::string name;
     std::uint32_t letters = 0;
-    return text_at(text, name, letters) && same(name, kName) ? (pvz2_infinite_world_won() < (int)g_needs.size() ? 1 : 2) : 0;
+    return text_at(text, name, letters) && same(name, kName) ? (pvz2_infinite_world_won() < 1 ? 1 : 2) : 0;
 }
 
 extern "C" int pvz2_infinite_world_hook_at(unsigned va, int *reg, int *answers) {

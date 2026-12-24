@@ -605,7 +605,7 @@
                                     <StackPanel x:Name="InfiniteWorldPanel" Margin="0,16,0,0">
                                         <TextBlock Text="El mundo infinito" FontSize="16" FontWeight="SemiBold"/>
                                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
-                                                   Text="Un mundo más para la 13.5.2, para cuando ya hayas terminado los demás. Cada uno de los once mundos del juego da una llave al terminarlo, y con las once se abre. Solo necesita tu propio juego y se prepara solo al activarlo."/>
+                                                   Text="Un mundo más para la 13.5.2, hecho de trozos de los demás. Cada uno de los once mundos del juego da una llave al terminarlo: con la primera se abre, y cada una de las otras le añade su mundo. Solo necesita tu propio juego y se prepara solo al activarlo."/>
                                         <CheckBox x:Name="InfiniteWorldSwitch" Style="{StaticResource SwitchCheckBox}" Click="InfiniteWorldSwitch_Click">
                                             <TextBlock Text="Usar «El mundo infinito» en este perfil (experimental)" FontWeight="SemiBold"/>
                                         </CheckBox>

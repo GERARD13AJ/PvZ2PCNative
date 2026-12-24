@@ -26,6 +26,9 @@
  *   with the row at r1 by 0xa61b68 and the answer at r0 by 0xa61b70, and such an island has no button and no
  *   preview. By 0xd60730 r5 is the island about to be drawn (its row's number at +0x130) and by 0xd60734 r0 its
  *   state: with bit 2, "open", the game does not darken it, for ours has its chains painted (last_world_lock.py).
+ *   The map asks all this once, on the way in (0xa61b00), and marks each island at +0x12c: 4 "coming soon", with no
+ *   button, or else 8, and 2 open or 0x20 shut, and then 0xd5f784(island) reads how far the player is. The infinite
+ *   world can open with the map in sight, and nothing took the 4 away: its island stayed dead (M0.8.98).
  * - 0x1405014 says if a zombie can eat a lily pad: never on dry land. By 0x14050dc r8 says if
  *   its cell is under water, and then only what stands on it is eaten before. 0x1404f08 asks the
  *   same, at r6 by 0x1404f84.
@@ -67,7 +70,7 @@ constexpr Word kCode[] = {{0xccb004, 0xe92d4ff0}, {0xccb520, 0xeb4b9f97}, {0xccb
                           {0x1aa1f00, 0xe1a04000}, {0x1aa1f08, 0xe1a05001}, {0x1aa0888, 0xe5951140}, {0xc806a4, 0xe5941010}, {0xc806bc, 0xe1530001}, {0xd0d150, 0xe597136c}, {0xd0d158, 0xe597136c}, {0xd0d184, 0xe597036c}, {0xd0d600, 0xe595136c},
                           {0xa61b9c, 0xe5d7100c}, {0xa61bac, 0xe3500000}, {0xa61bf4, 0xeb04a13a}, {0xb8a0e4, 0xe92d4ff0}, {0xb8a1cc, 0xe1a00006}, {0x10a61b4, 0xe5d020a0}, {0x10a61b8, 0xe3a01000},
                           {0xa61b64, 0xe0210897}, {0xa61b68, 0xe1a00005}, {0xa61b70, 0xe3500000}, {0xa61b74, 0x0a000003}, {0xd60730, 0xe5d5012c}, {0xd60734, 0xe3100002},
-                          {0xd6144c, 0xe3130004}};
+                          {0xd6144c, 0xe3130004}, {0xd5f784, 0xe92d4c70}, {0xa61b80, 0xeb0c010b}, {0xa61c08, 0xeb0c00e0}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantKind = 0x64, kPlantCell = 0x98, kPotBody = 0x2928818, kPotType = 0x29329d8,
                         kOwner = 0xc, kNewVa = 0x2896d80, kNeedsLilyPad = 0x22;
 constexpr char kWords[] = "[ADVICE_CLASSIC_NEEDS_POT]";
@@ -85,6 +88,8 @@ std::uint32_t g_type_asked = 0;
 std::uint32_t g_player = 0, g_type = 0, g_owned = 0; /* g_owned: kAlwaysOwned in the game's memory */
 constexpr char kOurName[] = "twister";
 constexpr std::uint32_t kWorldListVa = 0x2a351f0, kWorldRow = 0x98, kIslandRow = 0x130, kOpenBit = 2;
+constexpr std::uint32_t kIslandMarks = 0x12c, kIslandReadVa = 0xd5f784, kMarkOpen = 2, kMarkSoon = 4, kMarkThere = 8, kMarkShut = 0x20;
+std::uint32_t g_infinite_island = 0;                 /* drawn since the last frame, so it is there */
 bool g_closed = false, g_row_ours = false, g_world_ours = false, g_world_open = false, g_soon_ours = false, g_island_ours = false;
 bool g_loaded = false, g_ours = false, g_needed = false, g_no_memory = false;
 std::uint32_t g_words = 0;                         /* our words in the game's memory */
@@ -267,6 +272,7 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook == kSoonAsked) g_soon_ours = put_away(value);
     if (hook == kSoon && g_soon_ours) answer = 1;
     if (hook == kIsland) g_island_ours = put_away(word(word(so() + kWorldListVa) + 4) + word(value + kIslandRow) * kWorldRow);
+    if (hook == kIsland && pvz2_infinite_world_lock(word(word(so() + kWorldListVa) + 4) + word(value + kIslandRow) * kWorldRow) != 0) g_infinite_island = value;
     if (hook == kIslandState && g_island_ours) answer = value | kOpenBit;
     if (hook == kTypeAsked) g_type_asked = value;
     if (hook == kTypeHidden && !g_ours && !first_plant(g_type_asked + kTypeName).empty()) answer = 1;
@@ -294,7 +300,22 @@ extern "C" int pvz2_first_rules_on_pot(unsigned thing) {
     return g_needed && supported() && cell_of(thing, column, row) && g_pots[0][column][row] && !pvz2_first_rules_is_pot(thing) ? 1 : 0;
 }
 
+/* The infinite world's island follows its keys while the map is in sight. */
+static void light_island() {
+    const std::uint32_t island = g_infinite_island;
+    g_infinite_island = 0;
+    if (island == 0 || !supported()) return;
+    const int lock = pvz2_infinite_world_lock(word(word(so() + kWorldListVa) + 4) + word(island + kIslandRow) * kWorldRow);
+    const std::uint32_t before = word(island + kIslandMarks), clean = before & ~(kMarkOpen | kMarkSoon | kMarkThere | kMarkShut);
+    if (lock == 0 || (lock == 1) == ((before & kMarkSoon) != 0)) return;
+    const std::uint32_t now = lock == 1 ? clean | kMarkSoon : clean | kMarkThere | kMarkOpen;
+    const bool done = write(island + kIslandMarks, &now, 4);
+    if (done && lock == 2) pvz2native::call_guest_between_frames(so() + kIslandReadVa, island, 0);
+    pvz2_event_log_printf("MODS", "infinite_world", "island=%s marks=%x before=%x done=%d", lock == 1 ? "shut" : "open", now, before, done ? 1 : 0);
+}
+
 extern "C" void pvz2_first_rules_tick(void) {
+    light_island();
     if (!g_ours || g_no_memory || !supported()) return;
     if (g_owned == 0) {
         g_owned = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kAlwaysOwned), 0);

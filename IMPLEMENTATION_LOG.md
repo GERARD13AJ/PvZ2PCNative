@@ -2282,3 +2282,14 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
   Prueba: en el registro del usuario hay decenas de `PlantFoodUsed` y ni un `first_food`. Ahora, si una planta no tiene tipo, se apunta `result=NO_TYPE`.
 - Los orígenes, `last_world_levels.py`: `SuppressFlagZombie`. El juego añade por su cuenta el zombi de la bandera en cada horda y la oleada ya traía el nuestro: salían dos.
   Está en el código, pero NO en el instalador de este apunte: irá con los dibujos de los nutrientes, que también obligan a volver a crear el mundo.
+- Motor M0.8.98, tras la prueba del usuario con M0.8.97 (la nuez no cambiaba y la isla infinita no respondía):
+  (1) `first_food.cpp`: el final del nutriente de la nuez no llegó en minuto y medio de su partida. Nuez, nuez alta y calabaza cambian al recibirlo (`now` en `textures/food.txt`);
+  las demás se vigilan en +0xf8 además de en 0x1aef078, y si en dos minutos no acaban se apunta `result=NO_END`.
+  (2) `first_rules.cpp`: el mapa marca cada isla una sola vez al entrar (0xa61b00, marcas en +0x12c). Si el mundo infinito se abre o se cierra con el mapa a la vista, se cambian las
+  marcas y se llama a 0xd5f784; se apunta `island=open|shut`.
+  (3) `tools/last_world_better.py`: dibujos de las que se quedan mejoradas, hechos en el PC del jugador: nuez cascarrabias, calabaza de hierro, plantorcha de obsidiana con fuego blanco,
+  hielaguisantes con llama de hielo, seta desesporada grande. Cada una usa un grupo de dibujo libre (`FED_GROUP`). Su vida lleva ya dentro la de la armadura.
+  (4) Mundo infinito, petición nueva del usuario: se abre con la primera llave y cada una de las otras añade su mundo al sorteo. Falta el resto de lo pedido
+  (sus plantas, premios, «a ver cuánto aguantas», pantalla de aceptar el reto): `REGISTROS DE PROJECTO/MUNDO_INFINITO_2026-12-24.md`.
+  Los dos mundos piden ahora el motor M0.8.98 y hay que volver a crear Los orígenes. Lleva también `SuppressFlagZombie`.
+  Compilado con `cmake --build build-win64 --config Release --target pvz2native`; constructor con PyInstaller.
