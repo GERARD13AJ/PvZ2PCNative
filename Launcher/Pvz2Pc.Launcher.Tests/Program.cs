@@ -22,6 +22,23 @@ if (args.Length >= 4 && args[0] == "--dump-installer-script")
     return;
 }
 
+/* Read-only: what the launcher checks when JUGAR is pressed, for every game of a state.json. */
+if (args.Length >= 2 && args[0] == "--check-builds")
+{
+    var saved = System.Text.Json.JsonSerializer.Deserialize<LauncherState>(File.ReadAllText(args[1]))!;
+    foreach (GameBuild b in saved.Builds)
+    {
+        try { PackageProbe.ValidateBuildAsync(b).GetAwaiter().GetResult(); Check("playable " + b.DisplayName, PackageProbe.IsUnchanged(b), b.Id[..5]); }
+        catch (Exception ex) { Check("playable " + b.DisplayName, false, ex.Message); }
+    }
+    foreach (PlayerProfile p in saved.Profiles)
+    {
+        EngineRuntime? e = saved.EngineRuntimes.FirstOrDefault(x => x.Id == p.PreferredEngineRuntimeId);
+        Check("engine of " + p.Name, e != null && File.Exists(e.ExecutablePath) && e.SupportedBuildIds.Contains(p.PreferredBuildId ?? ""), e?.Version ?? "none");
+    }
+    return;
+}
+
 /* 1. FASE 3: the graphics profile and the FPS limit are independent. Applying
  * a profile never changes FpsLimit and every preset round-trips by graphics. */
 foreach (string p in GameSettings.AllowedProfiles)
