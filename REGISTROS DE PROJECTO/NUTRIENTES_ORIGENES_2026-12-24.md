@@ -19,9 +19,9 @@ animación nueva. **?** = por decidir.
 | Seta desesporada | Crece como una humoseta, pero con sus propios disparos (no atraviesan) | MOTOR |
 | Seta solar | Crece al instante y suelta un montón de sol muy seguido | DATOS: 450 |
 | Humoseta | Un solo disparo a toda la línea que quita el 75 % de un Zombistein | DATOS: 2250 de 3000 |
-| Hipnoseta | Al ponerlo, un Zombistein hipnotizado; cuando se la comen, un zombi bailón de los nuestros | MOTOR |
+| Hipnoseta | Al ponerlo, un solo Zombistein hipnotizado (confirmado). Después, cuando se la comen, un zombi bailón de los nuestros | MOTOR |
 | Seta miedica | Ráfaga un rato, sin miedo | DATOS: 90 disparos en 5 s |
-| Seta congelada y petaseta | Sin decidir; si lo llevan, tienen que ser las más bestias | ? |
+| Seta congelada y petaseta | SÍ llevan (confirmado) y son las más bestias. Propuesta: petaseta, todo el jardín; congelada, todo helado mucho más rato y con daño al romperse el hielo. Estallan casi al plantarlas: ver cómo dárselo a tiempo | MOTOR |
 | Apisonaflor | Aplasta alrededor 5 veces, una por segundo | MOTOR |
 | Nenúfar | Se duplica como en el 2 y además da su nutriente a la planta que lleva encima y a las de los nenúfares de al lado | MOTOR |
 | Tripitidora | Ametralladora triple; cada pocos disparos uno más gordo («ta ta ta, ¡pumba!») | Más ráfaga: DATOS. El gordo: MOTOR |
@@ -38,7 +38,7 @@ animación nueva. **?** = por decidir.
 | Coltapulta | Lanza un montonazo al cielo | DATOS: tres tandas en vez de una |
 | Maceta | Como el nenúfar: se duplica y mejora lo que lleva encima | MOTOR |
 | Lanzamaíz | Primera descarga: mantequilla y maíz a todos. Después, para siempre, dos disparos por zombi (mantequilla y maíz), con la mantequilla durando menos | MOTOR |
-| Ajo | No sabe. Propuesta: tufo en tres filas, todos cambian de carril y pierden un rato las ganas de morder | ? |
+| Ajo | El usuario NO quiere cambios de carril al azar ni zombis atascados delante: descuadran las estrategias. Quiere que se queden parados, pensando («¿a qué me huele la boca?»), se giren un poco hacia atrás y un veneno los mate poco a poco. Propuesta: al ponerlo, los de SU fila se paran, se huelen el aliento, dan un paso atrás y quedan envenenados. Para siempre: quien lo muerde cambia de carril igual que hoy, y además se va envenenado | MOTOR |
 | Melonpulta y melonpulta congelada | 30 % más de daño y más área | DATOS |
 | Birasol | 55 soles más que la que más da en el 2 | DATOS: 350 (los soles van de 50 en 50, y el tope del 2 es 250) |
 | Pinchorroca | Como el del 2, mucho más resistente y devuelve golpes; aguanta cosas imposibles | Daño y rato: DATOS. Resto: MOTOR |
@@ -51,7 +51,7 @@ animación nueva. **?** = por decidir.
 | Guisantralladora | Dispara de 8 en 8 para siempre | `megagatling` |
 | Melancoseta | Al ponerlo, 5 s de explosión que llega a medio mapa; después, para siempre, más alcance y un poco más de daño | `gloomvine` (golpea alrededor) |
 | Espadaña | Mogollón de disparos en todas direcciones. Esos van rectos, no persiguen; los normales sí | `homingthistle` (persigue) |
-| Mazorca cañón | 150 % más de daño y más área para siempre; al ponerlo, dispara como loca | `banana` (se apunta a mano) |
+| Mazorca cañón | 150 puntos más de daño y más área para siempre; al ponerlo, dispara como loca | `banana` (se apunta a mano) |
 | Imitadora | Copia la última planta puesta (o la que elijas y se queda fijada); con nutriente, lo que copie sale ya abonado | `imitater`; las plantas abonadas del jardín ya salen con nutriente |
 | Hoja paraguas | Con una se tapa todo el mapa | MOTOR |
 | Planterna | Con dos se quita toda la niebla | MOTOR |
