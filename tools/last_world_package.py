@@ -14,6 +14,8 @@ import last_world_boss
 import last_world_cast as C
 import last_world_lawns
 import last_world_mowers
+import minigames
+import rton_write
 import last_world_levels as V
 import popanim
 from last_world_art import bleed
@@ -153,6 +155,9 @@ def build(source: Path, copy: Path, pak) -> None:
         group = "WorldMap_Modern_" + group
         same = next(r for r in pkg.resources(group) if r["id"] == kind + "MODERN")
         pkg.add(group, {**same, "id": kind + V.WORLD.upper()})
-    pkg.rename("Packages", {f"PACKAGES\\LEVELS\\{old}.RTON".upper(): f"PACKAGES\\LEVELS\\{new}.RTON".upper() for old, new in zip([*V.SPARE, V.ENDLESS_SPARE], [*V.FILE, V.ENDLESS])})
+    # The levels of the new world get names of their own; the minigames, the menu the game no longer opens.
+    more = {f"PACKAGES\\{name}.RTON": rton_write.encode(root) for name, root in minigames.files(pkg.original.data).items()}
+    entries = {e[0].upper(): e[0] for e in pkg.original.group("Packages")[0]}
+    pkg.replace("Packages", {entries[name.upper()]: data for name, data in more.items()}, names={f"PACKAGES\\LEVELS\\{old}.RTON".upper(): f"PACKAGES\\LEVELS\\{new}.RTON".upper() for old, new in zip([*V.SPARE, V.ENDLESS_SPARE], [*V.FILE, V.ENDLESS])})
     pkg.close()
     print(f"{len(MAKE) + 5} zombies, {len(plants)} plants and {len(last_world_lawns.LAWNS)} lawns in {copy}")

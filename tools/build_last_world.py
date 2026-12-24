@@ -40,6 +40,7 @@ import last_world_boss_anim  # noqa: E402
 import last_world_lawns  # noqa: E402
 import last_world_mowers as mowers  # noqa: E402
 import last_world_text as words  # noqa: E402
+import minigames  # noqa: E402
 from last_world_cast import PLANT  # noqa: E402
 from rsb_extract import u32, walk_trie  # noqa: E402
 import struct  # noqa: E402
@@ -348,6 +349,7 @@ def main() -> int:
         texts |= {f"ZOMBIE_{name.upper()}": own[language] if own else present[f"ZOMBIE_{like.upper()}"] for name, (like, _, own) in CAST.items()}
         texts |= {f"CLASSIC_{kind.upper()}": words.PLANTS.get(kind, {}).get(language) or present.get(kind.upper(), kind) for kind in PLANT_GROUP}
         texts["ADVICE_CLASSIC_NEEDS_POT"] = words.NEEDS_POT[language]
+        texts |= minigames.words(language)
         for name, text in texts.items():
             if name in present:
                 raise ValueError(f"{name} already exists in the game")

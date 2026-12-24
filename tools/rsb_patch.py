@@ -112,23 +112,28 @@ class Package:
         self.f.seek(at)
         self.f.write(data)
 
-    def replace(self, group: str, files: dict[str, bytes] | None = None, texture: tuple[int, int, bytes] | None = None) -> None:
-        """files: new contents by file name. texture: (width, height, RGBA) of its single atlas."""
+    def replace(self, group: str, files: dict[str, bytes] | None = None, texture: tuple[int, int, bytes] | None = None,
+                names: dict[str, str] | None = None) -> None:
+        """files: new contents by file name. texture: (width, height, RGBA) of its single atlas.
+        names: files that get another name (upper case paths, old to new)."""
         entries, first, offset, header = self.original.group(group)
         self.original.f.seek(offset)
         head = bytearray(self.original.f.read(u32(header, 0x14)))
-        names, lists = u32(header, 0x4C), u32(header, 0x48)
-        flags = u32(header, 0x10)
+        trie, lists = u32(header, 0x4C), u32(header, 0x48)
+        flags, before = u32(header, 0x10), bytes(head)
 
         def entry(kind: int, old: tuple[int, int], new: tuple[int, int]) -> int:
             mark = struct.pack("<III", kind, *old)
-            at = head.find(mark, names, names + lists)
-            if at < 0 or head.find(mark, at + 1, names + lists) >= 0:
+            at = before.find(mark, trie, trie + lists)   # as it was: a new place can look like another file's old one
+            if at < 0 or before.find(mark, at + 1, trie + lists) >= 0:
                 raise ValueError(f"{group}: file entry not found once")
             struct.pack_into("<III", head, at, kind, *new)
             return at
 
-        part0, part1 = b"", b""
+        part0, part1 = bytearray(), b""
+        unknown = set(files or {}) - {e[0] for e in entries}
+        if unknown:
+            raise ValueError(f"{group}: no such files: {sorted(unknown)}")
         if any(e[1] == 0 for e in entries):
             old = self.original._part(offset, u32(header, 0x18), u32(header, 0x1C) or u32(header, 0x20))
             for name, kind, at, size in entries:
@@ -145,6 +150,8 @@ class Package:
             struct.pack_into("<2I", head, place + 24, w, h)
             part1 = pad(rgba)
             self._put(self.ptx_table + first * self.original.ptx_stride, struct.pack("<4I", w, h, w * 4, 0))
+        if names:
+            head[trie:trie + lists] = self._renamed(group, bytes(head[trie:trie + lists]), names)
         begin = u32(header, 0x14)
         z0 = pad(zlib.compress(part0, 6)) if part0 and flags & 2 else part0
         z1 = pad(zlib.compress(part1, 6)) if part1 and flags & 1 else part1
@@ -172,25 +179,17 @@ class Package:
         self._put(self.end, body)
         self.end += len(body)
 
-    def rename(self, group: str, changes: dict[str, str]) -> None:
-        """Give files of a group that is not replaced other names (upper case paths, old to new)."""
-        _, _, offset, header = self.original.group(group)
-        row = self.rows[group.lower()] * self.original.stride
-        self.original.f.seek(offset)
-        body = bytearray(self.original.f.read(u32(self.original.info, row + 0x84)))
-        lists, at = u32(header, 0x48), u32(header, 0x4C)
+    def _renamed(self, group: str, index: bytes, changes: dict[str, str]) -> bytes:
+        """The group's own index with other names, which the package's index and the manifest get too."""
         records = {r["path"].upper(): r for r in self.resources(group)}
         for old, new in changes.items():
-            body[at:at + lists] = rename(bytes(body[at:at + lists]), old, new)
+            index = rename(index, old, new)
             self.index = rename(self.index, old, new)
             path, ident = new.lower(), "RESFILE_" + new.rsplit(".", 1)[0].replace("\\", "_")
             self.renamed[records[old]["id"]] = {"id": ident, "path": path}
             records[old].update(id=ident, path=path)
         self._put(self.names[0], self.index)
-        self._put(self.table + row + 0x80, struct.pack("<I", self.end))
-        body = pad(bytes(body))
-        self._put(self.end, body)
-        self.end += len(body)
+        return index
 
     def resources(self, group: str) -> list[dict]:
         """The manifest records of one group, to be changed in place."""

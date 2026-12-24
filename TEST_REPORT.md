@@ -2057,3 +2057,14 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Datos de Los orígenes | PASS | `build_last_world.py`, código 0; solo cambian los textos del candado |
 | Mummy Memory: cartas pares | PASS (cálculo) | días 7, 16 y 23: 52, 74 y 108; el 52 coincide con los 52 `ZombieKilled` del día ganado |
 | Candado, trucos en directo y Mummy Memory 16/23 dentro del juego | NOT TESTED | lo prueba el usuario |
+
+## M0.8.85 — 2026-12-24
+| Check | Result | Evidence |
+|---|---|---|
+| Motor x64 Release | PASS | `cmake --build build-win64 --config Release --target pvz2native`, código 0; EXE SHA-256 empieza por `7fa13d412b8dcfae` |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 21 y 21 comprobaciones, 0 fallos |
+| Instrucciones de los ganchos y funciones de los minijuegos | PASS | 6 bloques de 6 palabras, 0 distintos en `libPVZ2.so` 13.5.2 |
+| Paquete con los minijuegos | PASS | comparado archivo a archivo con el original: 5219 archivos, 20 cambiados y 33 renombrados, todos los esperados |
+| Referencias de los 18 niveles, el menú y la pantalla de modos | PASS | todas las `RTID` y los textos nuevos existen; los paquetes `tool_projectile_bowlingbulb*` son los del nivel original |
+| Perfil PRUEBAS | PASS | `install_test_profile.py`: DONE, partida conservada, 7426 archivos de otros perfiles sin cambios |
+| Botón, menú, los 13 grupos, ganar un nivel y volver, dentro del juego | NOT TESTED | lo prueba el usuario |

@@ -37,6 +37,7 @@
 #include <pvz2native/mods/first_roof.h>
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/level_tools.h>
+#include <pvz2native/mods/minigames.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
 #include <dynarmic/frontend/A32/a32_types.h>
@@ -764,6 +765,9 @@ void first_roof_strip_host(std::uint64_t pc_sp, std::uint64_t x_y, std::uint64_t
     pvz2_first_roof_on_strip(static_cast<unsigned>(pc_sp), static_cast<unsigned>(x_y), static_cast<unsigned>(x_y >> 32),
                              static_cast<unsigned>(width), static_cast<unsigned>(pc_sp >> 32));
 }
+void minigames_host(std::uint64_t hook, std::uint64_t value) {
+    pvz2_minigames_on_hook(static_cast<int>(hook), static_cast<unsigned>(value));
+}
 /* These two answer under the stack, like the others. */
 void first_roof_answer(std::uint32_t sp, std::uint32_t answer) {
     const pvz2_elf_image_t *img = g_image;
@@ -771,6 +775,9 @@ void first_roof_answer(std::uint32_t sp, std::uint32_t answer) {
 }
 void first_roof_fill_host(std::uint64_t lr_sp) {
     first_roof_answer(static_cast<std::uint32_t>(lr_sp >> 32), pvz2_first_roof_on_fill(static_cast<unsigned>(lr_sp)));
+}
+void minigames_mode_host(std::uint64_t first_config, std::uint64_t sp) {
+    first_roof_answer(static_cast<std::uint32_t>(sp), pvz2_minigames_mode(static_cast<unsigned>(first_config), static_cast<unsigned>(first_config >> 32)));
 }
 void first_roof_held_host(std::uint64_t x_y, std::uint64_t sp) {
     first_roof_answer(static_cast<std::uint32_t>(sp), static_cast<std::uint32_t>(pvz2_first_roof_held(static_cast<int>(static_cast<std::uint32_t>(x_y)),
@@ -796,6 +803,18 @@ void first_music_host(std::uint64_t hook, std::uint64_t sp_r0) {
 
 bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
                               Dynarmic::A32::IREmitter &ir) {
+    if (img != nullptr && !is_thumb) {
+        using Dynarmic::A32::Reg;
+        const int hook = pvz2_minigames_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
+        if (hook == 1 || hook == 2) {
+            const auto value = ir.GetRegister(hook == 1 ? Reg::R4 : Reg::R1);
+            ir.CallHostFunction(&minigames_host, ir.Imm64(static_cast<std::uint64_t>(hook)), ir.Pack2x32To1x64(value, ir.Imm32(0)));
+        } else if (hook == 3) {
+            const auto sp = ir.GetRegister(Reg::SP);
+            ir.CallHostFunction(&minigames_mode_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R1), ir.GetRegister(Reg::R5)), ir.Pack2x32To1x64(sp, sp));
+            ir.SetRegister(Reg::R1, ir.ReadMemory32(ir.Sub(sp, ir.Imm32(4)), Dynarmic::IR::AccType::NORMAL));
+        }
+    }
     if (img != nullptr && !is_thumb) {
         const int hook = pvz2_level_tools_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
         if (hook != 0) {

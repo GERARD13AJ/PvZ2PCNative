@@ -2166,3 +2166,14 @@ Compilado; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
 - **F8**: RECURSOS y GAMEPLAY rehechos a dos columnas. En otras versiones del juego queda la página anterior (se aplica al próximo inicio).
 - **Mummy Memory, días 16 y 23**: el módulo del minijuego dice cuántas cartas lleva cada camello (3, 4 y 6). Totales: 52, 74 y 108, todos pares: se pueden terminar. `build_mummy_memory.py` ahora se niega a crear un nivel impar.
 - Compilación: `cmake build-win64` y `cmake --build build-win64 --config Release --target pvz2native`.
+
+## M0.8.85 — Minijuegos y puzles: el menú original vuelve a abrirse — 2026-12-24
+Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
+- El menú de Rompejarrones de 2014 sigue entero dentro de 13.5.2 (estado 23, `MiniGameDialog`); EA solo quitó su botón. No se ha hecho un menú nuevo: se ha vuelto a abrir el suyo.
+- **Pantalla de modos**: cuarto hueco «Minijuegos» con el jarrón oficial (`HOTUI\GAMEMODESELECTIONSCREEN`). `mods/minigames.cpp` pide al juego que escuche el botón (0xb192cc), y al pulsarlo llama a la función del propio juego que va a ese menú (0x1110478). Al cerrar se vuelve a la pantalla de modos.
+- **`tools/minigames.py` (nuevo)**: trece grupos de tres niveles. Los siete de jarrones originales (los de futuro, edad oscura y playa estaban apagados por el servidor), bolera, Bezombied (2), última defensa (2) y rarezas (aplasta al zombi, zombis invisibles y columnas, que EA dejó hechos en sus niveles de prueba).
+- Los niveles son copias de los del juego puestas encima de niveles de prueba sin usar (`dev/*`), sin las recompensas de la aventura. No se pueden listar los de la aventura: el juego vuelve siempre a este menú al acabar un nivel de esa lista.
+- `ARCADE_CONFIG` lleva un modo más, el último, con todos los grupos; el gancho 0x1249070 enseña ese. Cada nivel está además en su modo, que es de donde el juego saca sus poderes.
+- `tools/rsb_patch.py`: `replace` puede cambiar y renombrar archivos del mismo grupo; busca los sitios en el índice como estaba y rechaza nombres que no existen.
+- Faltan por hacer: «Yo, zombi», Zombotany y la tragaperras.
+- Compilación: `cmake build-win64` y `cmake --build build-win64 --config Release --target pvz2native`; datos con `python tools/build_last_world.py <obb> <main.pak> <salida> <copia.obb>`.
