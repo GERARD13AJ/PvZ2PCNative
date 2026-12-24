@@ -1,5 +1,11 @@
 # Historial de versiones — PvZ2 PC Native
 
+## 0.3.14-alfa (Motor M0.8.88) — 2026-12-24 *(Pre-release)*
+
+- Arreglado el botón de actualizar: descargaba la versión nueva y luego la rechazaba. Afectaba a las versiones 0.3.8 a 0.3.13.
+- Desde esas versiones hay que ejecutar el instalador y elegir la misma carpeta. Desde la 0.3.7 el botón funciona.
+- Capturas nuevas en la página.
+
 ## 0.3.13-alfa (Motor M0.8.88) — 2026-12-24 *(Pre-release)*
 
 ### Cómo actualizar
