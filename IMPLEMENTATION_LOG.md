@@ -2226,3 +2226,13 @@ Prioridad 1 del usuario: que cualquiera pueda usar el mundo del primer juego con
 - Los 50 archivos de datos, imágenes y sonidos salen iguales a los entregados, salvo `boss.bin` y la copia del OBB. Causa vista en `boss.bin`: se recorría un `set` sin orden. Ordenado en `last_world_boss_anim.py` y `last_world_cast.py`; `boss.bin` ya sale igual con dos semillas. Falta confirmar la copia completa del OBB.
 - La música necesita el `bass.dll` de la edición de PC; la de Android no lo trae.
 - Falta: aceptar la edición gratuita de Android, integrarlo en el launcher y probarlo en el portátil viejo.
+
+## Launcher 0.3.15 (sin publicar) — 2026-12-24
+- Varias ventanas: `RunningGames.cs` sustituye al bloqueo «El juego ya está abierto». Solo se impide abrir dos veces la misma partida (mismo perfil y misma versión), leyendo `session.json`; cada sesión archiva solo su propio registro.
+- Instalador: espera hasta 20 s si un archivo está ocupado (`ExtractWaiting`).
+- «Los orígenes» para todos: `LastWorldMod.cs` y un panel en la pestaña World Keys. Busca el Plants vs. Zombies de PC del jugador (Steam y carpetas habituales, o elegido a mano), crea el mundo en `Datos/Mundo/<versión>` con `herramientas/ConstructorMundo.exe` y lo activa en el perfil. Nada de los juegos va en el paquete.
+- `tools/build_last_world.py`: `OPEN = True`, la isla ya no está encadenada en los mundos nuevos. `tools/build_release.py` admite archivos añadidos (`ruta=archivo`).
+- Constructor congelado con PyInstaller 6.22.2 (Python 3.14.6, numpy 1.26.4, Pillow 12.3.0); licencias en `LICENCIAS`.
+- Medido: la copia del juego de 1 063 604 224 bytes solo difiere del original en 16 bloques de 64 KB y 127,75 MB añadidos al final. PENDIENTE: que el motor lea esa diferencia y no haga falta la copia entera.
+- Decisión del usuario: no se puede obligar a comprar el primer juego. PENDIENTE: mirar la edición gratuita de Android (falta su permiso para descargarla) o un mundo solo con el arte de PvZ 2. La copia pirata de Archive.org no se usa.
+- 8.8.1: las funciones del menú de mods no se encuentran por parecido (GCC/clang 6 frente a clang 21); hay que localizarlas una a una. PENDIENTE.

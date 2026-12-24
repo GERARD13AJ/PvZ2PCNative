@@ -2112,3 +2112,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | 0.3.7 → 0.3.14 con el botón, desde la publicación real | FAIL | motor nuevo pero launcher 0.3.7 y `Launcher.bak`; intermitente (con 0.3.10 y 0.3.13 llegó a ir bien) |
 | Instalador 0.3.14 sobre esa copia a medias | PASS | ver la salida: código 0, 29 archivos con su SHA-256, `Datos` conservado |
 | Página, 8 capturas y enlace de descarga | PASS | HTTP 200; instalador de 204231818 bytes |
+
+## Launcher 0.3.15 — 2026-12-24
+| Check | Result | Evidence |
+|---|---|---|
+| Pruebas del launcher, con la creación real del mundo entero | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release`: 228 PASS, 0 FAIL |
+| Constructor congelado, dos veces | PASS | datos y copia del juego idénticos |
+| Instalador con el launcher bloqueado 12 s | PASS | esperó y terminó con código 0 (primera compilación de 0.3.15) |
+| Instalador final de cero y sobre la primera 0.3.15 | PASS | código 0, 35 archivos con su SHA-256 |
+| Dos juegos abiertos a la vez | NOT TESTED | construido, espera la prueba del usuario |
+| Botón «Crear el mundo» pulsado en el launcher, y entrar en el mundo | NOT TESTED | construido, espera la prueba del usuario |
