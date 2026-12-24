@@ -857,6 +857,8 @@ extern "C" void pvz2_first_boss_around_draw(int after) {
     draw_parts();
 }
 
+extern "C" unsigned pvz2_first_boss_type_named(const char *name) { return image() != nullptr ? type_named(name) : 0; }
+
 extern "C" void pvz2_first_boss_tick(void) {
     if (!g_here || !g_ready || g_no_memory || !supported()) return;
     if (g_stub == 0) {

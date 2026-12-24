@@ -2,7 +2,7 @@
 
 All of these lines are ours: plants of the first game that already lived through the second one.
 A plant that does the same as in PvZ 2 keeps the game's own explanation of what it does; the
-ones that changed have theirs in CHANGED.
+ones that changed have theirs in CHANGED and FOOD.
 """
 from __future__ import annotations
 
@@ -347,6 +347,41 @@ CHANGED = {
                   ("Touchez-le quand il est prêt et choisissez où tombe l'épi.", "Touchez pour lancer un épi explosif", "Lance des épis sur tout le jardin."), ("Tippe sie an, wenn sie bereit ist, und wähle das Ziel.", "Tippen für einen explosiven Kolben", "Schießt Kolben über den ganzen Rasen."),
                   ("Toccalo quando è pronto e scegli dove cade la pannocchia.", "Tocca per lanciare una pannocchia esplosiva", "Lancia pannocchie su tutto il giardino."), ("Toque quando estiver pronto e escolha onde a espiga cai.", "Toque para lançar uma espiga explosiva", "Lança espigas por todo o jardim.")),
 }
+# What Plant Food does here, where it isn't what PvZ 2 says.
+FOOD = {
+    "potatomine": ("Se arma al momento y llena de Papapums armadas las casillas de alrededor.", "Arms at once and fills the spaces around it with armed Potato Mines.",
+                   "S'arme aussitôt et remplit les cases voisines de Mines patates armées.", "Wird sofort scharf und füllt die Felder ringsum mit scharfen Kartoffelminen.",
+                   "Si arma subito e riempie di Tuberi esplosivi armati gli spazi intorno.", "Arma-se na hora e enche os espaços ao redor de Batataminas armadas."),
+    "hypnoshroom": ("Trae un Zombistein hipnotizado que pelea por ti.", "Brings a hypnotized Gargantuar that fights for you.", "Amène un Gargantua hypnotisé qui se bat pour vous.",
+                    "Holt einen hypnotisierten Gargantua, der für dich kämpft.", "Porta uno Zombi orco ipnotizzato che combatte per te.", "Traz um Zumbi Devorador hipnotizado que luta por você."),
+    "repeater": ("Dispara una lluvia de guisantes y se queda como Guisantralladora.", "Shoots a storm of peas and stays as a Gatling Pea.", "Tire une pluie de pois et reste en Pisto-mitrailleuse.",
+                 "Schießt einen Erbsenhagel und bleibt eine Erbsen-Gatling.", "Spara una pioggia di piselli e resta uno Sparasemi Gatling.", "Dispara uma chuva de ervilhas e fica como Metralhervilha."),
+    "gatlingpea": ("Dispara una lluvia de guisantes y se queda disparando ocho a la vez.", "Shoots a storm of peas, then keeps shooting eight at a time.", "Tire une pluie de pois, puis continue à en tirer huit à la fois.",
+                   "Schießt einen Erbsenhagel und danach immer acht auf einmal.", "Spara una pioggia di piselli e poi continua a spararne otto alla volta.", "Dispara uma chuva de ervilhas e continua disparando oito de uma vez."),
+    "gloomshroom": ("Cinco segundos de golpes que llegan a medio jardín. Después pega más fuerte y más lejos.", "Five seconds of blows that reach half the lawn. Then it hits harder and further.",
+                    "Cinq secondes de coups sur la moitié du jardin. Ensuite, elle frappe plus fort et plus loin.", "Fünf Sekunden lang Schläge über den halben Rasen. Danach trifft er härter und weiter.",
+                    "Cinque secondi di colpi su mezzo giardino. Poi colpisce più forte e più lontano.", "Cinco segundos de golpes que alcançam meio jardim. Depois bate mais forte e mais longe."),
+    "cobcannon": ("Lanza mazorcas por todo el jardín. Después, las suyas explotan más fuerte y en más sitio.", "Launches cobs all over the lawn. Then its own blow up harder and wider.",
+                  "Lance des épis sur tout le jardin. Ensuite, les siens explosent plus fort et plus large.", "Schießt Kolben über den ganzen Rasen. Danach explodieren die eigenen stärker und weiter.",
+                  "Lancia pannocchie su tutto il giardino. Poi le sue esplodono più forte e in più spazio.", "Lança espigas por todo o jardim. Depois, as suas explodem mais forte e em mais espaço."),
+    "snowpea": ("Dispara una lluvia de guisantes helados. Después, muchos de los suyos congelan del todo.", "Shoots a storm of frozen peas. Then many of its own freeze solid.",
+                "Tire une pluie de pois glacés. Ensuite, beaucoup des siens gèlent complètement.", "Schießt einen Hagel aus Eiserbsen. Danach frieren viele der eigenen ganz ein.",
+                "Spara una pioggia di piselli ghiacciati. Poi molti dei suoi congelano del tutto.", "Dispara uma chuva de ervilhas geladas. Depois, muitas das suas congelam por completo."),
+    "spikeweed": ("Arrastra a los zombis y los pincha. Después aguanta mucho más y hace más daño.", "Drags zombies in and spikes them. Then it lasts much longer and hurts more.",
+                  "Attire les zombies et les pique. Ensuite, elle résiste bien plus et fait plus de dégâts.", "Zieht Zombies heran und sticht sie. Danach hält es viel mehr aus und macht mehr Schaden.",
+                  "Trascina gli zombi e li punge. Poi resiste molto di più e fa più danni.", "Arrasta os zumbis e os espeta. Depois aguenta muito mais e causa mais dano."),
+    "spikerock": ("Arrastra a los zombis y los pincha. Después es casi imposible de romper y hace más daño.", "Drags zombies in and spikes them. Then it is almost unbreakable and hurts more.",
+                  "Attire les zombies et les pique. Ensuite, elle est presque incassable et fait plus de dégâts.", "Zieht Zombies heran und sticht sie. Danach ist es fast unzerstörbar und macht mehr Schaden.",
+                  "Trascina gli zombi e li punge. Poi è quasi indistruttibile e fa più danni.", "Arrasta os zumbis e os espeta. Depois é quase inquebrável e causa mais dano."),
+    "lilypad": ("Crea nenúfares al lado y da nutrientes a las plantas de los nenúfares de alrededor.", "Makes lily pads next to it and feeds the plants on the lily pads around.",
+                "Crée des nénuphars à côté et nourrit les plantes des nénuphars voisins.", "Erzeugt Seerosenblätter daneben und düngt die Pflanzen auf den Blättern ringsum.",
+                "Crea ninfee accanto e dà nutrimento alle piante sulle ninfee intorno.", "Cria vitórias-régias ao lado e nutre as plantas das que estão ao redor."),
+    "flowerpot": ("Crea macetas al lado y da nutrientes a las plantas de las macetas de alrededor.", "Makes flower pots next to it and feeds the plants in the pots around.",
+                  "Crée des pots à côté et nourrit les plantes des pots voisins.", "Erzeugt Blumentöpfe daneben und düngt die Pflanzen in den Töpfen ringsum.",
+                  "Crea vasi accanto e dà nutrimento alle piante nei vasi intorno.", "Cria vasos ao lado e nutre as plantas dos vasos ao redor."),
+    "chomper": ("Se come a los zombis más cercanos y da nutrientes al resto de su fila.", "Eats the nearest zombies and feeds the rest of its row.", "Mange les zombies les plus proches et nourrit le reste de sa rangée.",
+                "Frisst die nächsten Zombies und düngt den Rest der Reihe.", "Mangia gli zombi più vicini e dà nutrimento al resto della fila.", "Come os zumbis mais próximos e nutre o resto da fileira."),
+}
 SAME = ("_DESCRIPTION_HEADER", "_TOOLTIP", "_DESCRIPTION_PLANTFOOD", "_PLANTFOOD")
 
 
@@ -366,6 +401,8 @@ def words(language: str, present: dict[str, str], like: dict[str, str], zombies:
             out |= {f"{name}_DESCRIPTION_HEADER": header, f"{name}_TOOLTIP": tip}
             if food:
                 out |= {f"{name}_DESCRIPTION_PLANTFOOD": label + food, f"{name}_PLANTFOOD": food}
+        if kind in FOOD:
+            out |= {f"{name}_DESCRIPTION_PLANTFOOD": label + FOOD[kind][n], f"{name}_PLANTFOOD": FOOD[kind][n]}
     for name, other in zombies.items():
         for end in ("_DESCRIPTION", "_DESCRIPTION_HEADER"):
             text = present.get(f"ZOMBIE_{other.upper()}{end}")

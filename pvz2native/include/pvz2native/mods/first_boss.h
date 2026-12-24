@@ -14,6 +14,8 @@ void pvz2_first_boss_on_draw(int hook, unsigned entry, unsigned graphics);
 void pvz2_first_boss_around_draw(int after);
 /* once a frame, with the game stopped */
 void pvz2_first_boss_tick(void);
+/* the reference to a kind of zombie by its name, or 0; for the 13.5.2 only */
+unsigned pvz2_first_boss_type_named(const char *name);
 
 #ifdef __cplusplus
 }

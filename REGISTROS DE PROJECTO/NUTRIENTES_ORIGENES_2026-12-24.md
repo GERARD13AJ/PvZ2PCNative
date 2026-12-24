@@ -12,14 +12,14 @@ animación nueva. **?** = por decidir.
 | Girasol | Más soles que ningún girasol del 2, al estilo del 1 | DATOS: 300 (el 2 llega a 250) |
 | Petacereza, jalapeño, comepiedras | Sin nutriente | Ya es así |
 | Nuez | Se vuelve cascarrabias, con músculos marcados pero sin brazos | MOTOR + DIBUJO |
-| Papapum | Papapums armadas al instante en todas las casillas de alrededor (8, más ella) | MOTOR |
+| Papapum | Papapums armadas al instante en todas las casillas de alrededor (8, más ella) | CONSTRUIDO (M0.8.92), por probar. Las que el 2 lanza de más, si no caben al lado, van a otro sitio del césped |
 | Hielaguisantes | Plantorcha de hielo dentro de la misma planta (no en otra casilla): sus disparos congelan más | Una bala de cada tres congela (antes, una de veinte): CONSTRUIDO, por probar. DIBUJO: la plantorcha de hielo |
 | Repetidora | Ráfaga de 16 por segundo durante 20 s (bajar si es demasiado); después, para siempre, dispara 4 como la guisantralladora | Ráfaga: DATOS. Quedarse como guisantralladora: CONSTRUIDO, por probar |
 | Planta carnívora | Sorbe zombis, se los come, dispara sus cabezas y con lo que sobra abona: da nutriente a toda su línea | Abonar la fila: CONSTRUIDO, por probar. Disparar cabezas: MOTOR |
 | Seta desesporada | Crece como una humoseta, pero con sus propios disparos (no atraviesan) | MOTOR |
 | Seta solar | Crece al instante y suelta un montón de sol muy seguido | DATOS: 450 |
 | Humoseta | Un solo disparo a toda la línea que quita el 75 % de un Zombistein | DATOS: 2250 de 3000 |
-| Hipnoseta | Al ponerlo, un solo Zombistein hipnotizado (confirmado). Después, cuando se la comen, un zombi bailón de los nuestros | MOTOR |
+| Hipnoseta | Al ponerlo, un solo Zombistein hipnotizado (confirmado). Después, cuando se la comen, un zombi bailón de los nuestros | El Zombistein: CONSTRUIDO (M0.8.92), por probar. El bailón no existe todavía en nuestro mundo; mientras, quien la muerda queda hipnotizado, como sin nutriente |
 | Seta miedica | Ráfaga un rato, sin miedo | DATOS: 90 disparos en 5 s |
 | Seta congelada y petaseta | SÍ llevan (confirmado) y son las más bestias. Propuesta: petaseta, todo el jardín; congelada, todo helado mucho más rato y con daño al romperse el hielo. Estallan casi al plantarlas: ver cómo dárselo a tiempo | MOTOR |
 | Apisonaflor | Aplasta alrededor 5 veces, una por segundo | MOTOR |
@@ -69,7 +69,7 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
    - Melancoseta: cinco golpes en cinco segundos, a 4,5 casillas a la redonda (450 cada uno al nivel 1). Se queda llegando una casilla más lejos y con un tercio más de daño: CONSTRUIDO, por probar.
    - Espadaña: cuatro segundos de púas rectas alrededor. Que cubran las 24 direcciones es lo que indican los números del juego: mirarlo al probar.
    - Mazorca cañón: ocho mazorcas seguidas. Ocupa una casilla (en el 1, dos). Se queda con 150 más de daño y más área (radio de 1 a 1,7): CONSTRUIDO, por probar.
-3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. El cambio por una versión mejorada, construido (M0.8.91), por probar. Siguen papapum e hipnoseta. Después, el resto.
+3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. El cambio por una versión mejorada, construido (M0.8.91), por probar. Papapum e hipnoseta, construidas (M0.8.92), por probar. Después, el resto.
    Para «se queda mejorada»: al acabar el golpe, cambiar la planta por otra igual pero mejorada, escondida de las listas; así casi todo vuelve a ser cosa de datos.
 
 ## El mundo especial infinito

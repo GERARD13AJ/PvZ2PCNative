@@ -158,6 +158,7 @@ SHEETS = {
 # The engine changes one for the other (first_food.cpp).
 BECOMES = {"repeater": "gatlingpea"}
 PEAS = {"gatlingpea": 8}
+BRINGS = {"hypnoshroom": "classic_gargantuar"}                                               # the zombie its Plant Food calls
 FED = {
     "gloomshroom": ({"Powers": lambda p: {**p, "List": [{**x, "Props": x["Props"].replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl")} for x in p["List"]]}},
                     {"GloomVineDamageNormal": lambda names: [n.replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl") for n in names]}),
@@ -403,13 +404,14 @@ def cast(obb: Obb) -> dict[str, dict]:
     number = max(o["objdata"].get("IntegerID", 0) for o in out["planttypes"]["objects"] if "objdata" in o)
     # A level only loads the plants chosen: one that ends up as another brings that one's drawing and sounds.
     becomes = lambda k: [PLANT_GROUP[BECOMES[k]], *at["planttypes"][LIKE.get(BECOMES[k], BECOMES[k])]["objdata"]["PlantResourceGroups"]] if k in BECOMES else []  # noqa: E731
+    zombie = lambda k: next([*o["objdata"]["ResourceGroups"], *o["objdata"]["AudioGroups"]] for o in out["zombietypes"]["objects"] if o.get("aliases") == [BRINGS[k]]) if k in BRINGS else []  # noqa: E731
     for kind, group in PLANT_GROUP.items():
         number += 1
         name = "classic_" + kind
         like = LIKE.get(kind, kind)
         old = at["planttypes"][like]["objdata"]
         # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
-        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, []), *becomes(kind)],
+        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, []), *becomes(kind), *zombie(kind)],
             PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial", AlmanacBackdropName=cards.backdrop(kind))
         out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
