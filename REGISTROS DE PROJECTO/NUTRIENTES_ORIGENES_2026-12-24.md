@@ -63,7 +63,12 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
 ## Orden de trabajo
 
 1. Primera tanda, solo datos: hecha, por probar.
-2. Las cuatro que pueden aprovechar una planta del 2: guisantralladora, melancoseta, espadaña y mazorca cañón.
+2. Guisantralladora, melancoseta, espadaña y mazorca cañón: construidas con el funcionamiento de una planta del 2, por probar (2026-12-24). Salen después del nivel 32,
+   como las otras mejoras. Al darles nutriente:
+   - Guisantralladora: lluvia de guisantes. MOTOR: quedarse disparando de 8 en 8.
+   - Melancoseta: cinco golpes en cinco segundos, a 4,5 casillas a la redonda (450 cada uno al nivel 1). MOTOR: más alcance y daño para siempre.
+   - Espadaña: cuatro segundos de púas rectas alrededor. Que cubran las 24 direcciones es lo que indican los números del juego: mirarlo al probar.
+   - Mazorca cañón: ocho mazorcas seguidas. Ocupa una casilla (en el 1, dos). MOTOR: 150 más de daño y más área para siempre.
 3. Motor: nenúfar y maceta, repetidora de 4, papapum, hipnoseta, carnívora. Después, el resto.
 
 ## El mundo especial infinito

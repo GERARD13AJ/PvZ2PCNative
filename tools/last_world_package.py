@@ -43,6 +43,8 @@ _left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GRO
 if len(_left) < len(C.PLANT):
     raise ValueError(f"{len(C.PLANT)} plants and only {len(_left)} free groups")
 PLANT_GROUP = dict(zip(C.PLANT, _left))
+if C.COB[0] not in _left[len(C.PLANT):]:
+    raise ValueError("the cob has no group of its own")
 MAKE = {"classic_door": lambda pak: C.basic(pak, "door"), "classic_football": C.football, "classic_newspaper": C.newspaper, "classic_imp": C.imp,
         "classic_gargantuar": C.gargantuar}
 PACKET = "IMAGE_UI_PACKETS_"
@@ -122,6 +124,8 @@ def packets(pkg: Package, plants: dict[str, L.Anim]) -> None:
             icon = bleed(icon.resize((round(icon.width * k), round(icon.height * k)), Image.LANCZOS))
             if x + icon.width + 1 > w:
                 x, y = 1, y + tall + 2
+            if y + tall > sheet.height:
+                raise ValueError(f"{group}: no room for the packet of {kind}")
             sheet.paste(icon, (x, y))
             name = f"{PACKET}CLASSIC_{kind.upper()}"
             pkg.add(group, {"type": 1, "width": 0, "height": 0, "x": round(100 - icon.width / s / 2), "y": round(135 - icon.height / s), "ax": x, "ay": y,
@@ -144,6 +148,7 @@ def build(source: Path, copy: Path, pak) -> None:
     for kind, group in PLANT_GROUP.items():
         plants[kind] = C.plant(pak, kind, timing(pkg, kinds, C.LIKE.get(kind, kind)))
         install(pkg, group, {pop_of("classic_" + kind): plants[kind]})
+    install(pkg, C.COB[0], {C.COB[1]: C.cob(pak)})
     packets(pkg, plants)
     last_world_cards.places(pkg)
     last_world_mowers.install(pkg, pak)

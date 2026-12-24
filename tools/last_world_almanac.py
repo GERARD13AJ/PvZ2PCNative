@@ -288,6 +288,34 @@ FLAVOR = {
         "Der Einzige, der nicht mitgereist ist. Jemand musste ja auf das Dach aufpassen. Als alle zurückkamen, sagte er nur: „Ich hab euch den Platz freigehalten.“",
         "L'unico che non ha fatto il viaggio. Qualcuno doveva badare al tetto. Quando sono tornati tutti, ha detto solo: \"Vi ho tenuto il posto.\"",
         "O único que não fez a viagem. Alguém tinha de cuidar do telhado. Quando todos voltaram, só disse: \"Guardei o lugar de vocês.\""),
+    "gatlingpea": (
+        "Fue al futuro a que le ajustaran el casco y volvió con el mismo. \"Los clásicos no se tocan\", dice Guisantralladora, y suelta cuatro guisantes para que quede claro.",
+        "Gatling Pea went to the future to get his helmet refitted and came back wearing the same one. \"You don't touch a classic,\" he says, and fires four peas to make his point.",
+        "Il est allé dans le futur faire régler son casque et il est revenu avec le même. « On ne touche pas à un classique. » Et quatre pois pour que ce soit clair.",
+        "Er war in der Zukunft, um den Helm anpassen zu lassen, und kam mit demselben zurück. „Klassiker rührt man nicht an“, sagt er und feuert zur Sicherheit vier Erbsen.",
+        "È andato nel futuro a farsi sistemare l'elmetto ed è tornato con lo stesso. \"I classici non si toccano\", dice, e spara quattro piselli per chiarire.",
+        "Foi ao futuro ajustar o capacete e voltou com o mesmo. \"Clássico não se mexe\", diz, e dispara quatro ervilhas para deixar claro."),
+    "gloomshroom": (
+        "Melancoseta echa de menos los viejos tiempos, y eso que está en ellos. Suspira en todas direcciones. No te pongas cerca cuando suspira.",
+        "Gloom-shroom misses the old days, even though these are them. She sighs in every direction. Don't stand close when she sighs.",
+        "Elle regrette le bon vieux temps, alors qu'elle est en plein dedans. Elle soupire dans toutes les directions. Restez loin quand elle soupire.",
+        "Er vermisst die alten Zeiten, dabei steht er mittendrin. Er seufzt in alle Richtungen. Wenn er seufzt, lieber Abstand halten.",
+        "Rimpiange i vecchi tempi, anche se ci sta dentro. Sospira in tutte le direzioni. Non stategli vicino quando sospira.",
+        "Sente falta dos velhos tempos, mesmo estando neles. Suspira em todas as direções. Não fique perto quando suspira."),
+    "cattail": (
+        "Odia el agua y vive en ella. Espadaña ha visto siete mundos y sigue pensando que el mejor sitio es donde da el sol. Sus púas encuentran a cualquiera, hasta a los que se esconden.",
+        "Hates water, lives in it. Cattail has seen seven worlds and still thinks the best spot is wherever the sun hits. Her spikes find anybody, even the ones who hide.",
+        "Elle déteste l'eau et vit dedans. Elle a vu sept mondes, et le meilleur coin reste celui où il y a du soleil. Ses piquants trouvent tout le monde, même les cachés.",
+        "Hasst Wasser und lebt darin. Sieben Welten gesehen, und der beste Platz ist immer noch der in der Sonne. Ihre Stacheln finden jeden, auch wer sich versteckt.",
+        "Odia l'acqua e ci vive. Ha visto sette mondi e il posto migliore resta quello al sole. Le sue spine trovano chiunque, anche chi si nasconde.",
+        "Odeia água e mora nela. Viu sete mundos e ainda acha que o melhor lugar é onde bate sol. Seus espinhos acham qualquer um, até quem se esconde."),
+    "cobcannon": (
+        "En aduanas le preguntaron si llevaba algo peligroso. \"Maíz\", contestó Mazorca cañón. Técnicamente era verdad. Ya no puede volver al Oeste.",
+        "Customs asked if there was anything dangerous to declare. \"Corn,\" said Cob Cannon. Technically true. There is no going back to the Wild West now.",
+        "À la douane, on lui a demandé s'il avait quelque chose de dangereux. « Du maïs. » Techniquement, c'était vrai. Il est interdit de séjour au Far West.",
+        "Der Zoll fragte nach gefährlichen Gegenständen. „Mais“, sagte sie. Streng genommen stimmte das. In den Wilden Westen darf sie nicht mehr.",
+        "Alla dogana gli hanno chiesto se avesse qualcosa di pericoloso. \"Mais\", ha risposto. Tecnicamente era vero. Nel West non può più tornare.",
+        "Na alfândega perguntaram se levava algo perigoso. \"Milho\", respondeu. Tecnicamente era verdade. Ao Velho Oeste não volta mais."),
 }
 # What it does: (_DESCRIPTION_HEADER, _TOOLTIP, what Plant Food does or None).
 CHANGED = {
@@ -303,6 +331,21 @@ CHANGED = {
     "flowerpot": (("Permite plantar en el tejado.", "Planta encima, en el tejado", "Crea macetas en los espacios de al lado."), ("Lets you plant on the roof.", "Plant on top, on the roof", "Makes flower pots in the spaces next to it."),
                   ("Permet de planter sur le toit.", "Plantez dessus, sur le toit", "Crée des pots dans les cases voisines."), ("Damit kannst du auf dem Dach pflanzen.", "Zum Bepflanzen auf dem Dach", "Erzeugt Blumentöpfe auf den Feldern daneben."),
                   ("Permette di piantare sul tetto.", "Pianta sopra, sul tetto", "Crea vasi negli spazi vicini."), ("Permite plantar no telhado.", "Plante em cima, no telhado", "Cria vasos nos espaços ao lado.")),
+    "gatlingpea": (("Dispara cuatro guisantes seguidos.", "Cuatro guisantes a la vez", "Dispara una lluvia de guisantes."), ("Shoots four peas at a time.", "Four peas at a time", "Shoots a storm of peas."),
+                   ("Tire quatre pois à la fois.", "Quatre pois à la fois", "Tire une pluie de pois."), ("Schießt vier Erbsen auf einmal.", "Vier Erbsen auf einmal", "Schießt einen Erbsenhagel."),
+                   ("Spara quattro piselli alla volta.", "Quattro piselli alla volta", "Spara una pioggia di piselli."), ("Dispara quatro ervilhas de uma vez.", "Quatro ervilhas de uma vez", "Dispara uma chuva de ervilhas.")),
+    "gloomshroom": (("Golpea todo lo que tiene alrededor.", "Daño a su alrededor", "Cinco segundos de golpes que llegan a medio jardín."), ("Hits everything around it.", "Damage all around", "Five seconds of blows that reach half the lawn."),
+                    ("Frappe tout ce qui l'entoure.", "Dégâts tout autour", "Cinq secondes de coups sur la moitié du jardin."), ("Trifft alles rundherum.", "Schaden rundherum", "Fünf Sekunden lang Schläge über den halben Rasen."),
+                    ("Colpisce tutto ciò che ha intorno.", "Danni tutto intorno", "Cinque secondi di colpi su mezzo giardino."), ("Atinge tudo ao redor.", "Dano ao redor", "Cinco segundos de golpes que alcançam meio jardim.")),
+    "cattail": (("Se planta en el agua. Sus púas persiguen a cualquier zombi del jardín.", "Púas que persiguen, desde el agua", "Lanza púas en todas direcciones."),
+                ("Goes in the water. Its spikes chase any zombie on the lawn.", "Homing spikes, from the water", "Throws spikes in every direction."),
+                ("Se plante dans l'eau. Ses piquants poursuivent tous les zombies du jardin.", "Piquants à tête chercheuse, dans l'eau", "Lance des piquants dans toutes les directions."),
+                ("Wächst im Wasser. Ihre Stacheln verfolgen jeden Zombie auf dem Rasen.", "Zielsuchende Stacheln, im Wasser", "Wirft Stacheln in alle Richtungen."),
+                ("Si pianta in acqua. Le sue spine inseguono qualunque zombi del giardino.", "Spine a ricerca, dall'acqua", "Lancia spine in tutte le direzioni."),
+                ("Planta-se na água. Seus espinhos perseguem qualquer zumbi do jardim.", "Espinhos teleguiados, na água", "Lança espinhos em todas as direções.")),
+    "cobcannon": (("Tócala cuando esté lista y elige dónde cae la mazorca.", "Toca para lanzar una mazorca explosiva", "Lanza mazorcas por todo el jardín."), ("Tap it when it's ready and choose where the cob lands.", "Tap to launch an explosive cob", "Launches cobs all over the lawn."),
+                  ("Touchez-le quand il est prêt et choisissez où tombe l'épi.", "Touchez pour lancer un épi explosif", "Lance des épis sur tout le jardin."), ("Tippe sie an, wenn sie bereit ist, und wähle das Ziel.", "Tippen für einen explosiven Kolben", "Schießt Kolben über den ganzen Rasen."),
+                  ("Toccalo quando è pronto e scegli dove cade la pannocchia.", "Tocca per lanciare una pannocchia esplosiva", "Lancia pannocchie su tutto il giardino."), ("Toque quando estiver pronto e escolha onde a espiga cai.", "Toque para lançar uma espiga explosiva", "Lança espigas por todo o jardim.")),
 }
 SAME = ("_DESCRIPTION_HEADER", "_TOOLTIP", "_DESCRIPTION_PLANTFOOD", "_PLANTFOOD")
 

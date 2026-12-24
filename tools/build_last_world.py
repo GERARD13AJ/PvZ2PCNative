@@ -45,7 +45,7 @@ import last_world_map  # noqa: E402
 import last_world_mowers as mowers  # noqa: E402
 import last_world_text as words  # noqa: E402
 import minigames  # noqa: E402
-from last_world_cast import PLANT  # noqa: E402
+from last_world_cast import COB, PLANT  # noqa: E402
 from rsb_extract import u32, walk_trie  # noqa: E402
 import struct  # noqa: E402
 
@@ -82,14 +82,25 @@ def throws(old: str, new: str):
 
 # Projectiles of our own: (the one it starts from, what changes). The splash of the doom-shroom.
 PROJECTILES = {"ClassicMegaMelon": ("MegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6}),
-               "ClassicWinterMegaMelon": ("WinterMegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6})}
+               "ClassicWinterMegaMelon": ("WinterMegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6}),
+               # The cattail's spikes are the cactus's. Those of its Plant Food go straight on: they don't turn after anybody.
+               "ClassicTailSpike": ("HomingThistleDefault", {"AttachedPAM": "POPANIM_EFFECTS_T_CACTUS_PROJECTILE", "AttachedPAMOffset": {"x": -100, "y": -100},
+                                    "ImpactPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_HIT", "ImpactPAMAnimationToPlay": ["animation"]}),
+               "ClassicTailSpikeFood": ("HomingThistlePlantfood", {"AttachedPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_PLANTFOOD", "AttachedPAMOffset": {"x": -116.5, "y": -100},
+                                        "ImpactPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_HIT", "ImpactPAMAnimationToPlay": ["animation"], "MaxRotationsPerSecond": 0.0}),
+               "ClassicCob": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"]})}
+# Blows of our own, one for each strength of the one they start from: (its name, how many, what changes).
+# The gloom-shroom's Plant Food: half the lawn, five blows in five seconds, and the ground shakes.
+POWERS = {"ClassicGloomFoodLvl": ("GloomVinePFDamageLvl", 6, {"RadiusInGridSquareWidths": 4.5, "PopAnimScaleX": 2.8, "PopAnimScaleY": 2.8, "ShakeBoard": {"mX": 3, "mY": 4}})}
+# Groups with what a plant throws, when it isn't in the ones of the plant it behaves like.
+THROWN = {"cattail": ["PlantCactus"], "cobcannon": ["PlantCherryBomb", COB[0]]}
 RULES = {
     "lilypad": {"PlantGridType": "water", "PlantsWhichCannotBePlantedOnLilypads": {"List": [f"classic_{p}" for p in (
-        "potatomine", "spikeweed", "spikerock", "tanglekelp", "seashroom", "lilypad", "gravebuster")], "ListType": "includelist"},
-        "LilypadCannotBePlantedOn": {"List": ["classic_tanglekelp", "classic_seashroom"], "ListType": "includelist"}},
+        "potatomine", "spikeweed", "spikerock", "tanglekelp", "seashroom", "cattail", "lilypad", "gravebuster")], "ListType": "includelist"},
+        "LilypadCannotBePlantedOn": {"List": ["classic_tanglekelp", "classic_seashroom", "classic_cattail"], "ListType": "includelist"}},
     # The roof's flower pot: on the ground, under any plant but those that need the soil or water.
     "flowerpot": {"PlantGridType": "ground", "CanLiveOnWaves": False, "PlantsWhichCannotBePlantedOnLilypads": {"List": [f"classic_{p}" for p in (
-        "spikeweed", "spikerock", "tanglekelp", "seashroom", "lilypad", "gravebuster", "flowerpot")], "ListType": "includelist"},
+        "spikeweed", "spikerock", "tanglekelp", "seashroom", "cattail", "lilypad", "gravebuster", "flowerpot")], "ListType": "includelist"},
         "LilypadCannotBePlantedOn": {"List": [f"classic_{p}" for p in PLANT], "ListType": "includelist"}},
     # Every zombie of the lawn frozen as soon as it is planted, and a crater's worth of damage around.
     "iceshroom": {"Cost": 75, "PacketCooldown": 50.0, "Actions": [
@@ -107,6 +118,12 @@ RULES = {
     "threepeater": {"PlantFoodDurationSeconds": 4.0}, "scaredyshroom": {"PlantFoodDurationSeconds": 5.0, "PlantFoodProjectileCount": 90},
     "cactus": {"PlantFoodDurationSeconds": 5.0}, "magnetshroom": {"MaxPlantFoodObjects": 25}, "cabbagepult": {"PlantFoodPlayCount": 3},
     "spikeweed": {"PlantFoodDurationSeconds": 6.0, "PlantFoodDPS": 200}, "spikerock": {"PlantFoodDurationSeconds": 6.0, "PlantFoodDPS": 250},
+    # The upgrades PvZ 2 never had. The vine it comes from grows over other plants; the shroom needs its own square.
+    "gloomshroom": {"MultiPlantLayer": None,
+                    "Powers": lambda p: {**p, "List": [{**x, "Props": x["Props"].replace("GloomVinePFDamageLvl", "ClassicGloomFoodLvl")} for x in p["List"]]}},
+    "cattail": {"PlantGridType": "water", "CanLiveOnWaves": True, "PlantFoodDurationSeconds": 4.0, "ThistlePlantfoodMinTargets": 24, "ThistleUnaimedOffsetStart": -12,
+                "Actions": lambda a: throws("HomingThistlePlantfood", "ClassicTailSpikeFood")(throws("HomingThistleDefault", "ClassicTailSpike")(a))},
+    "cobcannon": {"NumPlantfoodRockets": 8, "Actions": throws("BananaDefault", "ClassicCob")},
     "melonpult": {"Actions": throws("MegaMelonDefault", "ClassicMegaMelon")}, "wintermelon": {"Actions": throws("WinterMegaMelonDefault", "ClassicWinterMegaMelon")},
 }
 # The sheet of levels of the plants whose own would not do. Without one, or with the marigold's, that says it
@@ -127,6 +144,8 @@ SHEETS = {
     "cabbagepult": ("cabbagepult", {"PlantFoodPlayCount": [3] * 10}),
     "melonpult": ("melonpult", {"ActionDamagePF": TIMES(1.3), "ActionSplashDamagePF": TIMES(1.3)}),
     "wintermelon": ("wintermelon", {"ActionDamagePF": TIMES(1.3)}),
+    "gatlingpea": ("megagatling", {}), "cattail": ("homingthistle", {}), "cobcannon": ("banana", {}),
+    "gloomshroom": ("gloomvine", {"GloomVinePFDamage": lambda names: [n.replace("GloomVinePFDamageLvl", "ClassicGloomFoodLvl") for n in names]}),
 }
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
@@ -313,17 +332,24 @@ def cast(obb: Obb) -> dict[str, dict]:
     """The game's type lists with the first game's plants and zombies added at the end."""
     from last_world_cast import LIKE
     from last_world_package import PLANT_GROUP, ZOMBIE_GROUP, pop_of
-    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels", "projectiletypes")}
+    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels", "projectiletypes", "powers")}
     at = {n: by_alias(root) for n, root in out.items()}
 
     def add(where: str, like: str, alias: str, **changes) -> None:
         new = copy.deepcopy({k: v for k, v in at[where][like].items() if not k.startswith("#")})
         new["aliases"] = [alias]
         new["objdata"].update(changes)
+        new["objdata"] = {k: v for k, v in new["objdata"].items() if v is not None}
         out[where]["objects"].append(new)
 
     for alias, (like, changes) in PROJECTILES.items():
         add("projectiletypes", like, alias, **changes)
+    for name, (like, count, changes) in POWERS.items():
+        for n in range(1, count + 1):
+            new = copy.deepcopy(next(o for o in out["powers"]["objects"] if o["objdata"].get("TypeName") == f"{like}{n}"))
+            new["objdata"]["TypeName"] = f"{name}{n}"
+            new["objdata"]["DamageRadius"].update(changes)
+            out["powers"]["objects"].append(new)
     for alias, (layer, health) in ARMOUR.items():
         add("armortypes", "BucketDefault", alias, BaseHealth=health, ArmorLayers=[f"zombie_armor_{layer}_{s}" for s in ("norm", "damage_01", "damage_02")])
     add("armortypes", "NewspaperDefault", "ClassicPaper", BaseHealth=150.0)  # PvZ 2's newspaper stands 800
@@ -357,7 +383,7 @@ def cast(obb: Obb) -> dict[str, dict]:
         like = LIKE.get(kind, kind)
         old = at["planttypes"][like]["objdata"]
         # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
-        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"]],
+        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, [])],
             PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial", AlmanacBackdropName=cards.backdrop(kind))
         out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
@@ -374,9 +400,11 @@ def cast(obb: Obb) -> dict[str, dict]:
         sheet = out["plantlevels"]["objects"][-1]["objdata"]
         if numbers:
             ours = lambda s: numbers.get(s["Name"], numbers.get(s.get("Type"), s["Values"]))  # noqa: E731
-            if missing := set(numbers) - {v for s in sheet["FloatStats"] for v in (s["Name"], s.get("Type"))}:
+            if missing := set(numbers) - {v for s in sheet["FloatStats"] + sheet.get("StringStats", []) for v in (s["Name"], s.get("Type"))}:
                 raise ValueError(f"{name}: no {missing} in its sheet of levels")
             sheet["FloatStats"] = [{**s, "Values": ours(s)(s["Values"]) if callable(ours(s)) else ours(s)} for s in sheet["FloatStats"] if ours(s) is not None]
+            for s in sheet.get("StringStats", []):
+                s["Values"] = numbers[s["Name"]](s["Values"]) if s["Name"] in numbers else s["Values"]
         if sheet.get("UsesLeveling") is False or not sheet["FloatStats"]:
             raise ValueError(f"{name}: without levels the game never offers it")
     return out

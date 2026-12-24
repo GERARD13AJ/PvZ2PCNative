@@ -64,7 +64,11 @@ ZOMBOT = {"es-es": "Zombot del Dr. Zomboss", "en-us": "Dr. Zomboss's Zombot", "f
           "it-it": "Zombot del Dr. Zomboss", "pt-br": "Zombot do Dr. Zomboss"}
 
 # Plants of the first game that PvZ 2 never had.
-PLANTS = {"flowerpot": {"es-es": "Maceta", "en-us": "Flower Pot", "fr-fr": "Pot de fleurs", "de-de": "Blumentopf", "it-it": "Vaso di fiori", "pt-br": "Vaso"}}
+PLANTS = {"flowerpot": {"es-es": "Maceta", "en-us": "Flower Pot", "fr-fr": "Pot de fleurs", "de-de": "Blumentopf", "it-it": "Vaso di fiori", "pt-br": "Vaso"},
+    "gatlingpea": {"es-es": "Guisantralladora", "en-us": "Gatling Pea", "fr-fr": "Pisto-mitrailleuse", "de-de": "Erbsen-Gatling", "it-it": "Sparasemi Gatling", "pt-br": "Metralhervilha"},
+    "gloomshroom": {"es-es": "Melancoseta", "en-us": "Gloom-shroom", "fr-fr": "Champignon mélancolique", "de-de": "Trübsalspilz", "it-it": "Fungo malinconico", "pt-br": "Cogumelo Melancólico"},
+    "cattail": {"es-es": "Espadaña", "en-us": "Cattail", "fr-fr": "Queue-de-chat", "de-de": "Rohrkatze", "it-it": "Codagatta", "pt-br": "Rabo-de-Gato"},
+    "cobcannon": {"es-es": "Mazorca cañón", "en-us": "Cob Cannon", "fr-fr": "Canon épi", "de-de": "Maiskanone", "it-it": "Cannone pannocchia", "pt-br": "Canhão de Milho"}}
 NEEDS_POT = {"es-es": "¡Primero planta una maceta!", "en-us": "Plant a flower pot first!", "fr-fr": "Plantez d'abord un pot de fleurs !",
              "de-de": "Pflanze zuerst einen Blumentopf!", "it-it": "Pianta prima un vaso di fiori!", "pt-br": "Plante um vaso primeiro!"}
 

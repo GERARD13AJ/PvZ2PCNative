@@ -233,9 +233,19 @@ PLANT = {
     "marigold": ("marigold", "anim_idle", None, {}, []),
     "spikerock": ("spikerock", "anim_idle", "anim_attack", {}, []),
     "flowerpot": ("pot", "anim_idle", None, {}, []),
+    # The upgrades PvZ 2 never had: each behaves like the plant of PvZ 2 that does the same (LIKE).
+    "gatlingpea": ("gatlingpea", "anim_idle", None, {}, [("anim_idle", "anim_head_idle", "anim_shooting")]),
+    "gloomshroom": ("gloomshroom", "anim_idle", "anim_shooting", {"plantfood_start": "anim_shooting"}, []),
+    "cattail": ("cattail", "anim_idle", "anim_shooting", {"plantfood_loop": "anim_shooting"}, []),
+    "cobcannon": ("cobcannon", "anim_idle", "anim_shooting", {"reload": "anim_unarmed_idle", "reload_idle": "anim_unarmed_idle", "reload_end": "anim_charge"}, []),
 }
 # Plants of the first game that PvZ 2 changed: they behave like another one, that still does what they did.
-LIKE = {"iceshroom": "icebloom", "doomshroom": "cherry_bomb", "flowerpot": "lilypad"}
+LIKE = {"iceshroom": "icebloom", "doomshroom": "cherry_bomb", "flowerpot": "lilypad", "gatlingpea": "megagatling", "gloomshroom": "gloomvine", "cattail": "homingthistle",
+        "cobcannon": "banana"}
+COB = ("ZombieSportzballBalloonGroup", "POPANIM_ZOMBIE_ZOMBIE_SPORTZBALL_BALLOON")      # the old event's group where the cob it throws goes
+SIZE = {"cobcannon": 0.66}      # two squares wide in the first game, one here
+# Labels with a length of their own: (frames, turns of the animation, where its orders go).
+LONGER = {("gloomshroom", "plantfood_start"): (160, 5, {0: 0, 27: 5})}      # five seconds, a puff for each blow
 # Middle and floor of each plant of PvZ 2 in its 390x390 space, read from its first frame.
 STAND = {"peashooter": (200, 244), "snowpea": (196, 244), "repeater": (198, 249), "threepeater": (191, 247), "sunflower": (197, 238), "twinsunflower": (196, 238),
          "cherry_bomb": (194, 249), "wallnut": (196, 240), "tallnut": (194, 239), "potatomine": (195, 238), "chomper": (201, 243), "puffshroom": (194, 234),
@@ -244,7 +254,8 @@ STAND = {"peashooter": (200, 244), "snowpea": (196, 244), "repeater": (198, 249)
          "sunshroom": (195, 233), "gravebuster": (195, 245), "hypnoshroom": (198, 232), "scaredyshroom": (192, 236), "iceshroom": (194, 243),
          "doomshroom": (195, 243), "lilypad": (195, 250), "tanglekelp": (197, 250), "seashroom": (196, 243), "cactus": (193, 240), "blover": (196, 233),
          "splitpea": (198, 244), "pumpkin": (194, 247), "magnetshroom": (198, 233), "garlic": (198, 239), "marigold": (198, 236), "spikerock": (195, 253),
-         "flowerpot": (196, 276)}     # 26 pixels lower than a plant, as in the first game
+         "flowerpot": (196, 276),     # 26 pixels lower than a plant, as in the first game
+         "gatlingpea": (198, 249), "gloomshroom": (195, 232), "cattail": (196, 243), "cobcannon": (194, 249)}
 ACTION = ("attack", "attack1", "attack2", "attack3", "special", "plantfood", "plantfood2")
 DAMAGE = {"wallnut": ("IMAGE_REANIM_WALLNUT_BODY", ["IMAGE_REANIM_WALLNUT_CRACKED1", "IMAGE_REANIM_WALLNUT_CRACKED2", "IMAGE_REANIM_WALLNUT_CRACKED2"]),
           "tallnut": ("IMAGE_REANIM_TALLNUT_BODY", ["IMAGE_REANIM_TALLNUT_CRACKED1", "IMAGE_REANIM_TALLNUT_CRACKED2"]),
@@ -254,6 +265,7 @@ DAMAGE = {"wallnut": ("IMAGE_REANIM_WALLNUT_BODY", ["IMAGE_REANIM_WALLNUT_CRACKE
 def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SCALE) -> L.Anim:
     """labels: (name, frames, commands) of the PvZ 2 animation, whose timing stays."""
     file, idle, action, special, heads = PLANT[kind]
+    scale *= SIZE.get(kind, 1)
     r = L.Reanim(pak, file)
     a = L.Anim(pak, kind, scale)
     order = {t: i for i, (t, _) in enumerate(r.tracks)}
@@ -280,9 +292,9 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
                 out.append(layer(track, f))
         return out
 
-    def clip(track: str, n: int, loop: bool, shoot: bool = False) -> list:
+    def clip(track: str, n: int, loop: bool, shoot: bool = False, turns: int = 0) -> list:
         lo, hi = r.span(track)
-        turns = max(1, round(n * r.fps / 30 / max(1, hi - lo))) if loop else 1
+        turns = turns or (max(1, round(n * r.fps / 30 / max(1, hi - lo))) if loop else 1)
         frames = []
         for i in range(n):
             q = (i / n * turns) % 1 if loop else i / max(1, n - 1)
@@ -315,8 +327,14 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
             stage = DAMAGE[kind][1]
             crack = stage[min(len(stage) - 1, int(name.split("damage")[1] or 1) - 1)]
         base = name.split("_stage")[0].split("_t2")[0]
-        if name in special:
-            frames = clip(special[name], n, name in ("plant_idle", "special_idle", "hide_idle", "hide_idle2", "busy") or name.startswith("idle"))
+        if (kind, name) in LONGER:
+            n, turns, moved = LONGER[kind, name]
+            if set(commands) != set(moved):
+                raise ValueError(f"{kind}: {name} has its orders in {sorted(commands)}")
+            commands = {moved[at]: order for at, order in commands.items()}
+            frames = clip(special[name], n, True, turns=turns)
+        elif name in special:
+            frames = clip(special[name], n, name in ("plant_idle", "special_idle", "hide_idle", "hide_idle2", "busy", "reload", "reload_idle") or name.startswith("idle"))
         elif base in ACTION and heads:
             frames = clip(idle, n, True, shoot=True)
         elif base in ACTION and action:
@@ -324,4 +342,14 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
         else:
             frames = clip(idle, n, True)
         a.label(name, frames, commands)
+    return a
+
+
+def cob(pak) -> L.Anim:
+    """The cob that falls from the sky, point down, in the middle of its space."""
+    a = L.Anim(pak, "cob", SCALE * SIZE["cobcannon"])
+    p = pak.image(L.picture_file(pak, "IMAGE_REANIM_COBCANNON_COB")).rotate(-90, expand=True)
+    middle = 195 / a.scale
+    s = a.sprite("cob", [("picture", a.picture("cob", p), (1, 0, 0, 1, middle - p.width / 2, middle - p.height / 2))])
+    a.label("animation", [[(1, s, I, 1.0)]] * 10)
     return a

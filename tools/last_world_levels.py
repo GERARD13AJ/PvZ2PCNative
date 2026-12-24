@@ -63,7 +63,7 @@ def area(day: int) -> str:
 def useless(day: int) -> list[str]:
     """Plants of the first game that can do nothing in that day's lawn."""
     where = area(day)
-    return ([] if where in WATER else ["tanglekelp", "seashroom", "lilypad"]) + ([] if where in POTS else ["flowerpot"]) \
+    return ([] if where in WATER else ["tanglekelp", "seashroom", "lilypad", "cattail"]) + ([] if where in POTS else ["flowerpot"]) \
         + (["spikeweed", "spikerock"] if where in POTS else []) + ([] if day in GRAVES else ["gravebuster"])
 
 
