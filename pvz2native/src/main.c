@@ -1162,7 +1162,7 @@ int main(int argc, char **argv) {
         pvz2_event_log_path(active_event_log_path, sizeof(active_event_log_path));
         pvz2_crash_set_event_log_path(active_event_log_path, pvz2_event_log_session_id());
 #endif
-        pvz2_event_log_identity("M0.8.95 (build m0895)", exe_path, NULL, cfg->so_path);
+        pvz2_event_log_identity("M0.8.96 (build m0896)", exe_path, NULL, cfg->so_path);
         if (log_mode == PVZ2_EVENT_LOG_DEEP)
             printf("log: event_log_mode=deep -- more events and arguments are recorded; "
                    "this can cost performance\n");

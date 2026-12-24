@@ -2273,3 +2273,7 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
   `patches.txt` acepta `won=<a>[-<b>]`; dificultad 7 = dos chiles negros; botón «MUNDO INFINITO SIN LLAVES» en F8, solo para la sesión. Cómo funciona:
   `REGISTROS DE PROJECTO/MUNDO_INFINITO_2026-12-24.md`. Compilado con `cmake --build build-win64 --config Release --target pvz2native`; datos con
   `python tools/build_last_world.py --infinite <obb> <salida>` y `python tools/build_last_world.py <obb> <pak> <salida> <copia>`.
+- Motor M0.8.96: la isla del mundo infinito no salía en el mapa (primera prueba del usuario). Causa: 0x1396520 solo da por existente un mundo de la lista si el
+  paquete tiene un grupo `WorldExists_<nombre>`; Los orígenes usa `twister`, que ya lo trae, e `infinite` no. `infinite_world.cpp` cambia ese texto en 0x13965b4 por
+  `WorldExists_modern` solo para nuestro mundo y lo apunta en el registro (`world_exists`). Los datos no cambian: no hay que volver a crear el mundo.
+  Compilado con `cmake --build build-win64 --config Release --target pvz2native`.

@@ -11,6 +11,9 @@
  * - The player comes by 0xb8a0e4(world's row, player) and 0x1aa4c2c(player, world's name): the second one
  *   finds the record of an endless zone, 0x48 bytes each in the list at player+0x174: the world's name
  *   and, at +0xc, the round it is on.
+ * - A world of the list is there only if 0x1396520(list, row) says so: it asks for the package group
+ *   "WorldExists_" + its name, which the game has for its own worlds. Ours asks for the one of modern
+ *   (M0.8.96: without this the island was never made, and nothing said why).
  * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is. */
 #include <pvz2native/mods/infinite_world.h>
 
@@ -41,12 +44,12 @@ constexpr const char *kVersion = "13.5.2-row-arm32";
 constexpr char kName[] = "infinite";
 struct Word { std::uint32_t va, value; };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-enum { kNone, kListed, kPlace, kBossPlace, kPlate, kIslandB, kIsland, kIslandAway, kWorldAsked, kRecordAsked };
+enum { kNone, kListed, kPlace, kBossPlace, kPlate, kIslandB, kIsland, kIslandAway, kWorldAsked, kRecordAsked, kExists };
 constexpr Hook kHooks[] = {{0, 0, false}, {0xa983dc, 1, false}, {0xa7f974, 2, true}, {0xa7f670, 2, true}, {0x192b9ec, 2, true}, {0x1185fcc, 2, true},
-                           {0xd5fa84, 2, true}, {0xd5fbcc, 2, true}, {0xb8a0e4, 1, false}, {0x1aa4c2c, 0, false}};
+                           {0xd5fa84, 2, true}, {0xd5fbcc, 2, true}, {0xb8a0e4, 1, false}, {0x1aa4c2c, 0, false}, {0x13965b4, 1, false}};
 constexpr Word kCode[] = {{0xa983dc, 0xe92d48f0}, {0xa97d34, 0xe28d5028}, {0xa97d38, 0xe28d7018}, {0xa97d78, 0xe1a01005}, {0xa97d7c, 0xe1a02007}, {0xa97d80, 0xeb000195},
                           {0xa7f974, 0xeb54c94f}, {0xa7f670, 0xeb54ca10}, {0x192b9ec, 0xeb1a1931}, {0x1185fcc, 0xeb38afb9}, {0xd5fa84, 0xeb2a6474}, {0xd5fbcc, 0xeb2a6422},
-                          {0xb8a0e4, 0xe92d4ff0}, {0x1aa4c2c, 0xe92d4ff0}, {0x1aa4c54, 0xe5b07174}, {0x1aa4cdc, 0xe2877048}};
+                          {0xb8a0e4, 0xe92d4ff0}, {0x1aa4c2c, 0xe92d4ff0}, {0x1aa4c54, 0xe5b07174}, {0x1aa4cdc, 0xe2877048}, {0x139659c, 0xebdcfad9}, {0x13965b0, 0xe1a01005}, {0x13965b4, 0xebdbd116}};
 constexpr std::uint32_t kPathBelow = 0x10, kDaysWon = 0x140, kWorldSize = 0x14, kRecords = 0x174, kRecordSize = 0x48, kRecordRound = 0xc, kNewVa = 0x2896d80;
 /* Our block in the game's memory: the names to use, as the game's short text and as plain letters. */
 constexpr std::uint32_t kBlock = 0x40, kIslandText = 0, kIslandLetters = 0x10, kMapLetters = 0x20;
@@ -164,6 +167,22 @@ bool lend(std::uint32_t at) {
     if (!read(at, &head, 1) || !write(letters, ours.c_str(), length + 1)) return false;
     const std::uint8_t brief = (std::uint8_t)(length * 2);
     return (head & 1) != 0 ? write(at + 4, &length, 4) : write(at, &brief, 1);
+}
+
+/* "WorldExists_infinite" -> "WorldExists_modern", where it is: a long text, and the new one is shorter. */
+void exists(std::uint32_t at) {
+    constexpr char kAsked[] = "WorldExists_infinite", kThere[] = "WorldExists_modern";
+    static_assert(sizeof(kThere) <= sizeof(kAsked));
+    std::string now;
+    std::uint32_t letters = 0;
+    if (!text_at(at, now, letters) || now != kAsked || letters == at + 1) return;
+    const std::uint32_t length = sizeof(kThere) - 1;
+    const bool done = write(letters, kThere, sizeof(kThere)) && write(at + 4, &length, 4);
+    static bool told = false;
+    if (told) return;
+    told = true;
+    std::printf("pvz2: [infinite] its world %s\n", done ? "is one of the game's" : "could NOT be put among the game's; no island");
+    pvz2_event_log_printf("MODS", "infinite_world", "world_exists=%d", done ? 1 : 0);
 }
 
 /* How many of the worlds this player has finished. */
@@ -330,6 +349,7 @@ extern "C" void pvz2_infinite_world_on_hook(int hook, unsigned value, unsigned s
         std::printf("pvz2: [infinite] level %s %s\n", g_level.c_str(), g_listed ? "is in the game's list" : "could NOT get its path; it will not open");
         pvz2_event_log_printf("MODS", "infinite_world", "level=%s listed=%d", g_level.c_str(), g_listed ? 1 : 0);
     }
+    if (hook == kExists) exists(value);
     if (hook == kWorldAsked || hook == kRecordAsked) see(value);
     if (hook >= kPlace && hook <= kIslandB && g_block != 0) {
         char now[sizeof(kName)] = {};

@@ -28,7 +28,7 @@ Va primero, antes que los nutrientes que faltan (lo pidió el usuario el 24-12 p
 
 ## Cómo se hace
 
-CONSTRUIDO (motor M0.8.95, launcher 0.3.15), **esperando la prueba del usuario**. Los premios todavía NO están hechos.
+CONSTRUIDO (motor M0.8.96, launcher 0.3.15; con el M0.8.95 la isla no salía en el mapa), **esperando la prueba del usuario**. Los premios todavía NO están hechos.
 
 - **Datos** (`tools/infinite_world.py`): 220 rondas (11 mundos x 5 fuerzas x 4 maneras de elegir zombis) sacadas de la zona infinita de cada mundo, con visitantes
   que el propio juego ya manda allí. `build_last_world.py --infinite JUEGO.obb SALIDA` las hace solo con PvZ 2 (unos 14 MB, unos 20 segundos aquí); con Los

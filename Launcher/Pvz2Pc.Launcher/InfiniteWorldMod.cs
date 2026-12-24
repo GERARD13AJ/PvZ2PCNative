@@ -17,7 +17,7 @@ public static class InfiniteWorldMod
 {
     public const string RecordFile = "infinito.json";
     public static readonly string Notes = Path.Combine("textures", "infinite.txt");
-    public static readonly Version MinimumEngine = new(0, 8, 95);
+    public static readonly Version MinimumEngine = new(0, 8, 96);
 
     public sealed record InfiniteRecord(long GameLength, long BuilderLength, DateTime MadeUtc);
 
