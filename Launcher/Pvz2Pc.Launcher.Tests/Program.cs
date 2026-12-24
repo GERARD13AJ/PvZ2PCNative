@@ -1415,6 +1415,12 @@ foreach (var (label, text, first, second) in new[]
         try { InfiniteWorldMod.BuildAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), game, folder, default).GetAwaiter().GetResult(); }
         catch (InvalidDataException ex) { failed = ex.Message; }
         Check("a failed build keeps the infinite world there was", failed.Length > 0 && InfiniteWorldMod.Ready(folder, 100) != null && !Directory.Exists(folder + ".partial"), failed);
+        var kept = new LauncherState();
+        kept.EngineRuntimes = [new EngineRuntime { Id = "m0846g-2b05ed43", SupportedBuildIds = ["good"] }, new EngineRuntime { Id = "new" }];
+        kept.Builds.Add(new GameBuild { Id = "good" });
+        kept.Profiles.Add(new PlayerProfile { Name = "Prueba M0.8.46g", PreferredBuildId = "good", PreferredEngineRuntimeId = "new" });
+        RecoveryInstaller.TryInstall(new LauncherStore(Path.Combine(Path.GetTempPath(), "pvz2pc-recovery-test")), kept, AppContext.BaseDirectory);
+        Check("the old recovery does not come back at every start", kept.Builds.Count == 1 && kept.Profiles.All(p => p.PreferredEngineRuntimeId == "new"), "recovery");
         Check("the infinite world needs engine M0.9.0 and is off by default", InfiniteWorldMod.SupportsEngine("M0.9.0 (build m0900)") && !InfiniteWorldMod.SupportsEngine("M0.8.99") &&
               InfiniteWorldMod.SupportsBuild(game) && !InfiniteWorldMod.SupportsBuild(new GameBuild()) && !new PlayerProfile().InfiniteWorldEnabled, "gate");
         var on = new System.Text.StringBuilder();

@@ -33,6 +33,10 @@ public static class RecoveryInstaller
         string applicationBaseDirectory)
     {
         state.EngineRuntimes ??= [];
+        /* Once means once: with any engine here it must not come back at every start and undo what the player chose
+         * (2026-12-24: it kept adding a second 13.5.2 and setting one profile to M0.8.46). */
+        if (state.EngineRuntimes.Count > 0)
+            return new(false, "");
         EngineRuntime? alreadyRegistered = state.EngineRuntimes.FirstOrDefault(x =>
             string.Equals(x.Id, RuntimeId, StringComparison.Ordinal));
         GameBuild? registeredBuild = alreadyRegistered?.SupportedBuildIds

@@ -2316,3 +2316,5 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
 - NOT done: the five missing PvZ 1 plants, which go first in the prizes, do not exist yet.
 
 - Also in M0.9.0: in the infinite world the plants of the first game met in Los orígenes can be chosen (`guest` lines; never written in the save); first_rules hid them outside its own levels.
+
+- Launcher: the M0.8.46g recovery import ran at every start of a launcher without paquete.json, adding a second 13.5.2 and forcing one profile to that engine. It now does nothing once any engine is registered (test added).
