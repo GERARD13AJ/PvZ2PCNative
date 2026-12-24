@@ -1358,6 +1358,46 @@ foreach (var (label, text, first, second) in new[]
         Directory.Delete(root, true);
     }
 
+    string reportRoot = Path.Combine(Path.GetTempPath(), "pvz2-report-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        string Run(string build, string name, string log)
+        {
+            string run = Path.Combine(reportRoot, "Sessions", "p1", build, "runs", name);
+            Directory.CreateDirectory(run);
+            File.WriteAllText(Path.Combine(run, "runtime.log"), log);
+            File.WriteAllText(Path.Combine(run, "session.json"), "{}");
+            File.WriteAllText(Path.Combine(run, "pp.dat"), "save");
+            return run;
+        }
+        for (int i = 1; i <= 4; i++)
+            Run(i % 2 == 0 ? "a" : "b", $"2026010{i}T000000000Z-x", "partida " + i);
+        string big = Path.Combine(reportRoot, "Sessions", "p1", "a", "runs", "20260104T000000000Z-x", "runtime.log");
+        File.WriteAllText(big, "PRINCIPIO" + new string('x', 40 * 1024 * 1024) + "FINAL");
+        string report;
+        using (new FileStream(big, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite))
+            report = SupportReport.Create(Path.Combine(reportRoot, "Sessions"), "p1", reportRoot, new DateTime(2026, 1, 5), "un PC");
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(report))
+        {
+            string[] names = zip.Entries.Select(x => x.FullName).ToArray();
+            Check("support report has the last three sessions and no saves",
+                  names.Length == 7 && names.Contains("PC.txt") && !names.Any(n => n.Contains("20260101") || n.Contains("pp.dat")), string.Join(", ", names));
+            using var reader = new StreamReader(zip.GetEntry("20260104T000000000Z-x/runtime.log")!.Open());
+            string text = reader.ReadToEnd();
+            Check("support report keeps both ends of a huge log",
+                  text.StartsWith("PRINCIPIO") && text.EndsWith("FINAL") && text.Length < 34 * 1024 * 1024, text.Length + " characters");
+        }
+        string none = "";
+        try { SupportReport.Create(Path.Combine(reportRoot, "Sessions"), "p2", reportRoot, DateTime.Now, ""); }
+        catch (InvalidDataException ex) { none = ex.Message; }
+        Check("support report says when nothing has been played", none.Contains("registro") && Directory.GetFiles(reportRoot).Length == 1, none);
+        Check("support report names the PC", SupportReport.DescribePc().Contains("Procesador: ") && SupportReport.DescribePc().Contains("Memoria: "), "processor and memory");
+    }
+    finally
+    {
+        Directory.Delete(reportRoot, true);
+    }
+
     Check("mummy memory needs engine M0.8.69 or newer",
           MummyMemoryMod.SupportsEngine("M0.8.69 (build m0869)") && MummyMemoryMod.SupportsEngine("0.3.10-alfa | motor M0.8.70") &&
           !MummyMemoryMod.SupportsEngine("M0.8.68") && !MummyMemoryMod.SupportsEngine("0.9.0-launcher | M0.8.64") &&

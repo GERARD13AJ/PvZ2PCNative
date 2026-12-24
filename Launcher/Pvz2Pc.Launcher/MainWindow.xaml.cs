@@ -995,6 +995,34 @@ public partial class MainWindow : Window
         viewer.Show();
     }
 
+    private async void SaveSupportReport_Click(object sender, RoutedEventArgs e)
+    {
+        PlayerProfile? profile = ActiveProfile;
+        if (profile == null)
+            return;
+        SendLogButton.IsEnabled = false;
+        SetStatus("Preparando el registro…");
+        try
+        {
+            string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            string file = await Task.Run(() => SupportReport.Create(_store.SessionsDirectory, profile.Id, desktop, DateTime.Now, SupportReport.DescribePc()));
+            SetStatus("Registro guardado: " + file);
+            System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file}\"");
+            MessageBox.Show(this, "Listo. En el Escritorio está el archivo:\n\n" + Path.GetFileName(file) +
+                "\n\nEnvíalo a quien te ayuda. Lleva tus últimas partidas anotadas y qué PC tienes (también el nombre de tu usuario de Windows, dentro de las rutas). No lleva el juego ni tus guardados.",
+                "Enviar registro", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            SetStatus("No se pudo preparar el registro.");
+            MessageBox.Show(this, ex.Message, "Enviar registro", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        finally
+        {
+            SendLogButton.IsEnabled = true;
+        }
+    }
+
     private async Task CheckForUpdatesInBackgroundAsync()
     {
         if (SuppressStartupDialogs || _startupUpdateCheckStarted)

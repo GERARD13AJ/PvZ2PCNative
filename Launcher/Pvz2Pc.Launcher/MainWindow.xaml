@@ -141,6 +141,12 @@
                                     <TextBlock Text="Buscar nueva versión" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="SendLogButton" Style="{StaticResource TileButton}" Click="SaveSupportReport_Click">
+                                <StackPanel>
+                                    <TextBlock Text="📦  Enviar registro" FontSize="17" FontWeight="SemiBold"/>
+                                    <TextBlock Text="Lo deja listo en el Escritorio" FontSize="11" Foreground="{StaticResource MutedBrush}"/>
+                                </StackPanel>
+                            </Button>
                         </UniformGrid>
                         <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="16" Padding="18,14"
                                 BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
