@@ -2200,8 +2200,21 @@ Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native`; dibujos con `build_last_world.pictures`. `origenes.obb` y los niveles no cambian.
 
 ## M0.8.88 — Plantar en fila, columna y todo el campo, en las casillas correctas — 2026-12-24
-Construido; **pendiente de entregar (el juego estaba abierto) y de que lo pruebe el usuario**. No se ha publicado nada.
+Entregado el 2026-12-24 a las 11:29 en PROBAR_GRIETA y PRUEBAS. **El usuario confirma que plantar en horizontal, vertical y todo el campo va bien** y que le gusta la isla con cadenas. Los nutrientes por zonas los ha probado solo en parte.
 - Fallo visto por el usuario en Egipto, día 11: con «todo el campo» los girasoles salían sobre lápidas y el resto quedaba vacío. También afectaba a horizontal y vertical, desde M0.8.86.
 - Causa: 0xcc9df8 devuelve 1 cuando se puede plantar (`clz` del veredicto) y el motor lo leía como 0. Se saltaba las casillas buenas y plantaba en las prohibidas.
 - Arreglo en `level_tools.cpp`: se planta solo si contesta 1. Los nutrientes ya leían bien sus dos preguntas (0x1bdf4e0 y 0x1bdee30), igual que el juego en 0x105df00 y 0x105e1c8.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native`.
+
+## Launcher 0.3.13 — Enviar registro, y publicación en GitHub — 2026-12-24
+Publicado como pre-release `v0.3.13-alfa` con el sí del usuario (motor M0.8.88, EXE `66f855224af14f35`; solo cambia el texto de versión respecto al entregado `8ec6b01d8d27197e`).
+- `SupportReport.cs` y botón «Enviar registro»: deja en el Escritorio un zip con los registros de las 3 últimas partidas y los datos del PC. Sin juego ni guardados.
+- El juego no se ha abierto con este paquete público limpio.
+- Después de publicar se corrigió la nota: el botón de actualizar solo sirve desde 0.3.7.
+
+## Launcher 0.3.14 — El botón de actualizar rechazaba lo que descargaba — 2026-12-24
+Construido y probado en carpetas aparte; **sin publicar, pendiente del sí del usuario**.
+- Fallo: `DownloadAndVerifyInstallerAsync` guardaba la descarga como `….exe.part` y `UpdatePayloadInspector.TryInspect` rechaza todo lo que no acabe en `.exe`. Afecta al código de 0.3.8 a 0.3.13; visto de verdad en 0.3.10. La 0.3.7 no lleva esa comprobación y sí se actualiza.
+- Arreglo en `GitHubUpdater.cs`: el nombre provisional acaba en `.part.exe`.
+- Prueba nueva con un instalador real: `PVZ2_TEST_INSTALLER=<instalador>` antes de `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release`. Obligatoria antes de cada publicación.
+- Las versiones ya instaladas de 0.3.8 a 0.3.13 no se pueden arreglar desde fuera: hay que ejecutar el instalador con doble clic sobre la misma carpeta.

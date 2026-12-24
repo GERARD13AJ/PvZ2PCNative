@@ -2095,4 +2095,17 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Motor x64 Release | PASS | código 0; EXE SHA-256 empieza por `8ec6b01d8d27197e` |
 | `--controls-selftest` / `--worldkeys-selftest` | PASS | 24 y 21 comprobaciones, 0 fallos |
 | Instrucciones de los ganchos | PASS | 247 palabras, 0 distintas |
-| Plantar por zonas dentro del juego | NOT TESTED | lo prueba el usuario |
+| Plantar por zonas dentro del juego | PASS | probado por el usuario el 2026-12-24; nutrientes por zonas, solo en parte |
+
+## Launcher 0.3.13 y 0.3.14 — 2026-12-24
+| Check | Result | Evidence |
+|---|---|---|
+| Autopruebas del motor reconstruido | PASS | controles 24, World Keys 21, 247 palabras y 0 distintas |
+| Instalador 0.3.13 de cero, sobre 0.3.7 y sobre 0.3.10 | PASS | código 0, 29 archivos con su SHA-256, `Datos` conservado |
+| 0.3.7 → 0.3.13 con el botón, desde la publicación real | PASS | launcher, motor y `paquete.json` nuevos, `Datos` conservado |
+| 0.3.10 → 0.3.13 con el botón | FAIL | «El archivo no es un ejecutable (.exe)»; la versión anterior queda intacta |
+| Descarga completa de un instalador real, código anterior | FAIL | el mismo mensaje, reproducido en la prueba nueva |
+| Pruebas del launcher 0.3.14 con su instalador real | PASS | 208 PASS, 0 FAIL |
+| Instalador 0.3.14 de cero, sobre 0.3.13 y sobre 0.3.10 | PASS | código 0, 29 archivos con su SHA-256, `Datos` conservado |
+| Actualizar con el botón desde 0.3.14 a una versión posterior real | NOT TESTED | no existe todavía una versión posterior publicada |
+| Abrir el juego con el paquete público limpio | NOT TESTED | lo prueba el usuario |
