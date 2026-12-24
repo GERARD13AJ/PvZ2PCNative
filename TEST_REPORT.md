@@ -2160,3 +2160,5 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
   differences are addresses (17085 instructions, 0 of another kind).
 - controls selftest PASS 24/0, worldkeys selftest PASS 21/0, code fingerprints 137 words and 55 hooks, 0 different,
   packed builder `--infinite` rc 0 and data check INF OK.
+
+- Installer of M0.8.99: `Instalar_PvZ2PCNative_0.3.15-alfa.exe` sha256 `b6a88391b8a2bf4e976131fa94fb3623024c0de84433d1fb6cfd69872c879fe7`; launcher and installer tests 245 PASS, rc 0; installed in an isolated folder, rc 0. Unpublished, not installed for the user (their launcher was open).
