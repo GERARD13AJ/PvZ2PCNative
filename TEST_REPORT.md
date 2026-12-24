@@ -2132,3 +2132,6 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Cartel con nombre y versión, y un instalador real con la versión estropeada | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` con `PVZ2_TEST_INSTALLER`: 239 PASS, 0 FAIL; cartel revisado a ojo |
 | Botón de actualizar 0.3.14 → 0.3.15 desde GitHub | NOT TESTED | solo se puede probar cuando 0.3.15 esté publicada |
 | Instalador 0.3.15 final (sha `4c4e4576…`): pruebas, instalación aislada y encima de 0.3.14 | PASS | 239 PASS, 0 FAIL; código 0; `Datos` idéntico; programa idéntico al paquete |
+| Datos de Los orígenes (M0.8.89): 40 plantas con hoja de niveles, nombre, textos y fondo en seis idiomas | PASS | comprobado leyendo los archivos generados; el constructor empaquetado da lo mismo que el de Python |
+| Reparto de Mummy Memory: 20 000 partidas simuladas de cada nivel | PASS | `pvz2native_mummy_cards_tests`: ninguna carta sin pareja (54, 74 y 108 cartas) |
+| Jugar el tejado, ver fichas, fondos y mapa nuevos; Mummy Memory hasta el final | NOT TESTED | construido, espera la prueba del usuario |

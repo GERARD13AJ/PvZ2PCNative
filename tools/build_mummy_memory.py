@@ -36,7 +36,7 @@ LEVELS = {
         "title": "[EGYPT_CHALLENGE_MINIGAME_A_NAME]",
         "tutorial": True,
         "card_types": 3,
-        # The game's tutorial adds 7 cards of its own (3 + 4), so these waves must hold an
+        # The game's tutorial adds 9 cards of its own (3 + 6), so these waves must hold an
         # odd number of cards or the last one has no partner and the level cannot be won.
         "waves": [[ONE], [ONE, ONE], [TWO], [ONE, ONE, TWO], [TWO, TWO], [ONE, TWO, TWO, ONE]],
     },
@@ -55,9 +55,10 @@ LEVELS = {
 }
 
 # Cards of each camel, read from the 13.5.2 minigame module (0x955a28, 0x955a4c). Day 7 was won
-# with 52: 7 of the tutorial and these.
+# with these and the nine of the tutorial (3 + 6).
 CARDS = {ONE: 3, TWO: 4, MANY: 6}
-TUTORIAL_CARDS = 7
+TUTORIAL_CARDS = 9
+ENGINE = {3: 45, 4: 74, 5: 108}  # cards of the waves by symbols: pvz2_mummy_cards_total in mummy_cards.cpp
 
 
 def cards(spec: dict) -> int:
@@ -67,6 +68,8 @@ def cards(spec: dict) -> int:
 for _name, _spec in LEVELS.items():
     if cards(_spec) % 2:
         raise ValueError(f"{_name}: {cards(_spec)} cards; the last one has no partner and the level cannot be won")
+    if cards(_spec) - (TUTORIAL_CARDS if _spec["tutorial"] else 0) != ENGINE[_spec["card_types"]]:
+        raise ValueError(f"{_name}: the engine counts on other cards")
 
 KEEP_HEADER = ("Description", "FirstRewardParam", "FirstRewardType", "FirstOutroNarrative",
                "LevelNumber", "Loot", "GameFeaturesToUnlock", "NormalPresentTable",

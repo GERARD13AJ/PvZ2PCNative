@@ -37,8 +37,11 @@ import rton_dump  # noqa: E402
 import rton_write  # noqa: E402
 import last_world_levels as V  # noqa: E402
 import last_world_boss_anim  # noqa: E402
+import last_world_almanac as almanac  # noqa: E402
+import last_world_cards as cards  # noqa: E402
 import last_world_lawns  # noqa: E402
 import last_world_lock  # noqa: E402
+import last_world_map  # noqa: E402
 import last_world_mowers as mowers  # noqa: E402
 import last_world_text as words  # noqa: E402
 import minigames  # noqa: E402
@@ -83,6 +86,18 @@ RULES = {
          "DieAfterExplode": True, **near} for near in ({}, {"TriggerType": "rect", "RectTriggerRange": {"mX": -96, "mY": -114, "mWidth": 187, "mHeight": 223}})]},
     "doomshroom": {"Cost": 125, "PacketCooldown": 50.0, "Actions": [{"Type": "explode", "ExplodeType": "radius", "ExplodeRadius": 3.6, "Burns": True,
                    "Damage": 1800.0, "TriggerType": "instant", "CooldownTimeMin": 1.0, "CooldownTimeMax": 1.0}]},
+    # For coins and nothing else; a dozen of them at once with Plant Food.
+    "marigold": {"Cost": 50, "PacketCooldown": 30.0, "PlantFoodCoinsToSpawn": 12},
+}
+# The sheet of levels of the plants whose own would not do. Without one, or with the marigold's, that says it
+# has no levels, the game leaves the plant out of the choice before a level and says nothing: no pot, no roof.
+# plant: (sheet it starts from, its numbers for the ten levels)
+STEPS = lambda first, last: [round(first + (last - first) * i / 9, 1) for i in range(10)]  # noqa: E731
+SHEETS = {
+    "flowerpot": ("lilypad", {}),
+    "iceshroom": ("icebloom", {"Cost": [75] * 10, "PacketCooldown": STEPS(50, 32), "ActionFreezeDuration": STEPS(5, 8), "ActionChillDuration": STEPS(20, 26), "ActionDamage": [20] * 10}),
+    "doomshroom": ("cherry_bomb", {"Cost": [125] * 10, "PacketCooldown": STEPS(50, 32)}),
+    "marigold": ("cherry_bomb", {"Cost": [50] * 10, "PacketCooldown": STEPS(30, 20), "ActionDamage": None}),
 }
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
@@ -202,6 +217,7 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         cell.paste(black, (0, 0))
         cell.save(folder / f"chile_{q}.png")
         lines.append(f"rgba {zlib.crc32(data):08x} {aw} {ah} {x} {y} chile_{q}.png")
+    lines += cards.pictures(obb, pak, folder)
     (folder / "patches.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     # Levels with a lawn of the first game: the engine brings the camera closer in them.
     fog = pak.image("images/fog.jpg")
@@ -237,6 +253,9 @@ def world_map(obb: Obb) -> tuple[dict, dict]:
     inside["uid"] = "2.0.0e13e13a"
     d = inside["objdata"]
     where = {e["m_name"]: e["m_position"] for e in d["m_eventList"]}
+    boss = where[f"modern_level_{V.BOSS}"]
+    pieces, stops, zone = last_world_map.route(d["m_mapPieces"], {"x": boss["x"] + 200.0, "y": boss["y"]})  # his castle is wide, to the left of the place
+    d["m_mapPieces"] = pieces
     d.update(m_worldName=V.WORLD, m_worldId=13, m_resGroupID=12, m_eventList=[])
 
     def node(name: str, file: str, at: dict, after: str | None, text: str, kind: str) -> None:
@@ -251,12 +270,8 @@ def world_map(obb: Obb) -> tuple[dict, dict]:
 
     for day, file in enumerate(V.FILE, 1):
         kind = "boss" if day == V.BOSS else "miniboss" if day == V.MINI else "minigame" if day in V.BELT else "normal"
-        at = dict(where[f"modern_level_{day}"])
-        if kind == "boss":
-            at["x"] += 200.0                       # his castle is wide, to the left of the place
-        node(f"{V.WORLD}_level_{day}", file, at, f"{V.WORLD}_level_{day - 1}" if day > 1 else None, str(day), kind)
-    at = where[f"modern_level_{V.MINI}"]
-    node(f"{V.WORLD}_level_danger_room", V.ENDLESS, {"x": at["x"] + 174.0, "y": at["y"] - 195.0}, f"{V.WORLD}_level_{V.MINI}", "10013", "endless")
+        node(f"{V.WORLD}_level_{day}", file, stops[day], f"{V.WORLD}_level_{day - 1}" if day > 1 else None, str(day), kind)
+    node(f"{V.WORLD}_level_danger_room", V.ENDLESS, zone, f"{V.WORLD}_level_{V.MINI}", "10013", "endless")
     data["objects"].append(inside)
     return worlds, data
 
@@ -312,14 +327,20 @@ def cast(obb: Obb) -> dict[str, dict]:
         old = at["planttypes"][like]["objdata"]
         # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
         add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"]],
-            PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial")
+            PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial", AlmanacBackdropName=cards.backdrop(kind))
         out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
             sheet = f"Classic{kind.title()}Default"
             add("plantproperties", old["Properties"][5:].split("@")[0], sheet, **RULES[kind])
             out["planttypes"]["objects"][-1]["objdata"]["Properties"] = f"RTID({sheet}@PlantProperties)"
-        if like == kind and kind in at["plantlevels"]:     # the others keep their own cost and strength
-            add("plantlevels", like, name)
+        source, numbers = SHEETS.get(kind, (kind, {}))
+        add("plantlevels", source, name, TypeName=name)
+        sheet = out["plantlevels"]["objects"][-1]["objdata"]
+        if numbers:
+            kept = [s for s in sheet["FloatStats"] if numbers.get(s.get("Type", s["Name"]), 0) is not None]
+            sheet["FloatStats"] = [{**s, "Values": numbers.get(s.get("Type", s["Name"]), s["Values"])} for s in kept]
+        if sheet.get("UsesLeveling") is False or not sheet["FloatStats"]:
+            raise ValueError(f"{name}: without levels the game never offers it")
     return out
 
 
@@ -348,6 +369,7 @@ def main() -> int:
     rift = obb.data("worldmaplist_utility")
     rift["objects"][0]["objdata"]["MapList"] = []  # the closed rift gives its place to the open one
     files["worldmaplist_utility"] = rift
+    from last_world_cast import LIKE
     from last_world_package import PLANT_GROUP
     for language in words.WORDS:
         strings = obb.data(f"lawnstrings-{language}")
@@ -356,6 +378,7 @@ def main() -> int:
         texts = words.words(language, V.WORLD, V.LEVELS)
         texts |= {f"ZOMBIE_{name.upper()}": own[language] if own else present[f"ZOMBIE_{like.upper()}"] for name, (like, _, own) in CAST.items()}
         texts |= {f"CLASSIC_{kind.upper()}": words.PLANTS.get(kind, {}).get(language) or present.get(kind.upper(), kind) for kind in PLANT_GROUP}
+        texts |= almanac.words(language, present, LIKE, {name: like for name, (like, _, _) in CAST.items()})
         texts["ADVICE_CLASSIC_NEEDS_POT"] = words.NEEDS_POT[language]
         texts |= minigames.words(language)
         for name, text in texts.items():

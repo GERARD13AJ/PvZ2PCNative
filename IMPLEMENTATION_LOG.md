@@ -2245,3 +2245,14 @@ Prioridad 1 del usuario: que cualquiera pueda usar el mundo del primer juego con
 - Fallo corregido: la página no se enteraba al cambiar de versión en la Biblioteca, y decía «Solo existe para la 13.5.2» aunque estuviera elegida (leía `IsEnabled`, que también es falso cuando está apagado algo de alrededor).
 - Ayuda de desarrollo: `--captura <png> --pestana <nombre> --alto <píxeles>` para ver una página larga entera.
 - Cartel de archivo no verificado (petición del usuario): muestra siempre el nombre completo del archivo y la versión que dice ser; avisa si el nombre y el interior dicen versiones distintas, o si es la misma ya instalada. Un instalador cuya versión no se reconoce ya no se rechaza al elegirlo a mano: sale el cartel. La descarga automática lo sigue rechazando.
+
+## Motor M0.8.89 y Los orígenes, segunda parte (sin publicar) — 2026-12-24
+Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
+- Maceta, seta congelada, petaseta y margarita no se ofrecían nunca al elegir plantas: no tenían hoja de niveles (la margarita la tenía con `UsesLeveling: false`). `SHEETS` en `build_last_world.py` se la da. Prueba de la causa: «invalid plant stats for plant classic_flowerpot» en el registro del usuario.
+- `last_world_almanac.py`: textos propios de las 40 plantas en seis idiomas. Lo que hace cada una se toma del propio juego, salvo las cuatro que aquí son distintas.
+- `last_world_cards.py`: fondos del almanaque del primer juego (día, noche, piscina, niebla, tejado) en sitio libre de los atlas. Antes el fondo era `TUTORIAL`, una imagen que no existe: la cruz.
+- `last_world_map.py`: camino propio; el anterior era el de Modern Day, copiado.
+- Dificultad: los puntos de cada oleada suben desde el día 8, hasta un 50 % más el día 31. La margarita llega el día 17, cuesta 50 y sus nutrientes dan 12 monedas.
+- Mummy Memory: `mummy_cards.cpp`, en el final del reparto (0x955198), cuenta las cartas del nivel y reparte las sueltas al final. El parche `mummy_memory_tutorial` (0x955550) hace que el tutorial del día 7 salga siempre: sin sus 9 cartas el total es impar. La causa exacta del desajuste en el juego no está demostrada.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native`; constructor con PyInstaller 6.22.2.
+- Propuesta de nutrientes, mundo infinito y plantas nuevas: `REGISTROS DE PROJECTO/NUTRIENTES_ORIGENES_2026-12-24.md`. Sin hacer.

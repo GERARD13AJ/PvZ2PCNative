@@ -62,6 +62,12 @@ const Word kMummyPlacement1352[] = {
     {0x954ff0, 0xe12fff33, 0xeb158b4b}, /* blx r3           -> bl 0xeb7d24         */
 };
 
+/* The tutorial of day 7 deals nine cards and the waves forty-five: without it one card has
+ * no partner. The game leaves it out when it has been seen; here it always comes. */
+const Word kMummyTutorial1352[] = {
+    {0x955550, 0x0a000004, 0xea000004}, /* beq 0x955568 -> b 0x955568              */
+};
+
 template <unsigned N>
 bool apply(pvz2_elf_image_t *img, const char *name, const Word (&words)[N]) {
     std::uint8_t *base = static_cast<std::uint8_t *>(img->mem) + img->so_base;
@@ -92,6 +98,7 @@ void game_apply_patches(pvz2_elf_image_t *img) {
     if (is1352 && pvz2_config()->hotpackage_overlay_dir[0] != '\0') {
         apply(img, "mummy_memory_touch_init", kMummyTouchInit1352);
         apply(img, "mummy_memory_placement", kMummyPlacement1352);
+        apply(img, "mummy_memory_tutorial", kMummyTutorial1352);
     } else
         std::printf("pvz2: [patch] no executable patches needed\n");
     std::printf("pvz2: [patch] purchase and receipt verification remain untouched\n");

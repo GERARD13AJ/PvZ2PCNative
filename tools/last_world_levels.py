@@ -32,9 +32,9 @@ FOG = {21: 3, 22: 4, 23: 4, 24: 4, 25: 5, 26: 5}  # columns, as in 4-1 to 4-9 of
 # The first game's own order (1-1 to 5-9, two days in one where its 49 rewards do not fit in 32).
 NEW = {1: "peashooter", 2: "sunflower", 3: "cherry_bomb", 4: "wallnut", 5: "potatomine", 6: "snowpea", 7: "chomper repeater",
        8: "puffshroom sunshroom", 9: "fumeshroom", 10: "gravebuster", 11: "hypnoshroom", 12: "scaredyshroom", 13: "iceshroom", 14: "doomshroom",
-       15: "lilypad squash", 16: "threepeater", 17: "tanglekelp", 18: "jalapeno", 19: "spikeweed torchwood", 20: "tallnut",
+       15: "lilypad squash", 16: "threepeater", 17: "tanglekelp marigold", 18: "jalapeno", 19: "spikeweed torchwood", 20: "tallnut",
        21: "seashroom", 22: "cactus", 23: "blover", 24: "splitpea", 25: "starfruit pumpkin", 26: "magnetshroom",
-       27: "flowerpot cabbagepult", 28: "kernelpult", 29: "garlic", 31: "marigold melonpult"}
+       27: "flowerpot cabbagepult", 28: "kernelpult", 29: "garlic", 31: "melonpult"}
 FROM = {"c": 3, "b": 5, "d": 9, "n": 11, "f": 13, "i": 17, "G": 23}      # first day of each zombie
 COST = {"z": 1, "c": 2, "b": 4, "d": 4, "n": 3, "f": 7, "i": 1, "G": 16}
 ZOMBIE = {"z": "classic", "c": "classic_cone", "b": "classic_bucket", "d": "classic_door", "n": "classic_newspaper", "f": "classic_football",
@@ -81,7 +81,8 @@ def waves(day: int) -> list[str]:
     count = max(every * 2, count // every * every)
     out = []
     for w in range(1, count + 1):
-        points = 1 + (w - 1) * (0.55 + day * 0.075)
+        # Harder than a copy of the first game would be (the user, 2026-12-24): the same first week, and up to half as much again at the end.
+        points = 1 + (w - 1) * (0.55 + day * 0.075) * (1 + 0.5 * max(0, day - 7) / 24)
         flag = w % every == 0
         points = points * 1.7 + 2 if flag else points
         wave = "F" if flag else ""

@@ -55,6 +55,14 @@ if(PVZ2NATIVE_BUILD_DIAGNOSTIC_TESTS)
         NAME pvz2native_event_log_tests
         COMMAND pvz2native_event_log_tests "${CMAKE_CURRENT_BINARY_DIR}/event-log-test-output"
     )
+    add_executable(pvz2native_mummy_cards_tests tests/mummy_cards_tests.cpp src/mods/mummy_cards.cpp)
+    target_include_directories(pvz2native_mummy_cards_tests PRIVATE include/)
+    target_compile_definitions(pvz2native_mummy_cards_tests PRIVATE PVZ2_MUMMY_CARDS_TESTING)
+    set_target_properties(pvz2native_mummy_cards_tests PROPERTIES
+        CXX_STANDARD 20
+        CXX_STANDARD_REQUIRED ON
+    )
+    add_test(NAME pvz2native_mummy_cards_tests COMMAND pvz2native_mummy_cards_tests)
     if(WIN32)
         add_executable(pvz2native_crash_handler_tests
             tests/crash_handler_tests.cpp

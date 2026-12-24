@@ -1,0 +1,331 @@
+"""What the almanac says about the plants of LOS ORÍGENES, in the six languages the game ships.
+
+All of these lines are ours: plants of the first game that already lived through the second one.
+A plant that does the same as in PvZ 2 keeps the game's own explanation of what it does; the
+ones that changed have theirs in CHANGED.
+"""
+from __future__ import annotations
+
+LANGUAGES = ("es-es", "en-us", "fr-fr", "de-de", "it-it", "pt-br")
+FLAVOR = {
+    "peashooter": (
+        "¿What? ¿Esto es un déjà vu? Lanzaguisantes juraría que ya defendió este jardín. \"Fui a Egipto, al Oeste y al futuro\", dice, \"y resulta que lo peligroso era volver a casa\".",
+        "Wait, is this déjà vu? Peashooter could swear he has defended this lawn before. \"I went to Egypt, the West and the future,\" he says, \"and the dangerous part was coming home.\"",
+        "Attendez, c'est du déjà-vu ? Pisto-pois jurerait avoir déjà défendu ce jardin. « J'ai fait l'Égypte, le Far West et le futur, et le plus dangereux, c'était de rentrer à la maison. »",
+        "Moment, ist das ein Déjà-vu? Die Erbsenkanone könnte schwören, diesen Rasen schon verteidigt zu haben. „Ägypten, Wilder Westen, Zukunft ... und gefährlich wurde es erst zu Hause.“",
+        "Aspetta, è un déjà vu? Sparasemi giurerebbe di aver già difeso questo giardino. \"Sono stato in Egitto, nel West e nel futuro, e il pericolo era tornare a casa.\"",
+        "Peraí, isso é um déjà vu? O Disparervilha jura que já defendeu este jardim. \"Fui ao Egito, ao Velho Oeste e ao futuro, e o perigoso era voltar pra casa.\""),
+    "sunflower": (
+        "Girasol volvió a su primera maceta y todo le pareció más pequeño. Sigue bailando la misma canción. En el futuro le enseñaron pasos nuevos, pero aquí nadie los entiende.",
+        "Sunflower came back to her first flower bed and everything looked smaller. She still sways to the same song. She learned new moves in the future, but nobody here gets them.",
+        "Tournesol a retrouvé son premier parterre, et tout lui a paru plus petit. Elle danse toujours sur la même chanson. Le futur lui a appris de nouveaux pas, mais ici personne ne les comprend.",
+        "Die Sonnenblume kam in ihr erstes Beet zurück, und alles wirkte kleiner. Sie wippt noch zum selben Lied. In der Zukunft lernte sie neue Schritte, aber hier versteht sie keiner.",
+        "Girasole è tornata nella sua prima aiuola e tutto le è sembrato più piccolo. Balla ancora la stessa canzone. Nel futuro ha imparato passi nuovi, ma qui non li capisce nessuno.",
+        "A Girassol voltou ao seu primeiro canteiro e tudo pareceu menor. Ainda dança a mesma música. No futuro aprendeu passos novos, mas aqui ninguém entende."),
+    "cherry_bomb": (
+        "\"¿Volvemos a explotar?\", pregunta una. \"Llevamos años explotando\", dice la otra. Las cerezas han reventado en once épocas distintas y siguen discutiendo quién enciende la mecha.",
+        "\"Shall we explode again?\" says one. \"We've been exploding for years,\" says the other. The cherries have blown up in eleven different eras and still argue over who lights the fuse.",
+        "« On explose encore ? » dit l'une. « Ça fait des années qu'on explose », répond l'autre. Onze époques plus tard, les cerises se disputent toujours pour allumer la mèche.",
+        "„Explodieren wir wieder?“, fragt die eine. „Das machen wir seit Jahren“, sagt die andere. Nach elf Epochen streiten die Kirschen noch immer, wer die Lunte anzündet.",
+        "\"Esplodiamo ancora?\" chiede una. \"Sono anni che esplodiamo\", risponde l'altra. Dopo undici epoche le ciliegie litigano ancora su chi accende la miccia.",
+        "\"Vamos explodir de novo?\", pergunta uma. \"Faz anos que explodimos\", diz a outra. Depois de onze épocas, as cerejas ainda discutem quem acende o pavio."),
+    "wallnut": (
+        "Nuez conoció a los zombis de medio mundo y todos hacían lo mismo: morderla. \"Al menos estos ya me caían bien\", dice. Guarda una marca de diente como recuerdo.",
+        "Wall-nut has met zombies from all over history, and they all did the same thing: bite. \"At least I already liked these ones,\" he says. He keeps one tooth mark as a souvenir.",
+        "Noix a rencontré des zombies de toute l'histoire, et tous faisaient pareil : mordre. « Au moins, ceux-là, je les connaissais », dit-il. Il garde une trace de dent en souvenir.",
+        "Die Walnuss traf Zombies aus allen Zeiten, und alle taten dasselbe: beißen. „Die hier mochte ich wenigstens schon“, sagt sie. Einen Zahnabdruck behält sie als Andenken.",
+        "Noce ha incontrato zombi di ogni epoca, e tutti facevano la stessa cosa: mordere. \"Almeno questi mi stavano già simpatici\", dice. Conserva il segno di un dente come ricordo.",
+        "A Noz conheceu zumbis de toda a história, e todos faziam o mesmo: morder. \"Pelo menos destes eu já gostava\", diz. Guarda uma marca de dente de lembrança."),
+    "potatomine": (
+        "Papapum tarda quince segundos en armarse y cinco años en contar su viaje. \"Estuve enterrada en Egipto\", empieza. Nadie se queda hasta el final. Por lo de la explosión.",
+        "Potato Mine takes a while to arm and even longer to tell you about the trip. \"I was buried in Egypt,\" it begins. Nobody stays for the end. Because of the explosion.",
+        "Patate Mine met du temps à s'armer, et encore plus à raconter son voyage. « J'étais enterrée en Égypte... » Personne ne reste jusqu'au bout. À cause de l'explosion.",
+        "Die Kartoffelmine braucht lange zum Scharfmachen und noch länger, um von der Reise zu erzählen. „Ich lag in Ägypten vergraben ...“ Bis zum Ende bleibt keiner. Wegen der Explosion.",
+        "Patata Mina ci mette un po' ad armarsi, e ancora di più a raccontare il viaggio. \"Ero sepolta in Egitto...\" Nessuno resta fino alla fine. Per via dell'esplosione.",
+        "A Batata-mina demora para armar e mais ainda para contar a viagem. \"Fiquei enterrada no Egito...\" Ninguém fica até o fim. Por causa da explosão."),
+    "snowpea": (
+        "Hielaguisantes se fue de vacaciones a las Cuevas Heladas y pasó calor. Ha vuelto a casa a enfriar lo de siempre, que es lo que de verdad le llena.",
+        "Snow Pea went on holiday to an ice age and found it a bit warm. He is back home chilling the usual crowd, which is what truly fulfills him.",
+        "Pois sibérien est parti en vacances à l'ère glaciaire et a trouvé ça un peu tiède. Il est rentré refroidir les habitués : c'est sa vraie vocation.",
+        "Die Schnee-Erbse machte Urlaub in der Eiszeit und fand es etwas warm. Nun kühlt sie zu Hause wieder die üblichen Gäste. Das erfüllt sie wirklich.",
+        "Sparasemi gelato è andato in vacanza nell'era glaciale e l'ha trovata tiepida. È tornato a casa a raffreddare i soliti noti, la cosa che lo appaga davvero.",
+        "A Ervilha de Neve passou férias na era do gelo e achou meio quente. Voltou para casa para esfriar os de sempre, que é o que a realiza."),
+    "repeater": (
+        "Repetidora vuelve a estar aquí. Repetidora vuelve a estar aquí. Perdón, es que lo cuenta todo dos veces, y con el viaje en el tiempo ya van cuatro.",
+        "Repeater is back. Repeater is back. Sorry, he says everything twice, and with time travel that makes four.",
+        "Pisto-pois double est de retour. Pisto-pois double est de retour. Pardon, il dit tout deux fois, et avec le voyage dans le temps, ça fait quatre.",
+        "Der Doppelschütze ist zurück. Der Doppelschütze ist zurück. Verzeihung, er sagt alles zweimal, und mit Zeitreise sind es vier.",
+        "Ripetitore è tornato. Ripetitore è tornato. Scusate, dice tutto due volte, e con i viaggi nel tempo fanno quattro.",
+        "O Repetidor voltou. O Repetidor voltou. Desculpe, ele diz tudo duas vezes, e com a viagem no tempo já são quatro."),
+    "chomper": (
+        "Planta carnívora se comió a un pirata, a un vaquero y a medio robot. \"Lo de casa sabe mejor\", asegura. Tarda en decirlo: está masticando.",
+        "Chomper has eaten a pirate, a cowboy and half a robot. \"Home cooking is better,\" he insists. It takes him a while to say it: he is chewing.",
+        "Carnivore a mangé un pirate, un cow-boy et la moitié d'un robot. « Rien ne vaut la cuisine maison », affirme-t-elle. Ça prend du temps : elle mâche.",
+        "Der Mampfer fraß einen Piraten, einen Cowboy und einen halben Roboter. „Zu Hause schmeckt's am besten“, meint er. Das dauert etwas: Er kaut noch.",
+        "Masticatutto ha mangiato un pirata, un cowboy e mezzo robot. \"La cucina di casa è meglio\", assicura. Ci mette un po' a dirlo: sta masticando.",
+        "A Carnívora comeu um pirata, um caubói e meio robô. \"Comida de casa é melhor\", garante. Demora para dizer: está mastigando."),
+    "puffshroom": (
+        "Sigue siendo gratis. En la Edad Media intentó cobrar entrada y se rieron de su sombrero. Aquí nadie se ríe: es la primera en llegar a todas las noches.",
+        "Still free. He tried charging admission in the Dark Ages and they laughed at his cap. Nobody laughs here: he is always the first to show up at night.",
+        "Toujours gratuit. Au Moyen Âge, il a voulu faire payer l'entrée et on a ri de son chapeau. Ici personne ne rit : il est toujours le premier arrivé la nuit.",
+        "Immer noch gratis. Im Mittelalter wollte er Eintritt nehmen, da lachten alle über seinen Hut. Hier lacht keiner: Nachts ist er stets als Erster da.",
+        "È ancora gratis. Nel Medioevo ha provato a far pagare l'ingresso e hanno riso del suo cappello. Qui non ride nessuno: di notte è sempre il primo.",
+        "Continua grátis. Na Idade Média tentou cobrar entrada e riram do chapéu dele. Aqui ninguém ri: à noite é sempre o primeiro a chegar."),
+    "sunshroom": (
+        "Seta solar descubrió la Edad Media y pensó: \"¡Otra vez de noche!\". Volvió al jardín de siempre y pensó lo mismo. Está creciendo, no le metáis prisa.",
+        "Sun-shroom got to the Dark Ages and thought, \"Night again!\" She came back to the old lawn and thought exactly the same. She is growing, don't rush her.",
+        "Champi-soleil est arrivé au Moyen Âge : « Encore la nuit ! » De retour au vieux jardin, il s'est dit la même chose. Il grandit, ne le pressez pas.",
+        "Der Sonnenpilz kam ins Mittelalter und dachte: „Schon wieder Nacht!“ Zurück im alten Garten dachte er dasselbe. Er wächst noch, nicht drängeln.",
+        "Fungo solare è arrivato nel Medioevo: \"Ancora notte!\" È tornato al vecchio giardino e ha pensato lo stesso. Sta crescendo, non mettetegli fretta.",
+        "O Cogumelo solar chegou à Idade Média: \"Noite de novo!\" Voltou ao velho jardim e pensou o mesmo. Está crescendo, sem pressa."),
+    "fumeshroom": (
+        "Humoseta dejó la banda de los castillos para volver con su grupo de toda la vida. El humo es el mismo. El eco de la mazmorra, dice, no se puede fingir.",
+        "Fume-shroom left the castle gig to rejoin the old band. The fumes are the same. The dungeon echo, he says, you just can't fake.",
+        "Champi-fumée a quitté son groupe du château pour retrouver ses vieux copains. La fumée est la même. L'écho du donjon, dit-il, ça ne s'imite pas.",
+        "Der Rauchpilz verließ die Burgband und kehrte zur alten Truppe zurück. Der Rauch ist derselbe. Den Hall im Kerker, sagt er, kann man nicht nachmachen.",
+        "Fungo fumogeno ha lasciato il gruppo del castello per tornare con la vecchia banda. Il fumo è lo stesso. L'eco della prigione, dice, non si può imitare.",
+        "O Cogumelo-fumaça largou a banda do castelo para voltar ao velho grupo. A fumaça é a mesma. O eco da masmorra, diz ele, não dá para imitar."),
+    "gravebuster": (
+        "En Egipto se comió una pirámide pequeña. O eso cuenta. Las lápidas de aquí le saben a infancia: secas, con un toque de musgo.",
+        "In Egypt he ate a small pyramid. Or so he says. The tombstones here taste like childhood: dry, with a hint of moss.",
+        "En Égypte, il a mangé une petite pyramide. C'est ce qu'il dit. Les tombes d'ici ont un goût d'enfance : sèches, avec une pointe de mousse.",
+        "In Ägypten aß er eine kleine Pyramide. Sagt er. Die Grabsteine hier schmecken nach Kindheit: trocken, mit einem Hauch Moos.",
+        "In Egitto ha mangiato una piccola piramide. Così racconta. Le lapidi di qui sanno d'infanzia: secche, con una punta di muschio.",
+        "No Egito comeu uma pequena pirâmide. É o que ele conta. As lápides daqui têm gosto de infância: secas, com um toque de musgo."),
+    "hypnoshroom": (
+        "\"Vas a olvidar que ya estuviste aquí\", le dijo al jugador. Y funcionó. Por eso todo esto te suena tanto y no sabes por qué.",
+        "\"You will forget you have been here before,\" he told the player. And it worked. That is why all of this feels so familiar and you can't say why.",
+        "« Vous allez oublier que vous êtes déjà venu ici », dit-il un jour au joueur. Ça a marché. Voilà pourquoi tout ceci vous semble si familier.",
+        "„Du wirst vergessen, dass du schon einmal hier warst“, sagte er einst. Es hat geklappt. Darum kommt dir das alles so bekannt vor.",
+        "\"Dimenticherai di essere già stato qui\", disse una volta al giocatore. Ha funzionato. Ecco perché tutto ti sembra così familiare.",
+        "\"Você vai esquecer que já esteve aqui\", disse ele ao jogador. E funcionou. Por isso tudo isto parece tão familiar."),
+    "scaredyshroom": (
+        "Le dijeron que volvía a casa, donde no hay nada que temer. Era mentira. Ahora tiene miedo de los zombis, de los viajes en el tiempo y de la palabra \"nostalgia\".",
+        "They told him he was going home, where there is nothing to fear. It was a lie. Now he is afraid of zombies, time travel and the word \"nostalgia\".",
+        "On lui avait dit qu'il rentrait chez lui, là où il n'y a rien à craindre. C'était faux. Il a maintenant peur des zombies, du temps et du mot « nostalgie ».",
+        "Man sagte ihm, zu Hause gäbe es nichts zu fürchten. Gelogen. Nun fürchtet er Zombies, Zeitreisen und das Wort „Nostalgie“.",
+        "Gli avevano detto che a casa non c'era nulla da temere. Bugia. Ora ha paura degli zombi, dei viaggi nel tempo e della parola \"nostalgia\".",
+        "Disseram que ele voltaria para casa, onde não há o que temer. Mentira. Agora tem medo de zumbis, de viagens no tempo e da palavra \"nostalgia\"."),
+    "iceshroom": (
+        "Aquí todavía congela el jardín entero, como en los viejos tiempos. Frunce el ceño porque alguien le dijo que en otra época pegaba puñetazos. \"No fui yo\", responde. Frío.",
+        "Here he still freezes the whole lawn, like in the good old days. He frowns because someone said that in another era he throws punches. \"Wasn't me,\" he says. Coldly.",
+        "Ici, il gèle encore tout le jardin, comme au bon vieux temps. Il fronce les sourcils : on lui a dit qu'ailleurs il donnait des coups de poing. « Pas moi. » Froidement.",
+        "Hier friert er noch den ganzen Rasen ein, wie in alten Zeiten. Er runzelt die Stirn: In einer anderen Epoche soll er Fäuste schwingen. „Ich nicht“, sagt er. Eiskalt.",
+        "Qui congela ancora tutto il giardino, come ai bei tempi. È accigliato: gli hanno detto che in un'altra epoca tira pugni. \"Non ero io\", risponde. Gelido.",
+        "Aqui ele ainda congela o jardim inteiro, como nos velhos tempos. Franze a testa: disseram que em outra época dá socos. \"Não fui eu\", responde. Frio."),
+    "doomshroom": (
+        "La más bestia del vecindario y lo sabe. \"Yo ya acabé con este jardín una vez\", susurra. El césped todavía se acuerda. El césped tiembla.",
+        "The mightiest thing in the neighborhood, and it knows. \"I ended this lawn once already,\" it whispers. The grass remembers. The grass trembles.",
+        "La plus redoutable du quartier, et elle le sait. « J'ai déjà anéanti ce jardin une fois », murmure-t-elle. Le gazon s'en souvient. Le gazon tremble.",
+        "Das Gewaltigste in der Nachbarschaft, und er weiß es. „Ich habe diesen Rasen schon einmal beendet“, flüstert er. Das Gras erinnert sich. Das Gras zittert.",
+        "Il più potente del vicinato, e lo sa. \"Questo giardino l'ho già finito una volta\", sussurra. L'erba se lo ricorda. L'erba trema.",
+        "O mais poderoso da vizinhança, e sabe disso. \"Eu já acabei com este jardim uma vez\", sussurra. A grama lembra. A grama treme."),
+    "lilypad": (
+        "Después de sostener medio ejército en la Gran Ola, una piscina le parece un spa. No se queja nunca. Bueno, una vez, cuando le pusieron encima una nuez.",
+        "After holding up half an army at the beach, a swimming pool feels like a spa. Lily Pad never complains. Well, once, when they put a Wall-nut on top.",
+        "Après avoir porté une demi-armée à la plage, une piscine lui fait l'effet d'un spa. Nénuphar ne se plaint jamais. Enfin, une fois : on lui avait posé une noix dessus.",
+        "Nach einer halben Armee am Strand fühlt sich der Pool wie ein Spa an. Das Seerosenblatt klagt nie. Gut, einmal, da stand eine Walnuss darauf.",
+        "Dopo aver retto mezzo esercito in spiaggia, una piscina le sembra una spa. Ninfea non si lamenta mai. Beh, una volta, con una noce sopra.",
+        "Depois de sustentar meio exército na praia, uma piscina parece um spa. A Vitória-régia nunca reclama. Bem, uma vez, com uma noz em cima."),
+    "squash": (
+        "Apisonaflor aplastó a un caballero con armadura y dice que crujía mejor que un cono. Los de la vieja escuela, eso sí, tienen más rebote.",
+        "Squash once flattened a knight in full armor and says it had a better crunch than a cone. The old-school ones do have more bounce, though.",
+        "Écrabouilleur a aplati un chevalier en armure : ça croque mieux qu'un cône, dit-il. Mais ceux de la vieille école rebondissent davantage.",
+        "Der Zerquetscher plättete einst einen Ritter in voller Rüstung: Das knirschte besser als jeder Kegel. Die alte Schule federt dafür mehr.",
+        "Schiacciazucca ha spianato un cavaliere in armatura: scricchiolava meglio di un cono, dice. Quelli della vecchia scuola però rimbalzano di più.",
+        "O Esmagador achatou um cavaleiro de armadura e disse que estalava melhor que um cone. Os da velha guarda, porém, quicam mais."),
+    "threepeater": (
+        "Las tres cabezas recuerdan el pasado de forma distinta. Una dice que era mejor, otra que era peor y la tercera que ya han tenido esta conversación.",
+        "The three heads remember the past differently. One says it was better, one says it was worse, and the third says they have had this conversation before.",
+        "Les trois têtes se souviennent différemment du passé. C'était mieux, dit l'une. C'était pire, dit l'autre. On a déjà eu cette discussion, dit la troisième.",
+        "Die drei Köpfe erinnern sich verschieden an früher. Besser, sagt einer. Schlechter, sagt der andere. Das hatten wir schon, sagt der dritte.",
+        "Le tre teste ricordano il passato in modo diverso. Era meglio, dice una. Era peggio, dice l'altra. Ne abbiamo già parlato, dice la terza.",
+        "As três cabeças lembram o passado de jeitos diferentes. Era melhor, diz uma. Era pior, diz outra. Já tivemos esta conversa, diz a terceira."),
+    "tanglekelp": (
+        "Zampalga probó el mar abierto y volvió. \"Demasiada gente\", dice. En la piscina conoce cada baldosa, y cada pie.",
+        "Tangle Kelp tried the open sea and came back. \"Too crowded,\" it says. In the pool it knows every tile, and every foot.",
+        "Algue a essayé la pleine mer, puis elle est rentrée. « Trop de monde. » Dans la piscine, elle connaît chaque carreau, et chaque pied.",
+        "Der Seetang versuchte es im offenen Meer und kam zurück. „Zu voll.“ Im Pool kennt er jede Fliese und jeden Fuß.",
+        "Alga ha provato il mare aperto ed è tornata. \"Troppa gente\", dice. In piscina conosce ogni piastrella, e ogni piede.",
+        "A Alga tentou o mar aberto e voltou. \"Gente demais\", diz. Na piscina conhece cada azulejo, e cada pé."),
+    "jalapeno": (
+        "Oyó que hay un chile negro que mide lo difícil que es un mundo. \"Es primo mío\", presume. Son familia lejana, pero arden igual.",
+        "He heard there is a black chili that marks how hard a world is. \"He's my cousin,\" he brags. Distant family, same temper.",
+        "On lui a parlé d'un piment noir qui mesure la difficulté d'un monde. « C'est mon cousin », se vante-t-il. Famille éloignée, même caractère.",
+        "Er hörte von einer schwarzen Chili, die zeigt, wie schwer eine Welt ist. „Mein Cousin“, prahlt er. Entfernte Verwandte, gleiches Temperament.",
+        "Ha sentito di un peperoncino nero che misura quanto è difficile un mondo. \"È mio cugino\", si vanta. Parenti lontani, stesso caratterino.",
+        "Ouviu falar de uma pimenta negra que mede a dificuldade de um mundo. \"É meu primo\", gaba-se. Parentes distantes, mesmo gênio."),
+    "spikeweed": (
+        "Los barcos pirata tenían el suelo de madera y le daban pena. El césped, en cambio, es de confianza. Pisadlo, pisadlo.",
+        "Pirate ships had wooden decks and he felt bad about scratching them. A lawn, on the other hand, is a lawn. Go on, step on it.",
+        "Les ponts des pirates étaient en bois, il avait peur de les rayer. Une pelouse, au moins, c'est une pelouse. Allez-y, marchez dessus.",
+        "Piratenschiffe hatten Holzdecks, die wollte er nicht zerkratzen. Rasen ist dagegen Rasen. Nur zu, tretet drauf.",
+        "Le navi pirata avevano il ponte di legno e gli spiaceva graffiarlo. Un prato, invece, è un prato. Prego, calpestatelo.",
+        "Navios piratas tinham convés de madeira, e ele tinha dó de riscar. Já um gramado é um gramado. Podem pisar."),
+    "torchwood": (
+        "Plantorcha lleva encendido desde el primer juego. Nadie sabe quién lo prendió. Él tampoco, y empieza a ser tarde para preguntar.",
+        "Torchwood has been burning since the first game. Nobody knows who lit him. Neither does he, and it is getting late to ask.",
+        "Souche ardente brûle depuis le premier jeu. Personne ne sait qui l'a allumée. Elle non plus, et il se fait tard pour demander.",
+        "Der Fackelstumpf brennt seit dem ersten Spiel. Keiner weiß, wer ihn angezündet hat. Er auch nicht, und langsam ist es zu spät zum Fragen.",
+        "Torciatronco brucia dal primo gioco. Nessuno sa chi lo ha acceso. Nemmeno lui, e ormai è tardi per chiedere.",
+        "O Tocha-tronco arde desde o primeiro jogo. Ninguém sabe quem o acendeu. Nem ele, e já está ficando tarde para perguntar."),
+    "tallnut": (
+        "Fue alta en el Oeste y es alta aquí. Desde arriba ve el jardín de al lado, el tejado y, los días claros, el año que viene.",
+        "Tall-nut was tall in the Wild West and is tall here. From up there he can see next door, the roof and, on clear days, next year.",
+        "Grande noix était grande au Far West, elle l'est ici aussi. De là-haut, elle voit le voisin, le toit et, par temps clair, l'année prochaine.",
+        "Groß im Wilden Westen, groß auch hier. Von oben sieht die Riesennuss den Nachbargarten, das Dach und an klaren Tagen das nächste Jahr.",
+        "Era alta nel West ed è alta qui. Da lassù vede il vicino, il tetto e, nei giorni sereni, l'anno prossimo.",
+        "Era alta no Velho Oeste e é alta aqui. Lá de cima vê o vizinho, o telhado e, em dias claros, o ano que vem."),
+    "seashroom": (
+        "Nunca ha visto el mar. Se lo contó un nenúfar que volvió de vacaciones, y desde entonces enseña una foto de la piscina y dice: \"Más o menos\".",
+        "Never seen the sea. A lily pad came back from holiday and described it, and now Sea-shroom shows people a photo of the pool and says, \"More or less.\"",
+        "Il n'a jamais vu la mer. Un nénuphar la lui a racontée, et depuis il montre une photo de la piscine en disant : « À peu près ça. »",
+        "Er hat das Meer nie gesehen. Ein Seerosenblatt erzählte ihm davon. Seither zeigt er ein Foto vom Pool und sagt: „So ungefähr.“",
+        "Non ha mai visto il mare. Gliel'ha raccontato una ninfea, e da allora mostra una foto della piscina e dice: \"Più o meno.\"",
+        "Nunca viu o mar. Uma vitória-régia contou como era, e agora ele mostra uma foto da piscina e diz: \"Mais ou menos.\""),
+    "cactus": (
+        "Pincha por fuera, blandita por dentro. En el Oeste la confundieron con el decorado. Aquí, por fin, alguien la riega.",
+        "Prickly outside, soft inside. In the Wild West they took her for scenery. Here, at last, somebody waters her.",
+        "Piquante dehors, tendre dedans. Au Far West, on la prenait pour le décor. Ici, enfin, quelqu'un l'arrose.",
+        "Außen stachlig, innen weich. Im Wilden Westen hielt man sie für Kulisse. Hier wird sie endlich gegossen.",
+        "Spinosa fuori, tenera dentro. Nel West la scambiavano per lo sfondo. Qui, finalmente, qualcuno la annaffia.",
+        "Espinhosa por fora, mole por dentro. No Velho Oeste a confundiam com o cenário. Aqui, enfim, alguém a rega."),
+    "blover": (
+        "En el futuro sopló un robot volador hasta el siglo siguiente. Aquí sopla la niebla. \"Es menos épico\", admite, \"pero se ve mejor\".",
+        "In the future he blew a flying robot into the next century. Here he blows away fog. \"Less epic,\" he admits, \"but the view is better.\"",
+        "Dans le futur, il a soufflé un robot volant jusqu'au siècle suivant. Ici, il chasse le brouillard. « Moins épique, mais on y voit mieux. »",
+        "In der Zukunft pustete er einen Flugroboter ins nächste Jahrhundert. Hier pustet er Nebel weg. „Weniger episch, aber bessere Sicht.“",
+        "Nel futuro ha soffiato un robot volante nel secolo dopo. Qui soffia via la nebbia. \"Meno epico, ma si vede meglio.\"",
+        "No futuro soprou um robô voador para o século seguinte. Aqui sopra a neblina. \"Menos épico, mas a vista é melhor.\""),
+    "splitpea": (
+        "Una cabeza mira al futuro y la otra al pasado. Llevan todo el viaje discutiendo hacia dónde está casa. Las dos tenían razón.",
+        "One head looks to the future, the other to the past. They argued the whole trip about which way home was. Both were right.",
+        "Une tête regarde l'avenir, l'autre le passé. Tout le voyage, elles se sont disputées sur la direction de la maison. Elles avaient raison toutes les deux.",
+        "Ein Kopf blickt in die Zukunft, der andere in die Vergangenheit. Die ganze Reise stritten sie, wo zu Hause ist. Beide hatten recht.",
+        "Una testa guarda al futuro, l'altra al passato. Per tutto il viaggio hanno litigato su dove fosse casa. Avevano ragione entrambe.",
+        "Uma cabeça olha para o futuro, a outra para o passado. Discutiram a viagem inteira onde ficava a casa. As duas tinham razão."),
+    "starfruit": (
+        "Conoció a Boomerang y se quedó pensando: \"Lo suyo vuelve. Lo mío se va en cinco direcciones\". Desde entonces mira el cielo por si acaso.",
+        "He met Bloomerang and it got him thinking: \"His come back. Mine leave in five directions.\" He has been watching the sky ever since, just in case.",
+        "Il a rencontré Boomerang et s'est dit : « Les siens reviennent. Les miens partent dans cinq directions. » Depuis, il surveille le ciel, au cas où.",
+        "Sie traf den Bumerang und grübelte: „Seine kommen zurück. Meine fliegen in fünf Richtungen davon.“ Seitdem schaut sie zum Himmel, für alle Fälle.",
+        "Ha conosciuto Boomerang e ci ha pensato su: \"I suoi tornano. I miei partono in cinque direzioni.\" Da allora guarda il cielo, non si sa mai.",
+        "Conheceu o Bumerangue e ficou pensando: \"Os dele voltam. Os meus vão em cinco direções.\" Desde então olha para o céu, por via das dúvidas."),
+    "pumpkin": (
+        "Todos se meten dentro de Calabaza cuando hay lío. En el viaje llevó a tres plantas de polizones y no dijo nada hasta llegar a casa.",
+        "Everyone hides inside Pumpkin when things get rough. On the trip he carried three stowaways and said nothing until they got home.",
+        "Tout le monde se cache dans Citrouille quand ça chauffe. Pendant le voyage, elle a transporté trois passagers clandestins sans rien dire.",
+        "Wenn es brenzlig wird, verstecken sich alle im Kürbis. Auf der Reise hatte er drei blinde Passagiere und schwieg bis nach Hause.",
+        "Tutti si nascondono dentro Zucca quando c'è aria di guai. In viaggio ha portato tre clandestini e non ha detto nulla fino a casa.",
+        "Todos se escondem dentro da Abóbora quando a coisa aperta. Na viagem levou três clandestinos e não disse nada até chegar em casa."),
+    "magnetshroom": (
+        "En la Edad Media se quedó pegada a un castillo durante una semana. Los cubos y los cascos del barrio son más manejables. Y más sinceros.",
+        "In the Dark Ages he was stuck to a castle for a week. Neighborhood buckets and helmets are easier to handle. And more honest.",
+        "Au Moyen Âge, il est resté collé à un château pendant une semaine. Les seaux et les casques du quartier sont plus faciles à vivre. Et plus sincères.",
+        "Im Mittelalter klebte er eine Woche an einer Burg. Eimer und Helme aus der Nachbarschaft sind handlicher. Und ehrlicher.",
+        "Nel Medioevo è rimasto attaccato a un castello per una settimana. I secchi e gli elmetti del quartiere sono più gestibili. E più sinceri.",
+        "Na Idade Média ficou grudado num castelo por uma semana. Os baldes e capacetes do bairro são mais fáceis de lidar. E mais sinceros."),
+    "cabbagepult": (
+        "Lanza coles desde antes de que hubiera estrellas que ganar. \"¿Que ahora se sube de nivel?\", pregunta. \"Yo es que nací sabiendo\".",
+        "He was lobbing cabbages before there was anything to level up. \"You level up now?\" he asks. \"I was born knowing how.\"",
+        "Il lançait des choux bien avant qu'on parle de niveaux. « On monte de niveau, maintenant ? Moi, je suis né en sachant. »",
+        "Er schleuderte Kohl, lange bevor es Stufen gab. „Man steigt jetzt auf?“, fragt er. „Ich konnte das von Geburt an.“",
+        "Lanciava cavoli prima che esistessero i livelli. \"Adesso si sale di livello?\" chiede. \"Io sono nato imparato.\"",
+        "Ele já lançava repolhos antes de existirem níveis. \"Agora sobe de nível?\", pergunta. \"Eu nasci sabendo.\""),
+    "kernelpult": (
+        "En el barco pirata todos querían su mantequilla. En casa también. Lanzamaíz empieza a sospechar que no le quieren por el maíz.",
+        "Everybody on the pirate ship wanted his butter. Everybody at home does too. Kernel-pult is starting to suspect it was never about the corn.",
+        "Sur le bateau pirate, tout le monde voulait son beurre. À la maison aussi. Il commence à croire que ce n'est pas pour le maïs qu'on l'aime.",
+        "Auf dem Piratenschiff wollten alle seine Butter. Zu Hause auch. Langsam ahnt er, dass es nie um den Mais ging.",
+        "Sulla nave pirata volevano tutti il suo burro. A casa pure. Comincia a sospettare che non sia per il mais.",
+        "No navio pirata todos queriam a manteiga dele. Em casa também. Começa a suspeitar que nunca foi pelo milho."),
+    "garlic": (
+        "En los ochenta estuvo de moda. Aquí lo ponen en una esquina, lo muerden una vez y todos se cambian de sitio. \"Esto sí es respeto\", dice.",
+        "He was big in the eighties. Here they put him in a corner, take one bite and everybody changes seats. \"Now that is respect,\" he says.",
+        "Il était à la mode dans les années 80. Ici, on le met dans un coin, on le mord une fois et tout le monde change de place. « Ça, c'est du respect. »",
+        "In den Achtzigern war er angesagt. Hier stellt man ihn in die Ecke, beißt einmal ab, und alle wechseln den Platz. „Das ist Respekt“, sagt er.",
+        "Negli anni Ottanta era di moda. Qui lo mettono in un angolo, un morso e tutti cambiano posto. \"Questo sì che è rispetto\", dice.",
+        "Fez sucesso nos anos oitenta. Aqui o põem num canto, dão uma mordida e todos trocam de lugar. \"Isso sim é respeito\", diz."),
+    "marigold": (
+        "Era la que salía cuando no salía nada. No dispara, no aguanta y no asusta. Eso sí, suelta monedas. Y con Nutrientes... con Nutrientes se jubila medio jardín.",
+        "She was the one you got when you got nothing. She can't shoot, can't block and can't scare anyone. But she drops coins. And with Plant Food... half the lawn can retire.",
+        "C'était celle qu'on obtenait quand on n'obtenait rien. Elle ne tire pas, ne bloque pas, n'effraie personne. Mais elle donne des pièces. Et avec de l'engrais... tout le jardin prend sa retraite.",
+        "Sie war die, die man bekam, wenn man nichts bekam. Sie schießt nicht, hält nichts auf, erschreckt keinen. Aber sie wirft Münzen ab. Und mit Pflanzennahrung geht der halbe Garten in Rente.",
+        "Era quella che usciva quando non usciva niente. Non spara, non resiste, non spaventa. Però lascia monete. E con il Concime... mezzo giardino va in pensione.",
+        "Era a que saía quando não saía nada. Não atira, não aguenta, não assusta. Mas solta moedas. E com Adubo... meio jardim se aposenta."),
+    "melonpult": (
+        "Melonpulta vio un duelo en el Oeste y no entendió por qué los dos disparaban cosas tan pequeñas. Él tira sandías. Asunto resuelto.",
+        "Melon-pult watched a duel in the Wild West and didn't understand why they shot such tiny things. He throws watermelons. Case closed.",
+        "Il a vu un duel au Far West sans comprendre pourquoi ils tiraient des choses si petites. Lui, il lance des pastèques. Affaire classée.",
+        "Er sah ein Duell im Wilden Westen und verstand nicht, warum man so kleine Dinger schießt. Er wirft Wassermelonen. Fall erledigt.",
+        "Ha visto un duello nel West e non ha capito perché sparassero cose così piccole. Lui lancia angurie. Caso chiuso.",
+        "Viu um duelo no Velho Oeste e não entendeu por que atiravam coisas tão pequenas. Ele joga melancias. Caso encerrado."),
+    "wintermelon": (
+        "Se compró en la furgoneta de un vecino con una olla en la cabeza. De aquello hace años, y sigue siendo la mejor inversión del barrio.",
+        "Bought from a neighbor's car by someone with a pot on his head. That was years ago, and it is still the best investment on the block.",
+        "Achetée dans la voiture d'un voisin coiffé d'une casserole. C'était il y a des années, et ça reste le meilleur placement du quartier.",
+        "Gekauft aus dem Auto eines Nachbarn mit einem Topf auf dem Kopf. Das ist Jahre her und immer noch die beste Investition der Straße.",
+        "Comprata dalla macchina di un vicino con una pentola in testa. Sono passati anni, ed è ancora il miglior investimento del quartiere.",
+        "Comprada do carro de um vizinho com uma panela na cabeça. Faz anos, e ainda é o melhor investimento do bairro."),
+    "twinsunflower": (
+        "Una volvió con fotos de la pirámide y la otra con arena en las hojas. Dos caras, dos versiones, el doble de sol. En eso sí están de acuerdo.",
+        "One came back with photos of the pyramid, the other with sand in her leaves. Two faces, two stories, twice the sun. On that they do agree.",
+        "L'une a rapporté des photos de la pyramide, l'autre du sable dans les feuilles. Deux visages, deux versions, deux fois plus de soleil.",
+        "Eine brachte Fotos der Pyramide mit, die andere Sand in den Blättern. Zwei Gesichter, zwei Geschichten, doppelt Sonne. Da sind sie sich einig.",
+        "Una è tornata con le foto della piramide, l'altra con la sabbia nelle foglie. Due facce, due versioni, il doppio del sole.",
+        "Uma voltou com fotos da pirâmide, a outra com areia nas folhas. Duas caras, duas versões, o dobro do sol."),
+    "spikerock": (
+        "Pinchorroca pinchó las ruedas de un carro, de una moto y de algo que flotaba y no tenía ruedas. Nadie sabe cómo. Él tampoco pregunta.",
+        "Spikerock has punctured a cart, a motorbike and something that floated and had no wheels. Nobody knows how. He doesn't ask either.",
+        "Il a crevé une charrette, une moto et un truc flottant qui n'avait pas de roues. Personne ne sait comment. Lui non plus.",
+        "Er durchstach einen Karren, ein Motorrad und etwas Schwebendes ganz ohne Räder. Keiner weiß wie. Er fragt auch nicht.",
+        "Ha bucato un carro, una moto e una cosa che galleggiava e non aveva ruote. Nessuno sa come. Nemmeno lui.",
+        "Furou uma carroça, uma moto e uma coisa que flutuava e nem tinha rodas. Ninguém sabe como. Ele também não."),
+    "flowerpot": (
+        "La única que no hizo el viaje. Alguien tenía que quedarse a cuidar el tejado. Cuando volvieron todos, solo dijo: \"Os guardé el sitio\".",
+        "The only one who didn't make the trip. Someone had to stay and mind the roof. When everybody came back, Flower Pot just said, \"I saved your spot.\"",
+        "Le seul à ne pas avoir fait le voyage. Il fallait bien garder le toit. Quand tout le monde est rentré, il a juste dit : « Je vous ai gardé la place. »",
+        "Der Einzige, der nicht mitgereist ist. Jemand musste ja auf das Dach aufpassen. Als alle zurückkamen, sagte er nur: „Ich hab euch den Platz freigehalten.“",
+        "L'unico che non ha fatto il viaggio. Qualcuno doveva badare al tetto. Quando sono tornati tutti, ha detto solo: \"Vi ho tenuto il posto.\"",
+        "O único que não fez a viagem. Alguém tinha de cuidar do telhado. Quando todos voltaram, só disse: \"Guardei o lugar de vocês.\""),
+}
+# What it does: (_DESCRIPTION_HEADER, _TOOLTIP, what Plant Food does or None).
+CHANGED = {
+    "iceshroom": (("Congela a todos los zombis del jardín durante un momento.", "Congela todo el jardín", None), ("Freezes every zombie on the lawn for a moment.", "Freezes the whole lawn", None),
+                  ("Gèle un instant tous les zombies du jardin.", "Gèle tout le jardin", None), ("Friert kurz alle Zombies auf dem Rasen ein.", "Friert den ganzen Rasen ein", None),
+                  ("Congela per un attimo tutti gli zombi del giardino.", "Congela tutto il giardino", None), ("Congela por um momento todos os zumbis do jardim.", "Congela o jardim inteiro", None)),
+    "doomshroom": (("Destruye todo lo que haya en una zona enorme.", "Explosión enorme", None), ("Destroys everything in a huge area.", "Huge explosion", None),
+                   ("Détruit tout dans une zone immense.", "Explosion énorme", None), ("Zerstört alles in einem riesigen Bereich.", "Riesige Explosion", None),
+                   ("Distrugge tutto in un'area enorme.", "Esplosione enorme", None), ("Destrói tudo em uma área enorme.", "Explosão enorme", None)),
+    "marigold": (("Suelta monedas de vez en cuando.", "Da monedas", "¡Lluvia de monedas!"), ("Drops coins from time to time.", "Gives coins", "It rains coins!"),
+                 ("Donne des pièces de temps en temps.", "Donne des pièces", "Pluie de pièces !"), ("Wirft ab und zu Münzen ab.", "Gibt Münzen", "Es regnet Münzen!"),
+                 ("Ogni tanto lascia monete.", "Dà monete", "Pioggia di monete!"), ("Solta moedas de vez em quando.", "Dá moedas", "Chuva de moedas!")),
+    "flowerpot": (("Permite plantar en el tejado.", "Planta encima, en el tejado", "Crea macetas en los espacios de al lado."), ("Lets you plant on the roof.", "Plant on top, on the roof", "Makes flower pots in the spaces next to it."),
+                  ("Permet de planter sur le toit.", "Plantez dessus, sur le toit", "Crée des pots dans les cases voisines."), ("Damit kannst du auf dem Dach pflanzen.", "Zum Bepflanzen auf dem Dach", "Erzeugt Blumentöpfe auf den Feldern daneben."),
+                  ("Permette di piantare sul tetto.", "Pianta sopra, sul tetto", "Crea vasi negli spazi vicini."), ("Permite plantar no telhado.", "Plante em cima, no telhado", "Cria vasos nos espaços ao lado.")),
+}
+SAME = ("_DESCRIPTION_HEADER", "_TOOLTIP", "_DESCRIPTION_PLANTFOOD", "_PLANTFOOD")
+
+
+def words(language: str, present: dict[str, str], like: dict[str, str], zombies: dict[str, str]) -> dict[str, str]:
+    """present: the game's texts. like: plant -> the PvZ 2 plant whose rules it has. zombies: ours -> the one it behaves like."""
+    n, out = LANGUAGES.index(language), {}
+    label = present["PEASHOOTER_DESCRIPTION_PLANTFOOD"].split("{STAT}")[0] + "{STAT}"
+    for kind, lines in FLAVOR.items():
+        name = f"CLASSIC_{kind.upper()}"
+        out[f"{name}_DESCRIPTION"] = "{FLAVOR}" + lines[n]
+        for end in SAME:
+            text = present.get(f"{like.get(kind, kind).upper()}{end}")
+            if text:
+                out[name + end] = text
+        if kind in CHANGED:
+            header, tip, food = CHANGED[kind][n]
+            out |= {f"{name}_DESCRIPTION_HEADER": header, f"{name}_TOOLTIP": tip}
+            if food:
+                out |= {f"{name}_DESCRIPTION_PLANTFOOD": label + food, f"{name}_PLANTFOOD": food}
+    for name, other in zombies.items():
+        for end in ("_DESCRIPTION", "_DESCRIPTION_HEADER"):
+            text = present.get(f"ZOMBIE_{other.upper()}{end}")
+            if text:
+                out[f"ZOMBIE_{name.upper()}{end}"] = text
+    return out

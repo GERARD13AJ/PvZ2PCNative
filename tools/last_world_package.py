@@ -11,6 +11,7 @@ from PIL import Image
 
 import last_world_anim as L
 import last_world_boss
+import last_world_cards
 import last_world_cast as C
 import last_world_lawns
 import last_world_mowers
@@ -144,6 +145,7 @@ def build(source: Path, copy: Path, pak) -> None:
         plants[kind] = C.plant(pak, kind, timing(pkg, kinds, C.LIKE.get(kind, kind)))
         install(pkg, group, {pop_of("classic_" + kind): plants[kind]})
     packets(pkg, plants)
+    last_world_cards.places(pkg)
     last_world_mowers.install(pkg, pak)
     for kind in last_world_lawns.LAWNS:
         last_world_lawns.install(pkg, pak, kind)

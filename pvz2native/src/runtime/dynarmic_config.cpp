@@ -38,6 +38,7 @@
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/level_tools.h>
 #include <pvz2native/mods/minigames.h>
+#include <pvz2native/mods/mummy_cards.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
 #include <dynarmic/frontend/A32/a32_types.h>
@@ -776,6 +777,10 @@ void first_roof_answer(std::uint32_t sp, std::uint32_t answer) {
 void first_roof_fill_host(std::uint64_t lr_sp) {
     first_roof_answer(static_cast<std::uint32_t>(lr_sp >> 32), pvz2_first_roof_on_fill(static_cast<unsigned>(lr_sp)));
 }
+void mummy_cards_host(std::uint64_t module_camel, std::uint64_t type_types, std::uint64_t sp) {
+    first_roof_answer(static_cast<std::uint32_t>(sp), pvz2_mummy_cards_dealt(static_cast<unsigned>(module_camel), static_cast<unsigned>(module_camel >> 32),
+                                                                             static_cast<unsigned>(type_types), static_cast<unsigned>(type_types >> 32)));
+}
 void minigames_mode_host(std::uint64_t first_config, std::uint64_t sp) {
     first_roof_answer(static_cast<std::uint32_t>(sp), pvz2_minigames_mode(static_cast<unsigned>(first_config), static_cast<unsigned>(first_config >> 32)));
 }
@@ -814,6 +819,13 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
             ir.CallHostFunction(&minigames_mode_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R1), ir.GetRegister(Reg::R5)), ir.Pack2x32To1x64(sp, sp));
             ir.SetRegister(Reg::R1, ir.ReadMemory32(ir.Sub(sp, ir.Imm32(4)), Dynarmic::IR::AccType::NORMAL));
         }
+    }
+    if (img != nullptr && !is_thumb && pvz2_mummy_cards_hook_at(pc - static_cast<std::uint32_t>(img->so_base)) != 0) {
+        using Dynarmic::A32::Reg;
+        const auto sp = ir.GetRegister(Reg::SP);
+        ir.CallHostFunction(&mummy_cards_host, ir.Pack2x32To1x64(ir.GetRegister(Reg::R8), ir.GetRegister(Reg::R9)),
+                            ir.Pack2x32To1x64(ir.GetRegister(Reg::R4), ir.GetRegister(Reg::R5)), ir.Pack2x32To1x64(sp, sp));
+        ir.SetRegister(Reg::R4, ir.ReadMemory32(ir.Sub(sp, ir.Imm32(4)), Dynarmic::IR::AccType::NORMAL));
     }
     if (img != nullptr && !is_thumb) {
         const int hook = pvz2_level_tools_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
