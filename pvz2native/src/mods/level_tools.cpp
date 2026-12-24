@@ -25,7 +25,7 @@
  *    0x83dc14 (each use). 0xbb5710(their manager) ends the one in use; 0xe19fc0(board) finds it.
  *  - The plant in hand goes to the lawn at 0x1887ba0, 0xac3378(column, row, r2, imitater, type ref*,
  *    level, x), and is at r0 by 0x1887ba4: its type's ref at +0xe0, its row and column at +0x98.
- *    0xcc9df8(planter, cell{column,row}*, type ref*, level) is 0 if a plant can go there.
+ *    0xcc9df8(planter, cell{column,row}*, type ref*, level) is 1 if a plant can go there, 0 if not.
  *  - A plant food goes to the plants of a cell at 0x105e1d4 (they are at r4). 0xcc9800(planter, cell*)
  *    finds a cell's; 0x1bdf4e0 and 0x1bdee30 say if they can take it, and 0x1bdefe0 gives it. */
 #include <pvz2native/mods/level_tools.h>
@@ -57,7 +57,7 @@ constexpr std::uint32_t kGetCostVa = 0x10a6578;
 constexpr std::uint32_t kPlantDamageVa = 0x1aef584, kSetPlantFoodVa = 0xe1cd04, kClockVa = 0x29fd2cc;
 constexpr std::uint32_t kTurnipCostVa = 0x148dd4c, kUltomatoCostVa = 0x15f0c98, kWonVa = 0xe30904;
 constexpr std::uint32_t kPowerFreeVa = 0x1956870, kPowerClockVa = 0x83da40, kPowerUseVa = 0x83dc14, kPowersVa = 0xe19fc0, kEndPowerVa = 0xbb5710;
-constexpr std::uint32_t kPlantingVa = 0x1887ba0, kPlantedVa = 0x1887ba4, kPutPlantVa = 0xac3378, kWhyNotVa = 0xcc9df8, kPlanterVa = 0x29fe59c;
+constexpr std::uint32_t kPlantingVa = 0x1887ba0, kPlantedVa = 0x1887ba4, kPutPlantVa = 0xac3378, kMayPlantVa = 0xcc9df8, kPlanterVa = 0x29fe59c;
 constexpr std::uint32_t kFedVa = 0x105e1d4, kCellPlantsVa = 0xcc9800, kFeedableVa = 0x1bdf4e0, kCanFeedVa = 0x1bdee30, kFeedVa = 0x1bdefe0, kNewVa = 0x2896d80;
 struct Fingerprint { std::uint32_t va, words[6]; };
 constexpr Fingerprint kCode[] = {
@@ -79,7 +79,7 @@ constexpr Fingerprint kCode[] = {
     {kEndPowerVa, {0xe92d4df0, 0xe28db018, 0xe24dd010, 0xe1a08000, 0xe59f0278, 0xe2885028}},
     {kPlantingVa, {0xebc8edf4, 0xe1a06000, 0xe28d0010, 0xeb1cadf4, 0xe59f01ec, 0xe79f0000}},
     {kPutPlantVa, {0xe92d4bf0, 0xe28db018, 0xe24dd048, 0xe1a07000, 0xe59f01dc, 0xf2c00050}},
-    {kWhyNotVa, {0xe92d4c70, 0xe28db010, 0xe24dd018, 0xe59f0084, 0xe1a05003, 0xe1a06002}},
+    {kMayPlantVa, {0xe92d4c70, 0xe28db010, 0xe24dd018, 0xe59f0084, 0xe1a05003, 0xe1a06002}},
     {kFedVa, {0xe1a00004, 0xe3a01001, 0xeb2e037f, 0xe59f00ec, 0xe79f0000, 0xe5905000}},
     {kCellPlantsVa, {0xe92d4830, 0xe28db008, 0xe24dd018, 0xe59f00cc, 0xe1a04001, 0xe08f0000}},
     {kFeedableVa, {0xe92d4bf0, 0xe28db018, 0xe24dd010, 0xe59f10f8, 0xe3a04000, 0xe08f1001}},
@@ -198,7 +198,8 @@ void plant_area() {
         const std::uint32_t at = in_area(area, c, r, column, row) ? cell(c, r) : 0;
         if (at == 0) continue;
         const std::uint32_t ask[4] = {planter, at, p.plant + kPlantType, p.level};
-        if (pvz2native::call_guest_between_frames_n(so() + kWhyNotVa, ask, 4) != 0) continue;
+        /* 1 if the plant may go there, 0 if not: a grave, another plant, water... */
+        if ((pvz2native::call_guest_between_frames_n(so() + kMayPlantVa, ask, 4) & 0xffu) == 0) continue;
         const std::uint32_t args[7] = {(std::uint32_t)c, (std::uint32_t)r, p.flag, 0, p.plant + kPlantType, p.level, p.extra};
         put += pvz2native::call_guest_between_frames_n(so() + kPutPlantVa, args, 7) != 0;
     }

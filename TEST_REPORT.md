@@ -2086,3 +2086,13 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Dibujos de la isla cerrada | PASS | mirados fuera del juego, compuestos sobre una captura del mapa, en español y alemán; 41 líneas en `patches.txt` |
 | Textos | PASS | los seis `lawnstrings` se vuelven a escribir idénticos antes del cambio; solo cambia una entrada en cada uno |
 | Isla, contador y trucos dentro del juego | NOT TESTED | lo prueba el usuario |
+
+## M0.8.88 — 2026-12-24
+| Check | Result | Evidence |
+|---|---|---|
+| Plantar por zonas en M0.8.87 | FAIL | captura del usuario: Egipto día 11, girasoles sobre lápidas |
+| Sentido de la respuesta de 0xcc9df8 | PASS | código de la función y llamadas del juego en 0x7b2ffc y 0x7b34d4: 0 = no se puede |
+| Motor x64 Release | PASS | código 0; EXE SHA-256 empieza por `8ec6b01d8d27197e` |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 24 y 21 comprobaciones, 0 fallos |
+| Instrucciones de los ganchos | PASS | 247 palabras, 0 distintas |
+| Plantar por zonas dentro del juego | NOT TESTED | lo prueba el usuario |

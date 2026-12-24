@@ -2198,3 +2198,10 @@ Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
 - **Plantar** y **nutrientes**: cada uno con cuatro opciones en F8: solo una, horizontal, vertical y todo el campo. Los nutrientes se dan de tres en tres plantas por cuadro, para no ahogar un PC viejo.
 - Para reabrir el mundo sigue bastando `OPEN = True` en `tools/build_last_world.py`: vuelve también la isla sin cadenas.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native`; dibujos con `build_last_world.pictures`. `origenes.obb` y los niveles no cambian.
+
+## M0.8.88 — Plantar en fila, columna y todo el campo, en las casillas correctas — 2026-12-24
+Construido; **pendiente de entregar (el juego estaba abierto) y de que lo pruebe el usuario**. No se ha publicado nada.
+- Fallo visto por el usuario en Egipto, día 11: con «todo el campo» los girasoles salían sobre lápidas y el resto quedaba vacío. También afectaba a horizontal y vertical, desde M0.8.86.
+- Causa: 0xcc9df8 devuelve 1 cuando se puede plantar (`clz` del veredicto) y el motor lo leía como 0. Se saltaba las casillas buenas y plantaba en las prohibidas.
+- Arreglo en `level_tools.cpp`: se planta solo si contesta 1. Los nutrientes ya leían bien sus dos preguntas (0x1bdf4e0 y 0x1bdee30), igual que el juego en 0x105df00 y 0x105e1c8.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native`.
