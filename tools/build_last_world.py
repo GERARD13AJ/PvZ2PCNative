@@ -194,6 +194,14 @@ FED = {
     "kernelpult": ({"ButterChance": 0.5, "Actions": lambda a: [{**x, **{k: x[k] / 2 for k in ("CooldownTimeMin", "CooldownTimeMax") if k in x}} for x in a]},
                    {"Kernelpult_ButterDuration": TIMES(0.6)}),
 }
+# The two that burst, fed in the breath they hold (last_world_cast.HOLD): the whole lawn, a gargantuar too; and
+# everything frozen for three times as long, after a blow that breaks the weak ones.
+FED |= {
+    "doomshroom": ({"Actions": lambda a: [{**a[0], "ExplodeRadius": 12.0}]}, {"ActionDamage": TIMES(2)}),
+    "iceshroom": ({"Actions": lambda a: [{**x, "Damage": 300, "FreezeDuration": x["FreezeDuration"] * 3, "ChillDuration": x["ChillDuration"] * 2} for x in a]},
+                  {f"Action{what}{where}": change for where in ("Normal", "Local") for what, change in (
+                      ("FreezeDuration", TIMES(3)), ("ChillDuration", TIMES(2)), ("Damage", TIMES(15)))}),
+}
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
 
@@ -324,6 +332,7 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         f"{f} {w[0]} {len(w)}\n" for f, w in [(f, mowers.WATER_LANES.get(V.area(d))) for d, f in enumerate(V.FILE, 1)] + [(V.ENDLESS, mowers.WATER_LANES["pool"])] if w), encoding="utf-8")
     (folder / "roof.txt").write_text("# level, pixels down per column, pixels per row, pixels up\n" + "".join(
         f"{f} 20 85 {last_world_lawns.ROOF_UP}\n" for d, f in enumerate(V.FILE, 1) if V.area(d) in ("roof", "boss")), encoding="utf-8")
+    from last_world_cast import HOLD, waits
     from last_world_package import PLANT_GROUP
     asks = lambda d, f: "pots" if f != V.ENDLESS and V.area(d) in V.POTS else "-"
     # Put away until it is finished (the user, 2026-12-23): the engine keeps its padlock shut, whatever
@@ -333,7 +342,8 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
     (folder / "food.txt").write_text("# what a plant stays like when its Plant Food is over\n" + "".join(
         [f"classic_{kind} become classic_{other}\n" for kind, other in BECOMES.items()] + [f"classic_{kind} become classic_{kind}_fed\n" for kind in FED]
-        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS)) for kind, n in some.items()]), encoding="utf-8")
+        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS)) for kind, n in some.items()]
+        + [f"classic_{kind} waits {a} {b}\nclassic_{kind}_fed rushes {c}\n" for kind in HOLD for a, b, c in [waits(kind)]]), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")

@@ -246,6 +246,11 @@ COB = ("ZombieSportzballBalloonGroup", "POPANIM_ZOMBIE_ZOMBIE_SPORTZBALL_BALLOON
 SIZE = {"cobcannon": 0.66}      # two squares wide in the first game, one here
 # Labels with a length of their own: (frames, turns of the animation, where its orders go).
 LONGER = {("gloomshroom", "plantfood_start"): (160, 5, {0: 0, 27: 5})}      # five seconds, a puff for each blow
+# The two that burst: where in its label each holds its breath, (label, the frame it would go off at, how many the
+# label has). HELD more frames go in there, shaking more and more: the engine plays them only while the player has
+# plant food in the hand (first_food.cpp, "waits"), and RUSH of them once it has been fed.
+HOLD = {"doomshroom": ("attack", 20, 21), "iceshroom": ("attack1", 18, 58)}
+HELD, RUSH = 45, 15             # a second and a half, and half a second
 # Middle and floor of each plant of PvZ 2 in its 390x390 space, read from its first frame.
 STAND = {"peashooter": (200, 244), "snowpea": (196, 244), "repeater": (198, 249), "threepeater": (191, 247), "sunflower": (197, 238), "twinsunflower": (196, 238),
          "cherry_bomb": (194, 249), "wallnut": (196, 240), "tallnut": (194, 239), "potatomine": (195, 238), "chomper": (201, 243), "puffshroom": (194, 234),
@@ -260,6 +265,22 @@ ACTION = ("attack", "attack1", "attack2", "attack3", "special", "plantfood", "pl
 DAMAGE = {"wallnut": ("IMAGE_REANIM_WALLNUT_BODY", ["IMAGE_REANIM_WALLNUT_CRACKED1", "IMAGE_REANIM_WALLNUT_CRACKED2", "IMAGE_REANIM_WALLNUT_CRACKED2"]),
           "tallnut": ("IMAGE_REANIM_TALLNUT_BODY", ["IMAGE_REANIM_TALLNUT_CRACKED1", "IMAGE_REANIM_TALLNUT_CRACKED2"]),
           "garlic": ("IMAGE_REANIM_GARLIC_BODY1", ["IMAGE_REANIM_GARLIC_BODY2", "IMAGE_REANIM_GARLIC_BODY3"])}
+
+
+def waits(kind: str) -> tuple[int, int, int]:
+    """Frames before the end of the label: where the wait begins, where it goes off, and where a fed one starts."""
+    _, at, n = HOLD[kind]
+    return n - 1 + HELD - at, n - at, n - 1 - at + RUSH
+
+
+def breathless(layers: list, foot: tuple[float, float], i: int) -> list:
+    """The same drawing holding its breath, i frames into it: bigger, and shaking more and more."""
+    t = i / HELD
+    push, shake = 0.10 * t, 1.0 + 2.5 * t
+    wide, tall = 1 + push + 0.02 * shake * (i % 2), 1 + push - 0.015 * shake * (i % 2)
+    dx = shake * (-1, 0.4, 1, -0.4)[i % 4]
+    return [(depth, sprite, (m[0] * wide, m[1] * wide, m[2] * tall, m[3] * tall, foot[0] + (m[4] - foot[0]) * wide + dx, foot[1] + (m[5] - foot[1]) * tall), alpha)
+            for depth, sprite, m, alpha in layers]
 
 
 def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SCALE) -> L.Anim:
@@ -341,6 +362,13 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
             frames = clip(action, n, False)
         else:
             frames = clip(idle, n, True)
+        if kind in HOLD and HOLD[kind][0] == name:
+            _, at, long = HOLD[kind]
+            if n != long:
+                raise ValueError(f"{kind}: {name} is not the label its wait was written for")
+            foot = STAND[kind][0] / scale, STAND[kind][1] / scale
+            frames = frames[:at] + [breathless(frames[at - 1], foot, i) for i in range(1, HELD + 1)] + frames[at:]
+            commands = {i if i < at else i + HELD: order for i, order in commands.items()}
         a.label(name, frames, commands)
     return a
 

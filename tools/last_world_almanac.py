@@ -349,6 +349,11 @@ CHANGED = {
 }
 # What Plant Food does here, where it isn't what PvZ 2 says.
 FOOD = {
+    "iceshroom": ("Congela todo el jardín el triple de tiempo, con un golpe helado que acaba con los más débiles.", "Freezes the whole lawn for three times as long, with an icy blow that finishes off the weakest.",
+                  "Gèle tout le jardin trois fois plus longtemps, avec un coup glacial qui achève les plus faibles.", "Friert den ganzen Rasen dreimal so lange ein, mit einem eisigen Schlag, der die Schwächsten erledigt.",
+                  "Congela tutto il giardino per il triplo del tempo, con un colpo gelido che elimina i più deboli.", "Congela todo o jardim pelo triplo do tempo, com um golpe gelado que acaba com os mais fracos."),
+    "doomshroom": ("La explosión alcanza todo el jardín y hace el doble de daño.", "The explosion reaches the whole lawn and does twice the damage.", "L'explosion atteint tout le jardin et fait deux fois plus de dégâts.",
+                   "Die Explosion erreicht den ganzen Rasen und richtet doppelten Schaden an.", "L'esplosione raggiunge tutto il giardino e fa il doppio dei danni.", "A explosão alcança todo o jardim e causa o dobro de dano."),
     "potatomine": ("Se arma al momento y llena de Papapums armadas las casillas de alrededor.", "Arms at once and fills the spaces around it with armed Potato Mines.",
                    "S'arme aussitôt et remplit les cases voisines de Mines patates armées.", "Wird sofort scharf und füllt die Felder ringsum mit scharfen Kartoffelminen.",
                    "Si arma subito e riempie di Tuberi esplosivi armati gli spazi intorno.", "Arma-se na hora e enche os espaços ao redor de Batataminas armadas."),

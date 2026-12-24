@@ -22,7 +22,7 @@ animación nueva. **?** = por decidir.
 | Humoseta | Un solo disparo a toda la línea que quita el 75 % de un Zombistein | DATOS: 2250 de 3000 |
 | Hipnoseta | Al ponerlo, un solo Zombistein hipnotizado (confirmado). Después, cuando se la comen, un zombi bailón de los nuestros | El Zombistein: CONSTRUIDO (M0.8.92), por probar. El bailón no existe todavía en nuestro mundo; mientras, quien la muerda queda hipnotizado, como sin nutriente |
 | Seta miedica | Ráfaga un rato, sin miedo | DATOS: 90 disparos en 5 s |
-| Seta congelada y petaseta | SÍ llevan (confirmado) y son las más bestias. Propuesta: petaseta, todo el jardín; congelada, todo helado mucho más rato y con daño al romperse el hielo. Estallan casi al plantarlas: ver cómo dárselo a tiempo | MOTOR |
+| Seta congelada y petaseta | SÍ llevan (confirmado) y son las más bestias. Petaseta, todo el jardín; congelada, todo helado mucho más rato y con daño. Se les da mientras se hinchan (ver abajo, punto 4) | CONSTRUIDO, por probar |
 | Apisonaflor | Aplasta alrededor 5 veces, una por segundo | Cinco zombis seguidos (antes dos), al ritmo del juego: CONSTRUIDO (M0.8.93), por probar |
 | Nenúfar | Se duplica como en el 2 y además da su nutriente a la planta que lleva encima y a las de los nenúfares de al lado | CONSTRUIDO, por probar |
 | Tripitidora | Ametralladora triple; cada pocos disparos uno más gordo («ta ta ta, ¡pumba!») | Más ráfaga: DATOS. El gordo: MOTOR |
@@ -73,10 +73,12 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
 3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. El cambio por una versión mejorada, construido (M0.8.91), por probar. Papapum e hipnoseta, construidas (M0.8.92), por probar. Nuez, nuez alta, calabaza, apisonaflor, zampalga, plantorcha, seta desesporada, seta marina, magnetoseta y lanzamaíz, construidas (M0.8.93), por probar. Después, el resto.
    Para «se queda mejorada»: al acabar el golpe, cambiar la planta por otra igual pero mejorada, escondida de las listas; así casi todo vuelve a ser cosa de datos.
 
-4. Petaseta y seta congelada, estudiadas y sin programar. El juego no deja darles nutriente: su clase contesta siempre que no (0xa9eea0, la función
-   común; la respuesta sale por r0 en 0xa9eeac). Estallan cuando acaba su animación (0x14f9530 y 0x15eee6c: con r0 distinto de 0 siguen esperando).
-   El nutriente en la mano es la clase `PlantfoodCursor` (tabla 0x290519c; se dibuja cada fotograma por 0x105dc18). Propuesta: mientras el jugador tiene
-   el nutriente en la mano, la seta aguanta sin estallar, unos segundos como mucho; al dárselo se cambia al momento por su versión `_fed`.
+4. Petaseta y seta congelada: CONSTRUIDAS, por probar (motor M0.8.94). El usuario lo quiere así (24-12): que se vea natural, que estallen al
+   momento, que se note que ahí cabe algo, y la espera «exageradamente justa» (1, 1,5 o 2 segundos como mucho). Se hinchan como siempre; mientras lo
+   hacen ya aceptan nutriente. Si el jugador lo lleva en la mano, aguantan la respiración temblando cada vez más, segundo y medio como mucho; si no lo
+   lleva, estallan como siempre. Con nutriente tiemblan medio segundo y estallan: la petaseta alcanza todo el jardín con el doble de daño (un
+   Zombistein cae); la congelada hiela el triple de tiempo y pega 300 al helar (simplificación: el daño llega al helar, no al romperse el hielo).
+   Los números están en `HOLD`, `HELD` y `RUSH` de `tools/last_world_cast.py` y en `FED` de `tools/build_last_world.py`.
 
 ## El mundo especial infinito
 
