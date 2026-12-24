@@ -140,9 +140,18 @@ internal sealed class PlaySessionRecorder : IDisposable
         return files.ToArray();
     }
 
+    /* Two games can share the engine folder: the log of this one is the first that was
+     * created between its start and its end. Null when it left none of its own. */
+    private static string? OwnLogId(string[] files, DateTime startUtc, DateTime? endUtc) => files
+        .Select(f => (name: Path.GetFileName(f), made: File.GetCreationTimeUtc(f)))
+        .Where(f => f.name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) && f.name.Length >= 12 &&
+                    f.made >= startUtc.AddSeconds(-1) && (endUtc is not DateTime end || f.made <= end.AddSeconds(1)))
+        .OrderBy(f => f.made).Select(f => f.name.Substring(4, 8)).FirstOrDefault();
+
     /* Archives every part for this run without replacing an earlier copy. */
-    public static string? ArchiveEventLog(string runtimeDirectory, string sessionDirectory, DateTime sessionStartUtc)
+    public static string? ArchiveEventLog(string runtimeDirectory, string sessionDirectory, DateTime sessionStartUtc, DateTime? sessionEndUtc = null)
     {
+        string? own = OwnLogId(EventLogFiles(runtimeDirectory, includeStructured: true), sessionStartUtc, sessionEndUtc);
         string? copied = null;
         var sessionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string source in EventLogFiles(runtimeDirectory, includeStructured: true))
@@ -152,6 +161,9 @@ internal sealed class PlaySessionRecorder : IDisposable
                 if (!File.Exists(source) || File.GetLastWriteTimeUtc(source) < sessionStartUtc)
                     continue;
                 string name = Path.GetFileName(source);
+                if (name.StartsWith("log_", StringComparison.OrdinalIgnoreCase) &&
+                    (own == null || !name.StartsWith("log_" + own, StringComparison.OrdinalIgnoreCase)))
+                    continue;
                 string target = Path.Combine(sessionDirectory, name);
                 if (!File.Exists(target))
                     File.Copy(source, target, overwrite: false);

@@ -33,6 +33,7 @@
     <Compile Include="..\Pvz2Pc.Launcher\BuiltInMods.cs" Link="BuiltInMods.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\MummyMemoryMod.cs" Link="MummyMemoryMod.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\SupportReport.cs" Link="SupportReport.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\RunningGames.cs" Link="RunningGames.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\RuntimeDiagnostics.cs" Link="RuntimeDiagnostics.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\UniversalLogCompatibility.cs" Link="UniversalLogCompatibility.cs" />
   </ItemGroup>

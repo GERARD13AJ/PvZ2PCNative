@@ -14,6 +14,7 @@ namespace Pvz2Pc.Launcher;
 public partial class MainWindow : Window
 {
     private readonly LauncherStore _store = new();
+    private readonly Dictionary<string, int> _openSaves = new(StringComparer.Ordinal); /* profile|version -> process */
     private LauncherState _state = new();
     private readonly ObservableCollection<GameBuild> _builds = [];
     private readonly ObservableCollection<EngineRuntime> _engineRuntimes = [];
@@ -1691,10 +1692,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (FindRunningGameProcess() is string runningPath)
+        List<RunningGames.Running> running = RunningGames.Current();
+        string saveKey = profile.Id + "|" + build.Id;
+        if (RunningGames.UsingSave(_store.SessionsDirectory, profile.Id, build.Id, running) != null ||
+            (_openSaves.TryGetValue(saveKey, out int openId) && running.Any(r => r.ProcessId == openId)))
         {
-            MessageBox.Show("PvZ2 PC Native ya está abierto:\n" + runningPath,
-                "El juego ya está abierto", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show("Esta partida ya está abierta: " + build.DisplayName + " con el perfil «" + profile.Name + "».\n\n" +
+                "Dos ventanas con la misma partida la estropearían. Para jugar en otra ventana a la vez, elige otra versión del juego u otro perfil.",
+                "Esta partida ya está abierta", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -1970,6 +1975,7 @@ public partial class MainWindow : Window
             }
 
             int processId = startedProcess.Id;
+            _openSaves[saveKey] = processId;
             try
             {
                 WriteSessionRecord(sessionRecordPath, new
@@ -2018,7 +2024,7 @@ public partial class MainWindow : Window
             }
             string recorderRuntimeDirectory = Path.GetDirectoryName(runtimePath)!;
             string recorderSessionDirectory = sessionDirectory;
-            DateTime recorderStartUtc = launchAttemptUtc.ToUniversalTime();
+            DateTime recorderStartUtc = startedProcess.StartTime.ToUniversalTime();
 
             _ = Task.Run(() =>
             {
@@ -2028,7 +2034,7 @@ public partial class MainWindow : Window
                     startedProcess.WaitForExit();
                     playRecorder.Dispose();
                     string? archivedLog = PlaySessionRecorder.ArchiveEventLog(
-                        recorderRuntimeDirectory, recorderSessionDirectory, recorderStartUtc);
+                        recorderRuntimeDirectory, recorderSessionDirectory, recorderStartUtc, startedProcess.ExitTime.ToUniversalTime());
                     string? gameDiary = archivedLog != null
                         ? PlaySessionRecorder.WriteGameDiary(recorderSessionDirectory)
                         : null;
@@ -2312,32 +2318,6 @@ public partial class MainWindow : Window
         {
             try { if (File.Exists(temporary)) File.Delete(temporary); } catch { }
         }
-    }
-
-    private static string? FindRunningGameProcess()
-    {
-        foreach (Process process in Process.GetProcessesByName("pvz2native"))
-        {
-            try
-            {
-                /* 2026-12-23: Windows can keep the entry of a finished game (no threads,
-                 * access denied) until the next restart; it is not a running game and
-                 * it blocked every launch. */
-                if (process.Threads.Count == 0)
-                    continue;
-                if (!process.HasExited)
-                    return process.MainModule?.FileName ?? "pvz2native.exe (ruta no disponible)";
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
-            {
-                return "pvz2native.exe (proceso ya abierto; no se pudo leer su ruta)";
-            }
-            finally
-            {
-                process.Dispose();
-            }
-        }
-        return null;
     }
 
     private void OpenCatalogSource_Click(object sender, RoutedEventArgs e)

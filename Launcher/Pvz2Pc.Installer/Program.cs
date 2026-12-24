@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace Pvz2Pc.Installer;
 
-/* Installer for PvZ2 PC Native (0.3.14 Alfa).
+/* Installer for PvZ2 PC Native (0.3.15 Alfa).
  *
  * Everything goes into ONE folder the player picks: Launcher\, JUGAR\ (engine),
  * licences, and Datos\ (downloaded game, profiles, saves, logs -- see
@@ -57,7 +57,7 @@ public static class Program
 public sealed class InstallerWindow : Window
 {
     private const string ProductName = "PvZ 2 PC Native";
-    private const string Version = "0.3.14 Alfa";
+    private const string Version = "0.3.15 Alfa";
     private static readonly Brush Bg = new SolidColorBrush(Color.FromRgb(0x14, 0x24, 0x18));
     private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(0x1D, 0x33, 0x22));
     private static readonly Brush Accent = new SolidColorBrush(Color.FromRgb(0xF7, 0xC8, 0x44));
@@ -355,7 +355,7 @@ public sealed class InstallerWindow : Window
             else
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                entry.ExtractToFile(destination, overwrite: true);
+                ExtractWaiting(entry, destination, progress);
             }
             ++done;
         }
@@ -371,6 +371,25 @@ public sealed class InstallerWindow : Window
             CreateShortcut(Path.Combine(programs, ProductName + ".lnk"), launcher);
         }
         progress.Report((1.0, "Terminado."));
+    }
+
+    /* The launcher that asked for the update may still be closing, and an antivirus may be reading
+     * the file: wait up to 20 seconds. Giving up at once left updates from 0.3.7 half done. */
+    private static void ExtractWaiting(ZipArchiveEntry entry, string destination, IProgress<(double, string)> progress)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                entry.ExtractToFile(destination, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 40 && (ex is IOException or UnauthorizedAccessException))
+            {
+                progress.Report((0, "Esperando a que se cierre " + Path.GetFileName(destination) + "…"));
+                System.Threading.Thread.Sleep(500);
+            }
+        }
     }
 
     private static string LauncherPath(string target) =>

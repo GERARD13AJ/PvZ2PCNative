@@ -1298,6 +1298,55 @@ foreach (var (label, text, first, second) in new[]
     finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
 }
 
+/* 22. Several games at once: only the same profile AND version is refused, and each keeps its own log. */
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2pc-two-games-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        DateTime at = DateTime.UtcNow.AddMinutes(-5);
+        void Session(string profile, string build, string status, int pid)
+        {
+            string dir = Path.Combine(root, "Sessions", profile, build, "runs", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "session.json"), System.Text.Json.JsonSerializer.Serialize(new { status, processId = pid, startedUtc = at }));
+        }
+        Session("p1", "v881", "running", 100);
+        Session("p1", "v1352", "exited", 100);
+        Directory.CreateDirectory(Path.Combine(root, "Sessions", "p1", "v881", "runs", "broken"));
+        string sessions = Path.Combine(root, "Sessions");
+        RunningGames.Running[] alive = [new(100, at.AddSeconds(-1)), new(200, at)];
+        Check("the same save cannot be opened twice", RunningGames.UsingSave(sessions, "p1", "v881", alive) == 100, "same profile and version");
+        Check("another version can be opened at the same time", RunningGames.UsingSave(sessions, "p1", "v1352", alive) == null, "13.5.2 beside 8.8.1");
+        Check("another profile can be opened at the same time", RunningGames.UsingSave(sessions, "p2", "v881", alive) == null, "p2");
+        Check("a closed game frees its save", RunningGames.UsingSave(sessions, "p1", "v881", [new(200, at)]) == null, "no such process");
+        Check("a reused process number does not block", RunningGames.UsingSave(sessions, "p1", "v881", [new(100, at.AddHours(1))]) == null, "started later");
+        Check("an unreadable process keeps the save safe", RunningGames.UsingSave(sessions, "p1", "v881", [new(100, null)]) == 100, "no start time");
+
+        string engine = Path.Combine(root, "engine");
+        Directory.CreateDirectory(engine);
+        DateTime first = DateTime.UtcNow.AddMinutes(-10), second = first.AddMinutes(3);
+        foreach ((string id, DateTime made) in new[] { ("aaaaaaaa", first.AddSeconds(1)), ("bbbbbbbb", second.AddSeconds(1)) })
+            foreach (string name in new[] { "log_" + id + ".log", "log_" + id + ".jsonl", "crash_" + id + "_1.dmp" })
+            {
+                File.WriteAllText(Path.Combine(engine, name), id);
+                File.SetCreationTimeUtc(Path.Combine(engine, name), made);
+            }
+        string Archived(string name, DateTime start, DateTime end)
+        {
+            string dir = Path.Combine(root, name);
+            Directory.CreateDirectory(dir);
+            PlaySessionRecorder.ArchiveEventLog(engine, dir, start, end);
+            return string.Join(",", Directory.GetFiles(dir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal));
+        }
+        string one = Archived("one", first, DateTime.UtcNow), two = Archived("two", second, DateTime.UtcNow);
+        Check("two open games keep separate logs", one == "crash_aaaaaaaa_1.dmp,log_aaaaaaaa.jsonl,log_aaaaaaaa.log" &&
+              two == "crash_bbbbbbbb_1.dmp,log_bbbbbbbb.jsonl,log_bbbbbbbb.log", one + " | " + two);
+        string none = Archived("none", first.AddMinutes(1), first.AddMinutes(2));
+        Check("a game that left no log does not take another's", none == "", none);
+    }
+    finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+}
+
 /* 21. A whole download of a REAL installer is accepted and gets its final name (PVZ2_TEST_INSTALLER, needed
  * before every release): 0.3.8 to 0.3.13 refused each one because of the temporary name. */
 if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is not { Length: > 0 } realInstaller)
