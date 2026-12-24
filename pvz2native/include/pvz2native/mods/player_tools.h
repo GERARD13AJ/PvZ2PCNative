@@ -25,6 +25,7 @@ void pvz2_player_tools_unlock_plants(void);
 enum { PVZ2_PLANTS_IDLE = 0, PVZ2_PLANTS_RUNNING, PVZ2_PLANTS_DONE, PVZ2_PLANTS_FAILED };
 int pvz2_player_tools_plants_state(int *added);
 
+unsigned pvz2_player_tools_player(void); /* where the player is, or 0; only between frames */
 void pvz2_player_tools_tick(void); /* game thread, between frames */
 
 #ifdef __cplusplus

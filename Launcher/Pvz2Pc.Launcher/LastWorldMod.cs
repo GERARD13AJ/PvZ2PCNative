@@ -22,7 +22,7 @@ public static class LastWorldMod
     public const string DataFolder = "mod_hotpackage";
     public const string DemoPage = "https://store.steampowered.com/app/3590/";
     public const string RecordFile = "mundo.json";
-    public static readonly Version MinimumEngine = new(0, 8, 88);
+    public static readonly Version MinimumEngine = new(0, 8, 95);
 
     public sealed record WorldRecord(long GameLength, long BuilderLength, bool Music, DateTime MadeUtc);
 
@@ -152,50 +152,21 @@ public static class LastWorldMod
             throw new IOException($"Hacen falta {need / 1e9:0.0} GB libres en el disco y solo quedan {free / 1e9:0.0} GB.");
         }
 
-        var output = new StringBuilder();
-        var start = new ProcessStartInfo(builder)
-        {
-            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-            WorkingDirectory = partial, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
-        };
-        start.Environment["PYTHONIOENCODING"] = "utf-8";
-        foreach (string argument in new[] { build.ObbPath, firstGame, Path.Combine(partial, DataFolder), Path.Combine(partial, PackageFile) })
-            start.ArgumentList.Add(argument);
-        using var process = new Process { StartInfo = start };
-        void Keep(object _, DataReceivedEventArgs e) { if (e.Data != null) lock (output) output.AppendLine(e.Data); }
-        process.OutputDataReceived += Keep;
-        process.ErrorDataReceived += Keep;
+        string text;
         try
         {
-            process.Start();
-            process.PriorityClass = ProcessPriorityClass.BelowNormal;
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
             string package = Path.Combine(partial, PackageFile);
-            while (!process.HasExited)
+            text = await RunBuilderAsync(builder, [build.ObbPath, firstGame, Path.Combine(partial, DataFolder), package], partial, folder + ".log", () =>
             {
-                await Task.Delay(500, cancel);
                 /* Nearly all the time goes in the package: what is written of it is the progress. */
                 var info = new FileInfo(package);
                 progress.Report(info.Exists ? Math.Min(0.98, 0.15 + 0.8 * info.Length / (gameLength * 1.137)) : 0.05);
-            }
-            await process.WaitForExitAsync(cancel);
+            }, cancel);
         }
-        catch (OperationCanceledException)
+        catch
         {
-            try { process.Kill(true); process.WaitForExit(10_000); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
             DeleteOwn(partial);
             throw;
-        }
-        string text;
-        lock (output) text = output.ToString();
-        Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
-        await File.WriteAllTextAsync(folder + ".log", text, CancellationToken.None);
-        if (process.ExitCode != 0)
-        {
-            DeleteOwn(partial);
-            string last = text.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "sin mensaje";
-            throw new InvalidDataException("El constructor terminó con error " + process.ExitCode + ": " + last);
         }
         var record = new WorldRecord(gameLength, new FileInfo(builder).Length, !text.Contains("without the first game's music"), DateTime.UtcNow);
         await File.WriteAllTextAsync(Path.Combine(partial, RecordFile), JsonSerializer.Serialize(record), CancellationToken.None);
@@ -208,6 +179,52 @@ public static class LastWorldMod
         Directory.Move(partial, folder);
         progress.Report(1);
         return record;
+    }
+
+    /* Runs the builder and returns what it said, which is also kept in "log". An error of its own is an exception. */
+    internal static async Task<string> RunBuilderAsync(string builder, string[] arguments, string directory, string log, Action? waiting, CancellationToken cancel)
+    {
+        var output = new StringBuilder();
+        var start = new ProcessStartInfo(builder)
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = directory, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
+        };
+        start.Environment["PYTHONIOENCODING"] = "utf-8";
+        foreach (string argument in arguments)
+            start.ArgumentList.Add(argument);
+        using var process = new Process { StartInfo = start };
+        void Keep(object _, DataReceivedEventArgs e) { if (e.Data != null) lock (output) output.AppendLine(e.Data); }
+        process.OutputDataReceived += Keep;
+        process.ErrorDataReceived += Keep;
+        try
+        {
+            process.Start();
+            process.PriorityClass = ProcessPriorityClass.BelowNormal;
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            while (!process.HasExited)
+            {
+                await Task.Delay(500, cancel);
+                waiting?.Invoke();
+            }
+            await process.WaitForExitAsync(cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(true); process.WaitForExit(10_000); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            throw;
+        }
+        string text;
+        lock (output) text = output.ToString();
+        Directory.CreateDirectory(Path.GetDirectoryName(log)!);
+        await File.WriteAllTextAsync(log, text, CancellationToken.None);
+        if (process.ExitCode != 0)
+        {
+            string last = text.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "sin mensaje";
+            throw new InvalidDataException("El constructor terminó con error " + process.ExitCode + ": " + last);
+        }
+        return text;
     }
 
     /* Mummy Memory's three levels live in the same data folder, because the engine reads only one. */

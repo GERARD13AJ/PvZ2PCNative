@@ -168,6 +168,9 @@ typedef struct pvz2_config {
      * the game grants with a world key. */
     int worldkeys_keysplosion;
 
+    /* [mods] infinite_world: show the infinite world, when the hot-package folder brings it. */
+    int infinite_world;
+
     /* [store] optional profile-local catalog for the original store. Empty uses
      * <userdata>/store_catalog.ini. When the catalog file is missing (explicit
      * path or default path), the runtime writes a default catalog with the

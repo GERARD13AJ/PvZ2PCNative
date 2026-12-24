@@ -1,0 +1,43 @@
+# El mundo infinito (idea del usuario, 24-12-2026)
+
+Va primero, antes que los nutrientes que faltan (lo pidió el usuario el 24-12 por la tarde).
+
+## Lo que quiere
+
+- Un mundo distinto a todos que sea una mezcla de todos. Se repiten los mundos ya hechos, y los niveles se generan solos: una vez toca el Lejano Oeste,
+  otra los Mares Piratas, otra el Futuro… al azar, siempre diferente. Así es infinito de verdad.
+- El propio mundo elige al azar, en cada ronda, el lugar, cuántos zombis y la dificultad. Como mucho, dos chiles negros. Está pensado para después del
+  postgame.
+- **Llaves (corregido por el usuario, 24-12):** la llave es la que dan los mundos de PvZ 2 al terminarlos (Egipto, el Oeste, los Mares Piratas…). Son
+  once y hacen falta todas. **Los orígenes no cuenta**: nadie tiene que tener el primer juego para tener este mundo, ni para ninguna otra cosa.
+- Premios: primero las plantas del 1 que faltan (imitadora, hoja paraguas, planterna, imán de oro y grano de café), siguiendo la cronología. Más
+  adelante, las de la tienda. Cuando ya está todo, gemas y monedas. Quien no tenga Los orígenes no puede tener las del 1: para esa persona, los premios
+  empiezan por lo siguiente de la lista.
+- Los jardines y zombis de Los orígenes salen en la mezcla solo si esa persona ya ha creado ese mundo.
+
+## Solo apuntado, para más adelante (no hacerlo ahora: gastaría mucho uso)
+
+- Una escena al entrar por primera vez, con el propio jugador como narrador, jugando en un móvil. Le da pereza gastar dinero y pregunta a Chris y Dave
+  si craquea o hackea el juego. Le dicen que no, que hay un método nuevo: ese mundo. Entonces entra. Luego, conversaciones como las de los otros mundos
+  con Penny, pero hablando con el propio usuario.
+
+## Límites
+
+- No se tocan compras, pagos ni comprobaciones de EA: los premios se dan jugando, con los sistemas del propio juego.
+- Sin pistas de lo que hay dentro en páginas públicas.
+
+## Cómo se hace
+
+CONSTRUIDO (motor M0.8.95, launcher 0.3.15), **esperando la prueba del usuario**. Los premios todavía NO están hechos.
+
+- **Datos** (`tools/infinite_world.py`): 220 rondas (11 mundos x 5 fuerzas x 4 maneras de elegir zombis) sacadas de la zona infinita de cada mundo, con visitantes
+  que el propio juego ya manda allí. `build_last_world.py --infinite JUEGO.obb SALIDA` las hace solo con PvZ 2 (unos 14 MB, unos 20 segundos aquí); con Los
+  orígenes van siempre incluidas. `textures/infinite.txt` le dice al motor el nivel, las llaves y los lugares.
+- **Nivel**: el juego solo conoce los niveles de su lista. `tutorial_plantlevels2`, que nada usa, presta su sitio a `modern_dangerroom3` (0xa983dc).
+- **Sorteo** (`infinite_world.cpp`): al empezar una ronda nueva sale un lugar de una bolsa barajada, sin repetir hasta que salen todos. La fuerza sube cada cuatro
+  rondas, con algo de suerte. Se guarda en `infinite_world.txt`, junto a la partida: la misma ronda es el mismo sitio aunque se cierre el juego.
+- **Llaves**: último día de cada uno de los once mundos en la partida (+0x140). Contador y candado con `won=` en `patches.txt`.
+- **Para probarlo**: en F8, GAMEPLAY, «MUNDO INFINITO SIN LLAVES». No toca la partida y se apaga al cerrar. Ninguna partida del usuario tenía un mundo terminado.
+- **Apagarlo**: Ajustes, Extras. `[mods] infinite_world = 0` y el motor sirve `worldmaplist_without`.
+- **Solo se sabrá jugando**: el mapa de un único nodo, el cambio de mundo entre rondas, el aspecto de la isla y los dos chiles.
+- **Falta**: premios (primero las cinco plantas del 1), y los jardines y zombis de Los orígenes en la mezcla de quien lo tenga.

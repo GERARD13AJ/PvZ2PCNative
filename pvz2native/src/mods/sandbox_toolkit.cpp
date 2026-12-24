@@ -27,6 +27,7 @@
 #include <pvz2native/config.h>
 #include <pvz2native/mods/mod_menu_resources.h>
 #include <pvz2native/mods/level_tools.h>
+#include <pvz2native/mods/infinite_world.h>
 #include <pvz2native/mods/player_tools.h>
 #include <pvz2native/runtime/worldkeys.h>
 
@@ -41,6 +42,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -927,7 +929,9 @@ void draw_resources_page(float x, float &y, float width) {
 void draw_gameplay_page(float x, float &y, float width) {
     section_title(x, y, "GAMEPLAY");
 
-    const bool mummy = pvz2_config()->hotpackage_overlay_dir[0] != '\0';
+    /* The folder may be there for other worlds only. */
+    static const bool mummy = pvz2_config()->hotpackage_overlay_dir[0] != '\0' &&
+                              std::ifstream(std::string(pvz2_config()->hotpackage_overlay_dir) + "/levels/egypt7.rton").good();
     const bool tools = pvz2_level_tools_supported() != 0;
     if (tools) {
         static const ToolRow rows[5] = {
@@ -968,13 +972,22 @@ void draw_gameplay_page(float x, float &y, float width) {
             add_event("GAMEPLAY: SALTAR NIVEL");
         }
         y += px(40.0f);
-        if (pvz2_level_tools_get(PVZ2_TOOL_ENDLESS_POWERS) != 0) {
-            if (ui_button(x, y, width, px(34.0f), "SOLTAR EL PODER QUE ESTAS USANDO", pvz2_level_tools_on_lawn() != 0, true)) {
+        const bool powers = pvz2_level_tools_get(PVZ2_TOOL_ENDLESS_POWERS) != 0, infinite = pvz2_infinite_world_needed() > 0;
+        if (infinite) {
+            const bool open = pvz2_infinite_world_has_no_keys() != 0;
+            if (ui_button(powers ? x + half + gap : x, y, powers ? half : width, px(34.0f),
+                          open ? "MUNDO INFINITO SIN LLAVES: SI" : "MUNDO INFINITO SIN LLAVES: NO", true, open)) {
+                pvz2_infinite_world_no_keys(open ? 0 : 1);
+                add_event("TRUCO: MUNDO INFINITO SIN LLAVES = %s", bool_text(!open));
+            }
+        }
+        if (powers) {
+            if (ui_button(x, y, infinite ? half : width, px(34.0f), infinite ? "SOLTAR EL PODER" : "SOLTAR EL PODER QUE ESTAS USANDO", pvz2_level_tools_on_lawn() != 0, true)) {
                 pvz2_level_tools_end_power();
                 add_event("TRUCO: SOLTAR PODER");
             }
-            y += px(40.0f);
         }
+        if (powers || infinite) y += px(40.0f);
     } else {
         draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
                      "SALTAR NIVEL y PASAR DE UN GOLPE solo existen para la version 13.5.2.", 2);

@@ -5,10 +5,12 @@ birthday zombies, event lawns), so every other world keeps its own art.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from PIL import Image
 
+import infinite_world
 import last_world_anim as L
 import last_world_boss
 import last_world_cards
@@ -162,6 +164,14 @@ def build(source: Path, copy: Path, pak) -> None:
         group = "WorldMap_Modern_" + group
         same = next(r for r in pkg.resources(group) if r["id"] == kind + "MODERN")
         pkg.add(group, {**same, "id": kind + V.WORLD.upper()})
+    # The infinite world's island, in free room of the same atlases; the engine paints it (patches.txt).
+    from build_last_world import INFINITE_AT, ISLAND
+    for q, (x, y) in INFINITE_AT.items():
+        same = next(r for r in pkg.resources(f"UI_Universe_{q}") if r["id"] == ISLAND)
+        name = infinite_world.WORLD
+        if "twister" not in same["path"].lower():
+            raise ValueError(f"{ISLAND}: unexpected path {same['path']}")
+        pkg.add(f"UI_Universe_{q}", {**same, "id": ISLAND.replace("TWISTER", name.upper()), "ax": x, "ay": y, "path": re.sub("twister", name, same["path"], flags=re.I)})
     # The levels of the new world get names of their own; the minigames, the menu the game no longer opens.
     more = {f"PACKAGES\\{name}.RTON": rton_write.encode(root) for name, root in minigames.files(pkg.original.data).items()}
     entries = {e[0].upper(): e[0] for e in pkg.original.group("Packages")[0]}

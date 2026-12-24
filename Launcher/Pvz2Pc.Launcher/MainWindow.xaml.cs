@@ -64,6 +64,7 @@ public partial class MainWindow : Window
             StopDownloadWatcher();
             _downloadCancellation?.Cancel();
             _worldCancellation?.Cancel();
+            _infiniteCancellation?.Cancel();
         };
         Activated += (_, _) => { if (_ready && _firstGame == null) RefreshLastWorld(); }; /* back from installing the demo */
 
@@ -580,6 +581,7 @@ public partial class MainWindow : Window
         _settingRows["extrasmenu"] = RowExtrasMenu;
         _settingRows["extrasexchange"] = RowExtrasExchange;
         _settingRows["extrasworld"] = RowExtrasWorld;
+        _settingRows["extrasinfinite"] = RowExtrasInfinite;
         _settingRows["extrasmummy"] = RowExtrasMummy;
         _settingRows["profile"] = RowProfile;
         _settingRows["vsync"] = RowVSync;
@@ -803,6 +805,7 @@ public partial class MainWindow : Window
 
     private void RefreshLastWorld()
     {
+        RefreshInfiniteWorld();
         var build = BuildList.SelectedItem as GameBuild;
         if (_worldCancellation != null)
             return;
@@ -936,6 +939,86 @@ public partial class MainWindow : Window
         SetStatus("«Los orígenes» " + (profile.LastWorldEnabled ? "activado" : "desactivado") + " para «" + profile.Name + "».");
     }
 
+    /* ---- The infinite world: data out of the player's own game, made the first time it is switched on ---- */
+
+    private CancellationTokenSource? _infiniteCancellation;
+
+    private void RefreshInfiniteWorld()
+    {
+        if (_infiniteCancellation != null)
+            return;
+        var build = BuildList.SelectedItem as GameBuild;
+        bool supported = InfiniteWorldMod.SupportsBuild(build);
+        InfiniteWorldPanel.IsEnabled = supported;
+        InfiniteWorldSwitch.IsEnabled = true;
+        bool on = ActiveProfile?.InfiniteWorldEnabled == true;
+        InfiniteWorldSwitch.IsChecked = on;
+        InfiniteWorldStatus.Text =
+            !supported ? "Solo existe para la 13.5.2. Elige esa versión en la Biblioteca."
+            : !on ? ""
+            : ActiveProfile!.LastWorldEnabled && ReadyWorld(build!) != null && !InfiniteWorldMod.IsIn(Path.Combine(LastWorldMod.FolderFor(_store.RootDirectory, build!), LastWorldMod.DataFolder))
+                ? "Para usarlo a la vez que «Los orígenes», pulsa arriba VOLVER A CREARLO: ese mundo es de una versión anterior."
+            : "Está activado.";
+    }
+
+    /* Makes it if it is not there or is from another version of the launcher. */
+    private async Task PrepareInfiniteWorldAsync(GameBuild build, CancellationToken cancel)
+    {
+        string folder = InfiniteWorldMod.FolderFor(_store.RootDirectory, build);
+        string? builder = LastWorldMod.FindBuilder(AppContext.BaseDirectory);
+        long length = new FileInfo(build.ObbPath).Length;
+        if (InfiniteWorldMod.IsCurrent(folder, length, builder))
+            return;
+        if (RunningGames.Current().Count > 0 && InfiniteWorldMod.Ready(folder, length) != null)
+            return; /* an open game may be reading it */
+        if (builder == null)
+            throw new InvalidDataException("Esta copia del launcher no trae el constructor de mundos. Viene con el instalador.");
+        await Task.Run(() => InfiniteWorldMod.BuildAsync(builder, build, folder, cancel), cancel);
+    }
+
+    private async void InfiniteWorldSwitch_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || ActiveProfile is not PlayerProfile profile || BuildList.SelectedItem is not GameBuild build)
+            return;
+        string? failure = null;
+        if (InfiniteWorldSwitch.IsChecked == true && !profile.InfiniteWorldEnabled)
+        {
+            _infiniteCancellation = new CancellationTokenSource();
+            InfiniteWorldSwitch.IsEnabled = false;
+            InfiniteWorldStatus.Text = "Preparándolo con los datos de tu juego. Tarda menos de un minuto en la mayoría de ordenadores…";
+            try
+            {
+                await PrepareInfiniteWorldAsync(build, _infiniteCancellation.Token);
+                profile.InfiniteWorldEnabled = true;
+            }
+            catch (OperationCanceledException)
+            {
+                failure = "Cancelado. No se ha cambiado nada.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                failure = "No se pudo preparar: " + ex.Message;
+            }
+            finally
+            {
+                _infiniteCancellation.Dispose();
+                _infiniteCancellation = null;
+            }
+        }
+        else
+        {
+            profile.InfiniteWorldEnabled = false;
+        }
+        if (failure == null)
+        {
+            SaveState();
+            SetStatus("«El mundo infinito» " + (profile.InfiniteWorldEnabled ? "activado" : "desactivado") + " para «" + profile.Name + "».");
+        }
+        RefreshInfiniteWorld();
+        if (failure != null)
+            InfiniteWorldStatus.Text = failure;
+    }
+
     /* Ajustes, «Extras de PC Native»: every addition of ours in one place, and one switch for all. */
     private void RefreshExtras()
     {
@@ -948,7 +1031,7 @@ public partial class MainWindow : Window
         ExtrasKeysSwitch.IsChecked = WorldKeysSwitch.IsChecked = profile.WorldKeysEnabled;
         ExtrasMenuSwitch.IsChecked = profile.EnabledModIds?.Contains(BuiltInMods.ModMenuId) == true;
         ExtrasExchangeSwitch.IsChecked = profile.ExchangeButtons;
-        foreach (FrameworkElement row in new FrameworkElement[] { RowExtrasKeys, RowExtrasMenu, RowExtrasExchange, RowExtrasWorld, RowExtrasMummy })
+        foreach (FrameworkElement row in new FrameworkElement[] { RowExtrasKeys, RowExtrasMenu, RowExtrasExchange, RowExtrasWorld, RowExtrasInfinite, RowExtrasMummy })
             row.IsEnabled = extras;
         HomeExchangeButton.Visibility = HomeExchangeHint.Visibility = HomeSellButton.Visibility = HomeSellHint.Visibility =
             profile.UsesExchange ? Visibility.Visible : Visibility.Collapsed;
@@ -2046,7 +2129,7 @@ public partial class MainWindow : Window
                 if (_worldCancellation != null)
                     throw new InvalidDataException("«Los orígenes» se está creando. Espera a que termine o cancélalo.");
                 if (!LastWorldMod.SupportsEngine(runtime.Version))
-                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.8.88 o posterior. Actualiza el motor o apaga el mundo en Ajustes, «Extras de PC Native».");
+                    throw new InvalidDataException("«Los orígenes» necesita el motor M0.8.95 o posterior. Actualiza el motor o apaga el mundo en Ajustes, «Extras de PC Native».");
                 if (ReadyWorld(build) == null)
                     throw new InvalidDataException("«Los orígenes» está activado, pero no está creado en este ordenador. Créalo o apágalo en Ajustes, «Extras de PC Native».");
                 string world = LastWorldMod.FolderFor(_store.RootDirectory, build);
@@ -2057,6 +2140,32 @@ public partial class MainWindow : Window
                 gamePackage = Path.Combine(world, LastWorldMod.PackageFile);
                 mummyMemoryPath = Path.Combine(world, LastWorldMod.DataFolder);
                 File.AppendAllText(runtimeLogPath, "[launcher] lastWorld=" + world + "\n");
+            }
+
+            bool infinite = profile.UsesInfiniteWorld && InfiniteWorldMod.SupportsBuild(build);
+            if (infinite)
+            {
+                if (_infiniteCancellation != null)
+                    throw new InvalidDataException("«El mundo infinito» se está preparando. Espera a que termine.");
+                if (!InfiniteWorldMod.SupportsEngine(runtime.Version))
+                    throw new InvalidDataException("«El mundo infinito» necesita el motor M0.8.95 o posterior. Actualiza el motor o apágalo en Ajustes, «Extras de PC Native».");
+                if (gamePackage != build.ObbPath)
+                {
+                    if (!InfiniteWorldMod.IsIn(mummyMemoryPath!))
+                        throw new InvalidDataException("«Los orígenes» se creó con una versión anterior y no trae «El mundo infinito». Pulsa VOLVER A CREARLO en Ajustes, «Extras de PC Native», o apaga uno de los dos.");
+                }
+                else
+                {
+                    SetStatus("Preparando el mundo infinito…");
+                    await PrepareInfiniteWorldAsync(build, CancellationToken.None);
+                    string own = InfiniteWorldMod.FolderFor(_store.RootDirectory, build);
+                    if (running.Count == 0)
+                        await Task.Run(() => LastWorldMod.SetMummyMemory(own, build.ObbPath, profile.UsesMummyMemory));
+                    else
+                        File.AppendAllText(runtimeLogPath, "[launcher] infiniteWorld: another game is open, Mummy Memory levels left as they were\n");
+                    mummyMemoryPath = Path.Combine(own, LastWorldMod.DataFolder);
+                }
+                File.AppendAllText(runtimeLogPath, "[launcher] infiniteWorld=" + mummyMemoryPath + "\n");
             }
 
             string so = PackageProbe.SafeConfigValue(build.SoPath, "so");
@@ -2083,7 +2192,7 @@ public partial class MainWindow : Window
              * [cpu] keys the engine reads. */
             settings.AppendEngineSettings(config, modMenuEnabled, profile.UsesWorldKeys,
                 resourceOverlayPath != null ? PackageProbe.SafeConfigValue(resourceOverlayPath, "resource_overlay") : null,
-                mummyMemoryPath != null ? PackageProbe.SafeConfigValue(mummyMemoryPath, "hotpackage_overlay") : null);
+                mummyMemoryPath != null ? PackageProbe.SafeConfigValue(mummyMemoryPath, "hotpackage_overlay") : null, infinite);
 
             if (configPath.Length >= 1000)
                 throw new PathTooLongException("La ruta del archivo de configuración supera el límite seguro.");

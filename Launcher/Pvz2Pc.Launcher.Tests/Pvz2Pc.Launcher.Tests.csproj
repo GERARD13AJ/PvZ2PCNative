@@ -35,6 +35,7 @@
     <Compile Include="..\Pvz2Pc.Launcher\SupportReport.cs" Link="SupportReport.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\RunningGames.cs" Link="RunningGames.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\LastWorldMod.cs" Link="LastWorldMod.cs" />
+    <Compile Include="..\Pvz2Pc.Launcher\InfiniteWorldMod.cs" Link="InfiniteWorldMod.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\RuntimeDiagnostics.cs" Link="RuntimeDiagnostics.cs" />
     <Compile Include="..\Pvz2Pc.Launcher\UniversalLogCompatibility.cs" Link="UniversalLogCompatibility.cs" />
   </ItemGroup>

@@ -33,6 +33,7 @@
  *   at r2 by 0x10a61b8 is its "HideInPlantViewers". The first game's are hidden out of our levels. */
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/extra_world.h>
+#include <pvz2native/mods/infinite_world.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -84,7 +85,7 @@ std::uint32_t g_type_asked = 0;
 std::uint32_t g_player = 0, g_type = 0, g_owned = 0; /* g_owned: kAlwaysOwned in the game's memory */
 constexpr char kOurName[] = "twister";
 constexpr std::uint32_t kWorldListVa = 0x2a351f0, kWorldRow = 0x98, kIslandRow = 0x130, kOpenBit = 2;
-bool g_closed = false, g_row_ours = false, g_world_ours = false, g_soon_ours = false, g_island_ours = false;
+bool g_closed = false, g_row_ours = false, g_world_ours = false, g_world_open = false, g_soon_ours = false, g_island_ours = false;
 bool g_loaded = false, g_ours = false, g_needed = false, g_no_memory = false;
 std::uint32_t g_words = 0;                         /* our words in the game's memory */
 struct Asked { std::uint32_t sp = 0, type = 0; std::int32_t cell[2] = {-1, -1}; } g_asked;
@@ -169,8 +170,9 @@ bool cell_of(std::uint32_t thing, int &column, int &row) {
 
 void load();
 
-/* Whether this is the name of our world, and it is put away. */
+/* Whether this is the name of a world of ours, and it is put away. The infinite one is until its keys are won. */
 bool put_away(std::uint32_t text) {
+    if (pvz2_infinite_world_lock(text) == 1) return true;
     std::uint8_t raw[sizeof(kOurName)] = {};
     load();
     return g_closed && read(text, raw, sizeof(raw)) && raw[0] == (sizeof(kOurName) - 1) * 2 && std::memcmp(raw + 1, kOurName, sizeof(kOurName) - 1) == 0;
@@ -259,8 +261,9 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook >= kStreetA && hook <= kStreetD && g_ours) answer = (std::uint32_t)pvz2_extra_world_street((std::int32_t)value);
     if (hook == kRowAsked) g_row_ours = put_away(value);
     if (hook == kRowOpener && g_row_ours) answer = 1;
-    if (hook == kWorldAsked) g_world_ours = put_away(value);
+    if (hook == kWorldAsked) g_world_ours = put_away(value), g_world_open = pvz2_infinite_world_lock(value) == 2;
     if (hook == kWorldOpen && g_world_ours) answer = 0;
+    if (hook == kWorldOpen && g_world_open) answer = 1;      /* its keys are the finished worlds, not the ones in hand */
     if (hook == kSoonAsked) g_soon_ours = put_away(value);
     if (hook == kSoon && g_soon_ours) answer = 1;
     if (hook == kIsland) g_island_ours = put_away(word(word(so() + kWorldListVa) + 4) + word(value + kIslandRow) * kWorldRow);

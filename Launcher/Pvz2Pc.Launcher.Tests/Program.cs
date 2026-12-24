@@ -1386,8 +1386,42 @@ foreach (var (label, text, first, second) in new[]
         try { LastWorldMod.BuildAsync(broken, game, pak, world, new Progress<double>(), default).GetAwaiter().GetResult(); }
         catch (InvalidDataException ex) { failed = ex.Message; }
         Check("a failed build keeps the world there was", failed.Length > 0 && LastWorldMod.Ready(world, 100) != null && !Directory.Exists(world + ".partial"), failed);
-        Check("the last world needs engine M0.8.88 and is off by default", LastWorldMod.SupportsEngine("M0.8.88 (build m0888)") &&
-              !LastWorldMod.SupportsEngine("M0.8.87") && !new PlayerProfile().LastWorldEnabled, "gate");
+        Check("the last world needs engine M0.8.95 and is off by default", LastWorldMod.SupportsEngine("M0.8.95 (build m0895)") &&
+              !LastWorldMod.SupportsEngine("M0.8.94") && !new PlayerProfile().LastWorldEnabled, "gate");
+    }
+    finally { try { Directory.Delete(root, true); } catch (IOException) { } }
+}
+
+/* 23b. The infinite world: what counts as made, and what its switch writes. */
+{
+    string root = Path.Combine(Path.GetTempPath(), "pvz2pc-infinite-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var game = new GameBuild { Id = "b", ObbPath = Path.Combine(root, "game.obb"), Architecture = "ARM32", PackageName = MummyMemoryMod.PackageName, VersionCode = 1064 };
+        string folder = InfiniteWorldMod.FolderFor(root, game), data = Path.Combine(folder, LastWorldMod.DataFolder);
+        Directory.CreateDirectory(Path.Combine(data, "textures"));
+        File.WriteAllBytes(game.ObbPath, new byte[100]);
+        File.WriteAllText(Path.Combine(data, "worldmaplist.rton"), "x");
+        File.WriteAllText(Path.Combine(data, InfiniteWorldMod.Notes), "x");
+        Check("an infinite world without its record is not finished", InfiniteWorldMod.Ready(folder, 100) == null && InfiniteWorldMod.IsIn(data), "stopped half way");
+        string builder = Path.Combine(root, "b.exe");
+        File.WriteAllBytes(builder, new byte[7]);
+        File.WriteAllText(Path.Combine(folder, InfiniteWorldMod.RecordFile), System.Text.Json.JsonSerializer.Serialize(new InfiniteWorldMod.InfiniteRecord(100, 7, DateTime.UtcNow)));
+        Check("a finished infinite world is accepted, one of another package is not", InfiniteWorldMod.Ready(folder, 100) != null && InfiniteWorldMod.Ready(folder, 101) == null, "record");
+        bool current = InfiniteWorldMod.IsCurrent(folder, 100, builder);
+        File.WriteAllBytes(builder, new byte[8]);
+        Check("a newer launcher makes the infinite world again", current && !InfiniteWorldMod.IsCurrent(folder, 100, builder) && InfiniteWorldMod.IsCurrent(folder, 100, null), "builder's length");
+        string failed = "";
+        try { InfiniteWorldMod.BuildAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), game, folder, default).GetAwaiter().GetResult(); }
+        catch (InvalidDataException ex) { failed = ex.Message; }
+        Check("a failed build keeps the infinite world there was", failed.Length > 0 && InfiniteWorldMod.Ready(folder, 100) != null && !Directory.Exists(folder + ".partial"), failed);
+        Check("the infinite world needs engine M0.8.95 and is off by default", InfiniteWorldMod.SupportsEngine("M0.8.95 (build m0895)") && !InfiniteWorldMod.SupportsEngine("M0.8.94") &&
+              InfiniteWorldMod.SupportsBuild(game) && !InfiniteWorldMod.SupportsBuild(new GameBuild()) && !new PlayerProfile().InfiniteWorldEnabled, "gate");
+        var on = new System.Text.StringBuilder();
+        var off = new System.Text.StringBuilder();
+        new GameSettings().AppendEngineSettings(on, false, false, null, "/x", true);
+        new GameSettings().AppendEngineSettings(off, false, false, null, "/x");
+        Check("the switch says whether the infinite world is seen", on.ToString().Contains("infinite_world = 1") && off.ToString().Contains("infinite_world = 0"), "config");
     }
     finally { try { Directory.Delete(root, true); } catch (IOException) { } }
 }
@@ -1458,9 +1492,9 @@ if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is string soundIns
 
 /* 26. One click for the original game: nothing of ours is used, and the choices come back. */
 {
-    var p = new PlayerProfile { WorldKeysEnabled = true, MummyMemoryEnabled = true, LastWorldEnabled = true, EnabledModIds = [BuiltInMods.ModMenuId] };
-    bool Any(PlayerProfile q) => q.UsesModMenu || q.UsesWorldKeys || q.UsesMummyMemory || q.UsesLastWorld || q.UsesExchange;
-    bool All(PlayerProfile q) => q.UsesModMenu && q.UsesWorldKeys && q.UsesMummyMemory && q.UsesLastWorld && q.UsesExchange;
+    var p = new PlayerProfile { WorldKeysEnabled = true, MummyMemoryEnabled = true, LastWorldEnabled = true, InfiniteWorldEnabled = true, EnabledModIds = [BuiltInMods.ModMenuId] };
+    bool Any(PlayerProfile q) => q.UsesModMenu || q.UsesWorldKeys || q.UsesMummyMemory || q.UsesLastWorld || q.UsesInfiniteWorld || q.UsesExchange;
+    bool All(PlayerProfile q) => q.UsesModMenu && q.UsesWorldKeys && q.UsesMummyMemory && q.UsesLastWorld && q.UsesInfiniteWorld && q.UsesExchange;
     Check("a profile from before keeps its extras", All(p) && !p.PlayOriginal, "PlayOriginal is off by default");
     p.PlayOriginal = true;
     string saved = System.Text.Json.JsonSerializer.Serialize(p);

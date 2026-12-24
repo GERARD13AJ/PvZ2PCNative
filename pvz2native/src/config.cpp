@@ -284,6 +284,10 @@ const Setting kSettings[] = {
      "wipes the real folder at startup; files here are never written or deleted.",
      nullptr, "mods/hotpackage"},
 
+    {"mods", "infinite_world", nullptr, Kind::kBool, offsetof(pvz2_config_t, infinite_world), 0,
+     "Show the infinite world on the map (13.5.2). It needs the data the Launcher\n"
+     "makes in the hotpackage_overlay folder; without them this does nothing.", "1", nullptr},
+
     {"store", "catalog", nullptr, Kind::kPath,
      offsetof(pvz2_config_t, store_catalog_path), sizeof(g_config.store_catalog_path),
      "Optional profile-local catalog for the original store. Each line assigns\n"

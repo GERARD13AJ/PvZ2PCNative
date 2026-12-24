@@ -2269,3 +2269,7 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
   y `rushes <a>`, en fotogramas antes del final de la etiqueta. La animación lleva 45 fotogramas más de temblor (`HOLD` en `last_world_cast.py`) que solo
   se ven con el nutriente en la mano (`PlantfoodCursor`, dibujado en 0x105dc18); sin él, el motor salta al último. Compilado con
   `cmake --build build-win64 --config Release --target pvz2native`; mundo con `python tools/build_last_world.py <obb> <pak> <salida>`.
+- Motor M0.8.95 y launcher 0.3.15: el mundo infinito, sin premios todavía. Nuevos `tools/infinite_world.py`, `mods/infinite_world.cpp` y `InfiniteWorldMod.cs`;
+  `patches.txt` acepta `won=<a>[-<b>]`; dificultad 7 = dos chiles negros; botón «MUNDO INFINITO SIN LLAVES» en F8, solo para la sesión. Cómo funciona:
+  `REGISTROS DE PROJECTO/MUNDO_INFINITO_2026-12-24.md`. Compilado con `cmake --build build-win64 --config Release --target pvz2native`; datos con
+  `python tools/build_last_world.py --infinite <obb> <salida>` y `python tools/build_last_world.py <obb> <pak> <salida> <copia>`.

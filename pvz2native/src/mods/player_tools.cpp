@@ -182,6 +182,8 @@ extern "C" int pvz2_player_tools_plants_state(int *added) {
     return g_state;
 }
 
+extern "C" unsigned pvz2_player_tools_player(void) { return pvz2_player_tools_supported() ? player() : 0; }
+
 extern "C" void pvz2_player_tools_tick(void) {
     if (!pvz2_player_tools_supported()) return;
     for (int i = 0; i < PVZ2_KEEP_COUNT; ++i) {

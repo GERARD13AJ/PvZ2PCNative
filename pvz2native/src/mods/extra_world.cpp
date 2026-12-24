@@ -24,6 +24,7 @@
  * has the thing it draws at +0xc: that is how a torchwood is seen, which keeps
  * the cells beside it clear. */
 #include <pvz2native/mods/extra_world.h>
+#include <pvz2native/mods/infinite_world.h>
 #include <pvz2native/mods/first_roof.h>
 #include <pvz2native/runtime/worldkeys.h>
 
@@ -64,7 +65,7 @@ constexpr std::uint32_t kLoopEndVa = 0xd613c8;   /* after it, or without it */
 constexpr std::uint32_t kLookUpVa = 0x751dc4;    /* the holder's id, from its name if 0 */
 constexpr std::uint32_t kNewVa = 0x2896d80;      /* operator new */
 constexpr std::uint32_t kChileHolderVa = 0x2a0ff80, kHolderName = 0xc, kHolderId = 0x10;
-constexpr std::uint32_t kDifficulty = 0x18, kPlaces = 0x14, kScorched = 6;
+constexpr std::uint32_t kDifficulty = 0x18, kPlaces = 0x14, kScorched = 6, kMostScorched = 7;
 /* A leftover of the UI editor that no screen uses; the overlay repaints it. */
 constexpr char kSparePicture[] = "IMAGE_UI_UNITYDEFAULTS_BORDER";
 constexpr std::uint32_t kAppVa = 0x2a34944, kAppSize = 0x48, kAppBoard = 0x5c4, kBoardZoom = 0x354, kBoardStreet = 0x36c;
@@ -93,6 +94,8 @@ struct Patch {
     int iw = 0, ih = 0;
     std::vector<std::uint8_t> rgba;
     int keys = -1;                 /* only with so many World Keys in hand; -1 always */
+    int won = -1, won_to = -1;     /* only with so many worlds finished, from one to the other; -1 always */
+    bool waits() const { return keys >= 0 || won >= 0; }
 };
 std::vector<Patch> g_patches;
 /* Atlases on the screen with a picture that depends on the keys. */
@@ -101,6 +104,8 @@ std::vector<Counting> g_counting;
 constexpr int kMostKeys = 10;
 std::atomic<int> g_keys{0};        /* held now */
 int g_keys_painted = 0;
+std::atomic<int> g_won{0};         /* worlds finished: the keys of the infinite one */
+int g_won_painted = 0;
 /* Atlases the game is still filling, piece after piece. */
 struct Filling {
     GLint texture;
@@ -157,8 +162,8 @@ std::string language() {
     return "en";
 }
 
-/* Lines: <rgb|alpha|rgba> <crc32 of the original atlas> <w> <h> <x> <y> <png> [lang=<es>] [keys=<0>]
- * The last two are when it is painted: a later line goes over the ones before. */
+/* Lines: <rgb|alpha|rgba> <crc32 of the original atlas> <w> <h> <x> <y> <png> [lang=<es>] [keys=<0>] [won=<0>[-<10>]]
+ * The last three are when it is painted: a later line goes over the ones before. */
 void load_patches() {
     g_loaded = true;
     const std::string dir = pvz2_config()->hotpackage_overlay_dir;
@@ -178,7 +183,11 @@ void load_patches() {
         bool other_language = false;
         while (s >> when) {
             if (when.compare(0, 5, "keys=") == 0) p.keys = std::atoi(when.c_str() + 5);
-            else if (when.compare(0, 5, "lang=") == 0) other_language = when.compare(5, std::string::npos, language()) != 0;
+            else if (when.compare(0, 4, "won=") == 0) {
+                const std::size_t dash = when.find('-');
+                p.won = std::atoi(when.c_str() + 4);
+                p.won_to = dash == std::string::npos ? p.won : std::atoi(when.c_str() + dash + 1);
+            } else if (when.compare(0, 5, "lang=") == 0) other_language = when.compare(5, std::string::npos, language()) != 0;
         }
         if (other_language) continue;
         p.kind = kind == "rgb" ? PVZ2_TEXTURE_RGB : kind == "alpha" ? PVZ2_TEXTURE_ALPHA : PVZ2_TEXTURE_RGBA;
@@ -287,13 +296,15 @@ bool supported() {
 void paint(int kind, unsigned target, unsigned format, int w, int h, std::uint32_t crc, bool only_keys = false) {
     GLint align = 4;
     bool counts = false;
-    if (!only_keys) g_keys_painted = g_counting.empty() ? g_keys.load() : g_keys_painted;
+    if (!only_keys && g_counting.empty()) g_keys_painted = g_keys, g_won_painted = g_won;
     glGetIntegerv(GL_UNPACK_ALIGNMENT, &align);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     for (const Patch &p : g_patches) {
         if (p.kind != kind || p.w != w || p.h != h || p.crc != crc) continue;
-        if (p.keys >= 0) counts = true;
-        if ((p.keys >= 0 && p.keys != g_keys_painted) || (only_keys && p.keys < 0)) continue;
+        if (p.waits()) counts = true;
+        if (only_keys && !p.waits()) continue;
+        if (p.keys >= 0 && p.keys != g_keys_painted) continue;
+        if (p.won >= 0 && (g_won_painted < p.won || g_won_painted > p.won_to)) continue;
         const std::size_t n = (std::size_t)p.iw * p.ih;
         std::vector<std::uint8_t> out;
         if (kind == PVZ2_TEXTURE_RGBA) out = p.rgba;
@@ -322,7 +333,7 @@ void forget(GLint texture) {
 /* The number of keys has changed with the island on the screen. */
 void count_again() {
     GLint bound = 0;
-    g_keys_painted = g_keys;
+    g_keys_painted = g_keys, g_won_painted = g_won;
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
     for (const Counting &c : g_counting) {
         glBindTexture(GL_TEXTURE_2D, (GLuint)c.texture);
@@ -499,7 +510,7 @@ extern "C" void pvz2_extra_world_blow_fog(void) {
 }
 
 extern "C" void pvz2_extra_world_around_draw(int after) {
-    if (after == 0 && !g_counting.empty() && g_keys != g_keys_painted) count_again();
+    if (after == 0 && !g_counting.empty() && (g_keys != g_keys_painted || g_won != g_won_painted)) count_again();
     if (g_fog_when != (after ? 2 : 1)) return;
     g_fog_when = 0;
     draw_fog();
@@ -563,12 +574,12 @@ extern "C" void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned i
         return;
     }
     std::uint32_t difficulty = 0;
-    if (index != 0 || g_swapped || g_black_state != 1 || !read(sp + kDifficulty, &difficulty, 4) || difficulty != kScorched) return;
+    if (index != 0 || g_swapped || g_black_state != 1 || !read(sp + kDifficulty, &difficulty, 4) || difficulty < kScorched || difficulty > kMostScorched) return;
     if (!read(holder, &g_red, sizeof(g_red)) || !write(holder, &g_black, sizeof(g_black))) return;
     g_swapped = true;
-    const std::uint32_t one = 1, places = 5;
-    write(sp + kDifficulty, &one, 4);
-    write(sp + kPlaces, &places, 4);                 /* the game made room for six */
+    const std::uint32_t black = difficulty - kScorched + 1, places = 5;
+    write(sp + kDifficulty, &black, 4);
+    write(sp + kPlaces, &places, 4);                 /* the game made room for as many as the difficulty */
 }
 
 extern "C" void pvz2_extra_world_on_level(const char *name) {
@@ -586,6 +597,7 @@ extern "C" int pvz2_extra_world_street(int games) {
 
 extern "C" void pvz2_extra_world_tick(void) {
     g_keys = std::clamp(pvz2_worldkeys_keys_held(), 0, kMostKeys);
+    g_won = std::clamp(pvz2_infinite_world_won(), 0, std::max(0, pvz2_infinite_world_needed()));
     camera();
     if (g_fog_columns != 0 && g_fog_stub == 0 && supported()) {
         g_fog_stub = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kFogStub), 0);

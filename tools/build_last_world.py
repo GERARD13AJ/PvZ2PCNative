@@ -1,6 +1,10 @@
 """Build the last world (LOS ORÍGENES) for PvZ2 13.5.2 from the user's two games.
 
 usage: build_last_world.py GAME.obb PVZ1_main.pak OUTPUT_DIR [PRIVATE_COPY.obb]
+       build_last_world.py --infinite GAME.obb OUTPUT_DIR
+
+The second one makes only the infinite world (infinite_world.py), which needs no first game nor copy of the
+package. The first one makes both.
 
 OUTPUT_DIR gets the hot-package files. PRIVATE_COPY.obb, about 1 GB, is the game
 package with the first game's lawns, plants and zombies in groups that only old
@@ -38,6 +42,7 @@ import rton_write  # noqa: E402
 import last_world_levels as V  # noqa: E402
 import last_world_boss_anim  # noqa: E402
 import last_world_almanac as almanac  # noqa: E402
+import infinite_world  # noqa: E402
 import last_world_cards as cards  # noqa: E402
 import last_world_lawns  # noqa: E402
 import last_world_lock  # noqa: E402
@@ -285,6 +290,7 @@ def spot(resources: dict, group: str, image: str) -> tuple[int, int, int, int]:
 
 
 OPEN = True
+INFINITE_AT = {768: (1245, 1281), 1536: (2479, 2556)}      # free room in the atlases of the islands, for a record of its own
 
 
 def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
@@ -307,19 +313,8 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         for condition, name, part, dx, dy in live.get(q, []):
             part.convert("RGB").save(folder / f"{name}_{q}.png")
             lines.append(f"rgb {zlib.crc32(data[:aw * ah // 2]):08x} {aw} {ah} {x + dx} {y + dy} {name}_{q}.png {condition}")
-    for q in (768, 1536):
-        fmt, aw, ah, data = obb.atlas(f"UI_AlwaysLoaded_{q}")
-        if fmt != 0:
-            raise ValueError(f"UI_AlwaysLoaded_{q}: unexpected format {fmt}")
-        x, y, w, h = spot(resources, f"UI_AlwaysLoaded_{q}", CHILE)
-        texels = np.frombuffer(data, np.uint8).reshape(ah, -1, 4)
-        black = art.scorched(Image.fromarray(texels[y:y + h, x:x + w].copy(), "RGBA"))
-        x, y, sw, sh = spot(resources, f"UI_AlwaysLoaded_{q}", SPARE)
-        black = black.resize((round(w * sh / h), sh), Image.LANCZOS)  # the spare place is a little lower
-        cell = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
-        cell.paste(black, (0, 0))
-        cell.save(folder / f"chile_{q}.png")
-        lines.append(f"rgba {zlib.crc32(data):08x} {aw} {ah} {x} {y} chile_{q}.png")
+    lines += black_chile(obb, resources, folder)
+    lines += infinite_world.pictures(obb, resources, folder, INFINITE_AT)
     lines += cards.pictures(obb, pak, folder)
     (folder / "patches.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
     # Levels with a lawn of the first game: the engine brings the camera closer in them.
@@ -347,6 +342,24 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
+
+
+def black_chile(obb: Obb, resources: dict, folder: Path) -> list[str]:
+    lines = []
+    for q in (768, 1536):
+        fmt, aw, ah, data = obb.atlas(f"UI_AlwaysLoaded_{q}")
+        if fmt != 0:
+            raise ValueError(f"UI_AlwaysLoaded_{q}: unexpected format {fmt}")
+        x, y, w, h = spot(resources, f"UI_AlwaysLoaded_{q}", CHILE)
+        texels = np.frombuffer(data, np.uint8).reshape(ah, -1, 4)
+        black = art.scorched(Image.fromarray(texels[y:y + h, x:x + w].copy(), "RGBA"))
+        x, y, sw, sh = spot(resources, f"UI_AlwaysLoaded_{q}", SPARE)
+        black = black.resize((round(w * sh / h), sh), Image.LANCZOS)  # the spare place is a little lower
+        cell = Image.new("RGBA", (sw, sh), (0, 0, 0, 0))
+        cell.paste(black, (0, 0))
+        cell.save(folder / f"chile_{q}.png")
+        lines.append(f"rgba {zlib.crc32(data):08x} {aw} {ah} {x} {y} chile_{q}.png")
+    return lines
 
 
 def world_map(obb: Obb) -> tuple[dict, dict]:
@@ -512,7 +525,47 @@ def music(pak: art.Pak, game: Path, out: Path, files: dict[str, dict]) -> None:
     print(f"{count} songs of the first game for {len(which)} levels")
 
 
+def no_rift(obb: Obb) -> dict:
+    rift = obb.data("worldmaplist_utility")
+    rift["objects"][0]["objdata"]["MapList"] = []  # the closed rift gives its place to the open one
+    return rift
+
+
+def save(out: Path, files: dict[str, dict]) -> None:
+    for name, root in files.items():
+        path = out / f"{name}.rton"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(rton_write.encode(root))
+
+
+def only_infinite(obb: Obb, out: Path) -> int:
+    """The infinite world by itself: data for the player's own package, which stays as it is."""
+    files = {n: obb.data(n) for n in ("worldmaplist", "worldmapdata", "propertysheets")} | {"worldmaplist_utility": no_rift(obb)}
+    won = infinite_world.add(obb, files)
+    for language in infinite_world.WORDS:
+        strings = files[f"lawnstrings-{language}"] = obb.data(f"lawnstrings-{language}")
+        values = strings["objects"][0]["objdata"]["LocStringValues"]
+        present = dict(zip(values[::2], values[1::2]))
+        for name, text in infinite_world.words(language, present).items():
+            if name in present:
+                raise ValueError(f"{name} already exists in the game")
+            values += [name, text]
+    folder = out / "textures"
+    folder.mkdir(parents=True, exist_ok=True)
+    save(out, files)
+    resources = obb.rton("\\RESOURCES.RTON")
+    # The picture 13.5.2 ships and never uses is its place.
+    places = {q: spot(resources, f"UI_Universe_{q}", ISLAND)[:2] for q in (768, 1536)}
+    lines = ["# kind  crc32 of the original atlas  w h  x y  picture", *black_chile(obb, resources, folder), *infinite_world.pictures(obb, resources, folder, places)]
+    (folder / "patches.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (folder / "infinite.txt").write_text(infinite_world.notes(won, "TWISTER"), encoding="utf-8")
+    print(f"{len(files)} data files and {len(list(folder.glob('*.png')))} pictures in {out}")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) == 4 and sys.argv[1] == "--infinite":
+        return only_infinite(Obb(Path(sys.argv[2])), Path(sys.argv[3]))
     if len(sys.argv) not in (4, 5):
         print(__doc__)
         return 2
@@ -520,11 +573,11 @@ def main() -> int:
     (out / "levels").mkdir(parents=True, exist_ok=True)
     from last_world_lawns import LAWNS
     files = dict(zip(("worldmaplist", "worldmapdata"), world_map(obb)))
-    rift = obb.data("worldmaplist_utility")
-    rift["objects"][0]["objdata"]["MapList"] = []  # the closed rift gives its place to the open one
-    files["worldmaplist_utility"] = rift
+    files["worldmaplist_utility"] = no_rift(obb)
+    files["propertysheets"] = obb.data("propertysheets")
     from last_world_cast import LIKE
     from last_world_package import PLANT_GROUP
+    won = infinite_world.add(obb, files)
     for language in words.WORDS:
         strings = obb.data(f"lawnstrings-{language}")
         values = strings["objects"][0]["objdata"]["LocStringValues"]
@@ -534,7 +587,7 @@ def main() -> int:
         texts |= {f"CLASSIC_{kind.upper()}": words.PLANTS.get(kind, {}).get(language) or present.get(kind.upper(), kind) for kind in PLANT_GROUP}
         texts |= almanac.words(language, present, LIKE, {name: like for name, (like, _, _) in CAST.items()})
         texts["ADVICE_CLASSIC_NEEDS_POT"] = words.NEEDS_POT[language]
-        texts |= minigames.words(language)
+        texts |= minigames.words(language) | infinite_world.words(language, present)
         for name, text in texts.items():
             if name in present:
                 raise ValueError(f"{name} already exists in the game")
@@ -542,16 +595,16 @@ def main() -> int:
         files[f"lawnstrings-{language}"] = strings
     files |= cast(obb)
     kinds = [o["objdata"]["TypeName"] for o in files["planttypes"]["objects"] if "TypeName" in o.get("objdata", {})]
-    files["propertysheets"] = V.endless_rules(obb.data("propertysheets"), kinds)
+    files["propertysheets"] = V.endless_rules(files["propertysheets"], kinds)
     model = by_alias(obb.data("levelmodules"))["BirthdayStage"]["objdata"]
     stages = {kind: V.stage(model, kind, spec[4], spec[5]) for kind, spec in LAWNS.items()}
     for day, file in enumerate(V.FILE, 1):
         files[f"levels/{file}"] = V.level(day, stages[V.area(day)], mowers.module(V.area(day)))
     files[f"levels/{V.ENDLESS}"] = V.endless(obb.data("levels\\modern_dangerroom"), stages["pool"], mowers.module("pool"))
     music(pak, Path(sys.argv[2]).parent, out, files)
-    for name, root in files.items():
-        (out / f"{name}.rton").write_bytes(rton_write.encode(root))
+    save(out, files)
     pictures(obb, pak, out)
+    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-"), encoding="utf-8")
     print(f"{len(files)} data files and {len(list((out / 'textures').glob('*.png')))} pictures in {out}")
     if len(sys.argv) == 5:
         from last_world_package import build

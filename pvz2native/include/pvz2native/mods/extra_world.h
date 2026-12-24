@@ -24,7 +24,7 @@ void pvz2_texture_patch_part(unsigned target, int x, int y, int w, int h, const 
  * its atlas when they change (M0.8.87), and that must not be on another one with the same number. */
 void pvz2_texture_gone(unsigned texture);
 
-/* Difficulty 6 = one scorched chile in the first of the usual five places. */
+/* Difficulty 6 = one scorched chile in the first of the usual five places; 7 = two (M0.8.95). */
 int pvz2_extra_world_hook_at(unsigned va);
 void pvz2_extra_world_on_difficulty(int hook, unsigned sp, unsigned index);
 void pvz2_extra_world_tick(void);

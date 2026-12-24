@@ -238,7 +238,7 @@ public sealed class GameSettings
      * exact keys the engine reads can be checked by the test harness.
      * safeResourceOverlay is the already-sanitised path, or null. */
     public void AppendEngineSettings(StringBuilder config, bool modMenuEnabled, bool worldKeysEnabled,
-        string? safeResourceOverlay = null, string? safeHotpackageOverlay = null)
+        string? safeResourceOverlay = null, string? safeHotpackageOverlay = null, bool infiniteWorld = false)
     {
         config.AppendLine();
         config.AppendLine("[video]");
@@ -271,6 +271,8 @@ public sealed class GameSettings
             config.AppendLine("resource_overlay = " + safeResourceOverlay);
         if (safeHotpackageOverlay != null)
             config.AppendLine("hotpackage_overlay = " + safeHotpackageOverlay);
+        /* M0.8.95: "Los orígenes" brings the infinite world in its folder, seen or not. */
+        config.AppendLine("infinite_world = " + (infiniteWorld ? "1" : "0"));
         config.AppendLine();
         config.AppendLine("[log]");
         config.AppendLine("verbose = " + (DetailedLog ? "1" : "0"));
@@ -312,6 +314,8 @@ public sealed class PlayerProfile
     public bool MummyMemoryEnabled { get; set; }
     /* The last world (13.5.2), once it has been made on this PC. Off until then. */
     public bool LastWorldEnabled { get; set; }
+    /* The infinite world (13.5.2): made by itself the first time it is switched on. */
+    public bool InfiniteWorldEnabled { get; set; }
     /* One click for the original game: nothing of ours is used while it is on, and what the
      * player had chosen comes back when it is off. Read the Uses... values, not the switches. */
     public bool PlayOriginal { get; set; }
@@ -321,6 +325,7 @@ public sealed class PlayerProfile
     [System.Text.Json.Serialization.JsonIgnore] public bool UsesWorldKeys => !PlayOriginal && WorldKeysEnabled;
     [System.Text.Json.Serialization.JsonIgnore] public bool UsesMummyMemory => !PlayOriginal && MummyMemoryEnabled;
     [System.Text.Json.Serialization.JsonIgnore] public bool UsesLastWorld => !PlayOriginal && LastWorldEnabled;
+    [System.Text.Json.Serialization.JsonIgnore] public bool UsesInfiniteWorld => !PlayOriginal && InfiniteWorldEnabled;
     [System.Text.Json.Serialization.JsonIgnore] public bool UsesExchange => !PlayOriginal && ExchangeButtons;
     /* Resource overlays are independently selected and enabled per profile and game build. */
     public Dictionary<string, string> ResourceOverlayIdsByBuild { get; set; } = [];

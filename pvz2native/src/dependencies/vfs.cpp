@@ -8,6 +8,7 @@
 #include <pvz2native/mods/first_boss.h>
 #include <pvz2native/mods/first_roof.h>
 #include <pvz2native/mods/first_rules.h>
+#include <pvz2native/mods/infinite_world.h>
 #include <pvz2native/dependencies/vfs.h>
 
 #include <pvz2native/config.h>
@@ -121,8 +122,11 @@ std::string translate_read(GuestRuntime *rt, const std::string &guest_path) {
     if (at == std::string::npos) return host;
     std::string rel = guest_path.substr(at + sizeof(kHot) - 1);
     while (!rel.empty() && rel.front() == '/') rel.erase(0, 1);
+    /* The infinite world: another file for each round, and maybe the rules of another level. */
+    char other[160] = {}, rules[64] = {};
+    const bool changed = pvz2_infinite_world_serve(rel.c_str(), other, sizeof(other), rules, sizeof(rules)) != 0;
     if (rel.size() > 12 && rel.compare(0, 7, "levels/") == 0 && rel.compare(rel.size() - 5, 5, ".rton") == 0) {
-        const std::string level = rel.substr(7, rel.size() - 12);
+        const std::string level = rules[0] != '\0' ? std::string(rules) : rel.substr(7, rel.size() - 12);
         pvz2_extra_world_on_level(level.c_str());
         pvz2_first_music_on_level(level.c_str());
         pvz2_first_mowers_on_level(level.c_str());
@@ -131,6 +135,7 @@ std::string translate_read(GuestRuntime *rt, const std::string &guest_path) {
         pvz2_first_rules_on_level(level.c_str());
         pvz2_first_boss_on_level(level.c_str());
     }
+    if (changed) rel = other;
     std::string resolved;
     std::uint64_t size = 0;
     if (!resource_overlay::resolve(overlay, rel, &resolved, &size)) return host;
