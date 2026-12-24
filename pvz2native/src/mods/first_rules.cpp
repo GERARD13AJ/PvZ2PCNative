@@ -91,7 +91,7 @@ constexpr std::uint32_t kWorldListVa = 0x2a351f0, kWorldRow = 0x98, kIslandRow =
 constexpr std::uint32_t kIslandMarks = 0x12c, kIslandReadVa = 0xd5f784, kMarkOpen = 2, kMarkSoon = 4, kMarkThere = 8, kMarkShut = 0x20;
 std::uint32_t g_infinite_island = 0;                 /* drawn since the last frame, so it is there */
 bool g_closed = false, g_row_ours = false, g_world_ours = false, g_world_open = false, g_soon_ours = false, g_island_ours = false;
-bool g_loaded = false, g_ours = false, g_needed = false, g_no_memory = false;
+bool g_loaded = false, g_ours = false, g_visit = false /* the infinite world: its plants come too, not its rules */, g_needed = false, g_no_memory = false;
 std::uint32_t g_words = 0;                         /* our words in the game's memory */
 struct Asked { std::uint32_t sp = 0, type = 0; std::int32_t cell[2] = {-1, -1}; } g_asked;
 bool g_pots[2][kColumns][kRows] = {};              /* of the last whole frame, and of the one being drawn */
@@ -126,6 +126,7 @@ bool supported() {
 
 /* The last day the player knows the plants of: this level's or the furthest one won. */
 int known_day() {
+    if (g_visit && pvz2_infinite_world_has_no_keys() != 0) return kLastDay + 1;
     int day = g_day;
     std::uint32_t at = word(g_player + kDaysWon);
     const std::uint32_t end = word(g_player + kDaysWon + 4);
@@ -156,7 +157,7 @@ std::string first_plant(std::uint32_t text) {
 
 /* Whether the text of the game at this place names a plant of the first game that is known in this level. */
 bool known(std::uint32_t text) {
-    if (!g_ours || g_plants.empty()) return false;
+    if ((!g_ours && !g_visit) || g_plants.empty()) return false;
     const std::string name = first_plant(text);
     if (name.empty()) return false;
     if (word(word(so() + kAppVa) + kAppBoard) == 0) return false;   /* the map and the almanac stay as they are */
@@ -221,6 +222,7 @@ extern "C" void pvz2_first_rules_on_level(const char *name) {
     load();
     const auto it = g_levels.find(name);
     g_ours = it != g_levels.end();
+    g_visit = !g_ours && pvz2_infinite_world_level(name) != 0;
     g_needed = g_ours && it->second.pots;
     g_day = g_ours ? it->second.day : 0;
     g_type = 0;
@@ -261,7 +263,7 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (g_needed && hook == kAdvice && g_words != 0) answer = g_words;
     if (hook == kPlayer) g_player = value;
     if (hook == kOwned && g_owned != 0 && known(value)) answer = g_owned;
-    if (hook == kGridType) g_type = g_ours && known(value + kTypeName) ? value : 0;
+    if (hook == kGridType) g_type = known(value + kTypeName) ? value : 0;
     if (hook == kGridOwned && g_type != 0) answer = word(g_type + kTypeNumber);
     if (hook >= kStreetA && hook <= kStreetD && g_ours) answer = (std::uint32_t)pvz2_extra_world_street((std::int32_t)value);
     if (hook == kRowAsked) g_row_ours = put_away(value);
@@ -275,7 +277,7 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook == kIsland && pvz2_infinite_world_lock(word(word(so() + kWorldListVa) + 4) + word(value + kIslandRow) * kWorldRow) != 0) g_infinite_island = value;
     if (hook == kIslandState && g_island_ours) answer = value | kOpenBit;
     if (hook == kTypeAsked) g_type_asked = value;
-    if (hook == kTypeHidden && !g_ours && !first_plant(g_type_asked + kTypeName).empty()) answer = 1;
+    if (hook == kTypeHidden && !g_ours && !first_plant(g_type_asked + kTypeName).empty() && !known(g_type_asked + kTypeName)) answer = 1;
     write(sp - 4, &answer, 4);
 }
 
@@ -314,9 +316,14 @@ static void light_island() {
     pvz2_event_log_printf("MODS", "infinite_world", "island=%s marks=%x before=%x done=%d", lock == 1 ? "shut" : "open", now, before, done ? 1 : 0);
 }
 
+extern "C" int pvz2_first_rules_has_met(const char *plant) {
+    const auto it = g_plants.find(plant);
+    return it != g_plants.end() && it->second <= known_day() ? 1 : 0;
+}
+
 extern "C" void pvz2_first_rules_tick(void) {
     light_island();
-    if (!g_ours || g_no_memory || !supported()) return;
+    if ((!g_ours && !g_visit) || g_no_memory || !supported()) return;
     if (g_owned == 0) {
         g_owned = pvz2native::call_guest_between_frames(so() + kNewVa, sizeof(kAlwaysOwned), 0);
         if (g_owned == 0 || !write(g_owned, kAlwaysOwned, sizeof(kAlwaysOwned))) {

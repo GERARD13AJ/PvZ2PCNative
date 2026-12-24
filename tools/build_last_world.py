@@ -612,7 +612,7 @@ def main() -> int:
     music(pak, Path(sys.argv[2]).parent, out, files)
     save(out, files)
     pictures(obb, pak, out)
-    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-", infinite_world.prizes(obb)), encoding="utf-8")
+    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-", infinite_world.prizes(obb) + infinite_world.guests(files["planttypes"])), encoding="utf-8")
     print(f"{len(files)} data files and {len(list((out / 'textures').glob('*.png')))} pictures in {out}")
     if len(sys.argv) == 5:
         from last_world_package import build

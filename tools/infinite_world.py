@@ -240,6 +240,12 @@ def prizes(obb, kinds: dict | None = None) -> list[str]:
     return out
 
 
+def guests(kinds: dict) -> list[str]:
+    """Lines for infinite.txt: the plants of the first game, that come too for whoever has that world and has met them there."""
+    return [f"guest {o['objdata']['IntegerID']} {o['objdata']['TypeName']}" for o in kinds["objects"]
+            if (name := o.get("objdata", {}).get("TypeName", "")).startswith("classic_") and not name.endswith("_fed") and name not in ("classic_flowerpot", "classic_gravebuster")]
+
+
 def notes(won: list[tuple[int, int, str]], place: str, prize: list[str]) -> str:
     """textures/infinite.txt, for infinite_world.cpp. place: the picture its island is painted over, or - if it has one of its own."""
     return "\n".join(["# the infinite world: its level, and the unused one that lends it its place in the game's list", f"level {LEVEL} {LENT}",

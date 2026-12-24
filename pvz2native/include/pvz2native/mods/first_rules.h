@@ -18,6 +18,8 @@ void pvz2_first_rules_on_draw(int hook, unsigned entry);
 /* Whether this thing of the lawn is a flower pot (or a lily pad), and whether it stands on one. */
 int pvz2_first_rules_is_pot(unsigned thing);
 int pvz2_first_rules_on_pot(unsigned thing);
+/* Whether the player has met this plant of the first game (classic_...), and its world is on. */
+int pvz2_first_rules_has_met(const char *plant);
 void pvz2_first_rules_tick(void);
 
 #ifdef __cplusplus

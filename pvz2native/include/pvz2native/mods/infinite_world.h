@@ -18,6 +18,7 @@ void pvz2_infinite_world_on_hook(int hook, unsigned value, unsigned sp);
 int pvz2_infinite_world_serve(const char *rel, char *out, unsigned size, char *level, unsigned level_size);
 
 /* How many of the game's worlds are finished (each gives a key), and how many keys it takes; 0 if there is no such world. */
+int pvz2_infinite_world_level(const char *name); /* whether this is its level */
 int pvz2_infinite_world_won(void);
 unsigned pvz2_infinite_world_which(void); /* which keys are won, a bit each in the order of infinite.txt */
 int pvz2_infinite_world_needed(void);

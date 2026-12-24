@@ -45,6 +45,7 @@
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
+#include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/player_tools.h>
 #include <pvz2native/mods/worldkeys_map.h>
 
@@ -92,6 +93,7 @@ bool g_pick_read = false;
 bool g_screen_ours = false;        /* the screen between rounds is of this world */
 struct Prize { std::uint32_t number; std::string plant, name; };
 std::vector<Prize> g_prizes;
+std::vector<Prize> g_guests;       /* plants of the first game */
 int g_round_seen = 0;              /* the round this player was on; 0: not known */
 bool g_only_basics = false;        /* no prizes left: the second part */
 struct Seen { std::uint32_t record = 0, cards = 0, cards_end = 0, plants = 0, plants_end = 0; } g_seen;
@@ -127,7 +129,10 @@ void load() {
         else if (what == "island") s >> g_island;
         else if (what == "maps") s >> g_maps;
         else if (what == "buttons") s >> g_go >> g_stop;
-        else if (what == "prize") {
+        else if (what == "guest") {
+            Prize p;
+            if (s >> p.number >> p.plant) g_guests.push_back(p);
+        } else if (what == "prize") {
             Prize p;
             std::string names;
             if (!(s >> p.number >> p.plant) || !std::getline(s >> std::ws, names)) continue;
@@ -286,12 +291,16 @@ bool numbers(std::uint32_t list, std::vector<std::uint32_t> &out) {
 }
 
 /* The cards of a list and every plant of the player, none twice, in our memory. How many; 0 if it could not be. */
-std::uint32_t all_cards(std::uint32_t list, std::uint32_t player, std::uint32_t *already) {
+std::uint32_t all_cards(std::uint32_t list, std::uint32_t player, std::uint32_t *already, bool guests = false) {
     std::vector<std::uint32_t> cards, plants;
     if (g_block == 0 || player == 0 || !numbers(list, cards) || !numbers(player + kPlants, plants)) return 0;
     *already = (std::uint32_t)cards.size();
     for (const std::uint32_t p : plants)
         if (std::find(cards.begin(), cards.end(), p) == cards.end()) cards.push_back(p);
+    /* Those of the first game only to choose from: never in the save, which must do without that world. */
+    if (guests)
+        for (const Prize &p : g_guests)
+            if (pvz2_first_rules_has_met(p.plant.c_str()) != 0 && std::find(cards.begin(), cards.end(), p.number) == cards.end()) cards.push_back(p.number);
     if (cards.empty() || cards.size() > kMostCards) return 0;
     const std::uint32_t n = (std::uint32_t)cards.size(), from = g_block + kListed0;
     const std::uint32_t as_list[3] = {from, from + 4 * n, from + 4 * kMostCards};
@@ -485,6 +494,12 @@ extern "C" int pvz2_infinite_world_serve(const char *rel, char *out, unsigned si
     return 1;
 }
 
+extern "C" int pvz2_infinite_world_level(const char *name) {
+    std::string level = name;
+    if (level.rfind("levels/", 0) == 0) level.erase(0, 7);
+    if (level.size() > 5 && level.compare(level.size() - 5, 5, ".rton") == 0) level.erase(level.size() - 5);
+    return there() && !g_level.empty() && level == g_level ? 1 : 0;
+}
 extern "C" int pvz2_infinite_world_needed(void) { return there() ? (int)g_needs.size() : 0; }
 extern "C" int pvz2_infinite_world_won(void) { return g_no_keys ? (int)g_needs.size() : g_won.load(); }
 extern "C" unsigned pvz2_infinite_world_which(void) { return g_no_keys ? ~0u : g_have.load(); }
@@ -533,7 +548,7 @@ extern "C" void pvz2_infinite_world_on_hook(int hook, unsigned value, unsigned s
     }
     if ((hook == kCards || hook == kCardsAgain) && named_ours(value - kRecordCards)) {
         std::uint32_t before = 0;
-        const std::uint32_t n = all_cards(value, g_player, &before);
+        const std::uint32_t n = all_cards(value, g_player, &before, true);
         if (n != 0) answer = g_block + kList;
         std::printf("pvz2: [infinite] plants to choose from: %u of the zone, %u with the player's%s\n", before, n, n != 0 ? "" : " (could NOT be put together)");
     }

@@ -2162,3 +2162,8 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
   packed builder `--infinite` rc 0 and data check INF OK.
 
 - Installer of M0.8.99: `Instalar_PvZ2PCNative_0.3.15-alfa.exe` sha256 `b6a88391b8a2bf4e976131fa94fb3623024c0de84433d1fb6cfd69872c879fe7`; launcher and installer tests 245 PASS, rc 0; installed in an isolated folder, rc 0. Unpublished, not installed for the user (their launcher was open).
+
+## 2026-12-24 - M0.9.0 (game never opened by the agent; built, waiting for the user's test)
+
+- controls 24/0, worldkeys 21/0, code fingerprints 0 different, builder --infinite and full world rc 0, launcher and installer tests 245 PASS, isolated install rc 0. Installer sha256 2b656c0553d2db36b7e3f206b6df615c98c5e3cc326fbbaf6bf753f157dea2df. Unpublished.
+- From the user's own session with M0.8.99: constructors 6758.0 ms; the infinite chooser was given 210 plants of 210.

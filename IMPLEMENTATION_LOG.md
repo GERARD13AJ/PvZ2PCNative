@@ -2314,3 +2314,5 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
 - With none left, the second part: coins (the game's CashOutRanks table) and gems, and two steps harder.
 - A wooden sign with the game's font and button says what was won (`pvz2_sign_show`; `--sign-picture` draws it to a PNG).
 - NOT done: the five missing PvZ 1 plants, which go first in the prizes, do not exist yet.
+
+- Also in M0.9.0: in the infinite world the plants of the first game met in Los orígenes can be chosen (`guest` lines; never written in the save); first_rules hid them outside its own levels.
