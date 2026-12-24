@@ -1432,6 +1432,17 @@ foreach (var (label, text, first, second) in new[]
         try { InfiniteWorldMod.BuildAsync(Path.Combine(Environment.SystemDirectory, "where.exe"), game, folder, default).GetAwaiter().GetResult(); }
         catch (InvalidDataException ex) { failed = ex.Message; }
         Check("a failed build keeps the infinite world there was", failed.Length > 0 && InfiniteWorldMod.Ready(folder, 100) != null && !Directory.Exists(folder + ".partial"), failed);
+        string steamApps = Path.Combine(Path.GetTempPath(), "pvz2pc-kind-" + Guid.NewGuid().ToString("N"), "steamapps");
+        string kindPak = Path.Combine(steamApps, "common", "Plants Vs Zombies", "main.pak");
+        Directory.CreateDirectory(Path.GetDirectoryName(kindPak)!); File.WriteAllText(kindPak, "x");
+        void Manifest(int app, int flags) => File.WriteAllText(Path.Combine(steamApps, $"appmanifest_{app}.acf"), $"\"StateFlags\"\t\t\"{flags}\"\n\"installdir\"\t\t\"Plants Vs Zombies\"");
+        Check("first game: no file", LastWorldMod.KindOf(null) == LastWorldMod.FirstGameKind.None, "kind");
+        Check("first game: a folder with no Steam record", LastWorldMod.KindOf(kindPak) == LastWorldMod.FirstGameKind.Other, "kind");
+        Manifest(3592, 4); Manifest(3590, 68);
+        Check("first game: the demo is not taken for the GOTY", LastWorldMod.KindOf(kindPak) == LastWorldMod.FirstGameKind.Demo, "kind");
+        Manifest(3590, 4);
+        Check("first game: the whole game", LastWorldMod.KindOf(kindPak) == LastWorldMod.FirstGameKind.Full, "kind");
+        Directory.Delete(Path.GetDirectoryName(steamApps)!, true);
         var kept = new LauncherState();
         kept.EngineRuntimes = [new EngineRuntime { Id = "m0846g-2b05ed43", SupportedBuildIds = ["good"] }, new EngineRuntime { Id = "new" }];
         kept.Builds.Add(new GameBuild { Id = "good" });

@@ -338,3 +338,10 @@ gold magnet, cob cannon. Existe el icono `IMAGE_UI_GENERIC_JALAPENO_DIFFICULTY_I
   los mismos «Extras de PC Native», y pasar del original al modificado con un clic, como en PC.
 - Sin empezar ni investigar. Dudas que mirar entonces: el motor de PC traduce el juego a Windows y en un móvil no haría falta, así que los
   añadidos tendrían que engancharse de otra forma; y «Los orígenes» se crea con el primer juego de PC, que en un móvil no está.
+
+## Saltar el tutorial (pedido el 2026-12-24)
+
+- La 8.8.1 lo trae en su código (`UI_SkipTutorial`, `TutorialSkipLevel4Too`). En la 13.5.2 esos nombres no están:
+  quedan los textos (`DIALOG_SKIP_TUTORIAL`, `DIALOG_YES_SKIP_TUTORIAL`, `DIALOG_YES_PLAYED_PVZ`,
+  `DIALOG_NO_HAVENT_PLAYED`) y el dibujo `IMAGE_UI_SKIPTUTORIAL_CHALKBOARD`. No es un fallo del motor.
+- Por hacer: recuperarlo como en la 8.8.1, con el dibujo y los textos originales. Sin empezar.

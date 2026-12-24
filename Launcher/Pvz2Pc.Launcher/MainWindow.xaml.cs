@@ -814,6 +814,7 @@ public partial class MainWindow : Window
         LastWorldPanel.IsEnabled = supported;
         if (!supported)
         {
+            LastWorldGame.Text = LastWorldState.Text = "";
             LastWorldStatus.Text = "Solo existe para la 13.5.2. Elige esa versión en la Biblioteca.";
             return;
         }
@@ -827,10 +828,31 @@ public partial class MainWindow : Window
         LastWorldPickButton.IsEnabled = builder != null;
         LastWorldSwitch.IsEnabled = made != null;
         LastWorldSwitch.IsChecked = made != null && ActiveProfile?.LastWorldEnabled == true;
+        LastWorldMod.FirstGameKind kind = LastWorldMod.KindOf(_firstGame);
+        bool used = LastWorldSwitch.IsChecked == true, playing = used && !ActiveProfile!.PlayOriginal;
+        void Line(TextBlock line, bool good, string text)
+        {
+            line.Text = "● " + text;
+            line.Foreground = good ? System.Windows.Media.Brushes.LightGreen : System.Windows.Media.Brushes.Goldenrod;
+        }
+        Line(LastWorldGame, kind != LastWorldMod.FirstGameKind.None, kind switch
+        {
+            LastWorldMod.FirstGameKind.Demo => "Modo demo: usas la demo gratis de Steam. No tienes la GOTY, y no hace falta: el mundo sale igual.",
+            LastWorldMod.FirstGameKind.Full => "Modo GOTY: usas tu juego completo de Steam.",
+            LastWorldMod.FirstGameKind.Other => "Usas el juego de esta carpeta: " + Path.GetDirectoryName(_firstGame),
+            _ => made != null ? "El primer juego ya no está instalado. No hace falta: el mundo ya está creado." : "Sin juego: no tienes ni la demo ni la GOTY."
+        });
+        Line(LastWorldState, playing, made == null ? "Mundo sin crear."
+            : playing ? "Mundo creado y PUESTO en este perfil."
+            : used ? "Mundo creado, pero no sale: «Jugar con nuestros extras» está apagado."
+            : "Mundo creado, pero QUITADO de este perfil. Enciéndelo abajo.");
+        LastWorldDemoButton.Visibility = kind == LastWorldMod.FirstGameKind.None ? Visibility.Visible : Visibility.Collapsed;
+        LastWorldPickButton.Content = kind is LastWorldMod.FirstGameKind.None or LastWorldMod.FirstGameKind.Demo
+            ? "Ya tengo el juego (GOTY): elegir carpeta…" : "Usar otra carpeta…";
         LastWorldStatus.Text =
             made != null && builder != null && made.BuilderLength != new FileInfo(builder).Length
                 ? "El mundo está creado, pero esta versión del launcher trae uno más nuevo: pulsa VOLVER A CREARLO."
-            : made != null ? "El mundo está creado." + (made.Music ? "" : " Va sin su música: falta bass.dll en la carpeta del primer juego.")
+            : made != null ? (made.Music ? "" : "Va sin su música: falta bass.dll en la carpeta del primer juego.")
             : builder == null ? "Esta copia del launcher no trae el constructor del mundo. Viene con el instalador."
             : _firstGame == null ? "No encuentro el primer Plants vs. Zombies. En su página de Steam, pulsa el botón de descargar la demo (es gratis, no compres nada) y vuelve aquí cuando se instale. Si ya lo tienes en otra carpeta, elígela."
             : "Juego encontrado: " + Path.GetDirectoryName(_firstGame) + ". Tarda unos minutos y ocupa algo más de 1 GB. Cuando el mundo esté creado, ese juego ya no hace falta.";
@@ -936,6 +958,7 @@ public partial class MainWindow : Window
             return;
         profile.LastWorldEnabled = LastWorldSwitch.IsChecked == true;
         SaveState();
+        RefreshLastWorld();
         SetStatus("«Los orígenes» " + (profile.LastWorldEnabled ? "activado" : "desactivado") + " para «" + profile.Name + "».");
     }
 
@@ -1044,6 +1067,7 @@ public partial class MainWindow : Window
         profile.PlayOriginal = box.IsChecked != true;
         SaveState();
         RefreshExtras();
+        RefreshLastWorld();
         SetStatus(profile.PlayOriginal
             ? "«" + profile.Name + "» jugará al juego original, sin nuestros extras. Tus elecciones se recuerdan."
             : "«" + profile.Name + "» jugará con los extras que tengas elegidos en Ajustes.");

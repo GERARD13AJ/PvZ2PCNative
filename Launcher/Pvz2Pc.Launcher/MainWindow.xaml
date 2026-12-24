@@ -589,6 +589,8 @@
                                         <TextBlock Text="Los orígenes" FontSize="16" FontWeight="SemiBold"/>
                                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
                                                    Text="Un mundo más para la 13.5.2. Se crea en tu ordenador y necesita el primer Plants vs. Zombies de PC. Si ya tienes la edición GOTY, se usa esa; si no, vale la demo oficial, que es gratis. El mundo sale igual con las dos."/>
+                                        <TextBlock x:Name="LastWorldGame" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="LastWorldState" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                         <WrapPanel>
                                             <Button x:Name="LastWorldButton" Content="CREAR EL MUNDO" Click="LastWorldButton_Click" Margin="0,0,10,8"/>
                                             <Button x:Name="LastWorldDemoButton" Content="No lo tengo: demo gratis en Steam" Style="{StaticResource SecondaryButton}" Click="LastWorldDemoButton_Click" Margin="0,0,10,8"/>
@@ -605,7 +607,7 @@
                                     <StackPanel x:Name="InfiniteWorldPanel" Margin="0,16,0,0">
                                         <TextBlock Text="El mundo infinito" FontSize="16" FontWeight="SemiBold"/>
                                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
-                                                   Text="Un mundo más para la 13.5.2, hecho de trozos de los demás. Cada uno de los once mundos del juego da una llave al terminarlo: con la primera se abre, y cada una de las otras le añade su mundo. Solo necesita tu propio juego y se prepara solo al activarlo."/>
+                                                   Text="Un mundo más para la 13.5.2, hecho de trozos de los demás. Cada uno de los once mundos del juego da una llave al terminarlo: hacen falta las once para entrar. Solo necesita tu propio juego y se prepara solo al activarlo."/>
                                         <CheckBox x:Name="InfiniteWorldSwitch" Style="{StaticResource SwitchCheckBox}" Click="InfiniteWorldSwitch_Click">
                                             <TextBlock Text="Usar «El mundo infinito» en este perfil (experimental)" FontWeight="SemiBold"/>
                                         </CheckBox>

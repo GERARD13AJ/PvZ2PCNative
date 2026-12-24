@@ -82,6 +82,39 @@ public static class LastWorldMod
         }
     }
 
+    public enum FirstGameKind { None, Demo, Full, Other }
+
+    /* Steam puts the demo (3592) and the whole game (3590) in the SAME folder with the same files, so only its own
+     * records tell them apart. The demo also leaves a record of 3590, marked 64 ("shared files only"): not owned. */
+    public static FirstGameKind KindOf(string? firstGame)
+    {
+        if (firstGame == null || !File.Exists(firstGame))
+            return FirstGameKind.None;
+        DirectoryInfo? folder = new FileInfo(firstGame).Directory;
+        string? apps = folder?.Parent?.Parent?.FullName;
+        if (apps == null || !string.Equals(folder!.Parent!.Name, "common", StringComparison.OrdinalIgnoreCase))
+            return FirstGameKind.Other;
+        bool Installed(int app)
+        {
+            try
+            {
+                string record = Path.Combine(apps, $"appmanifest_{app}.acf");
+                if (!File.Exists(record))
+                    return false;
+                string text = File.ReadAllText(record);
+                Match state = Regex.Match(text, "\"StateFlags\"\\s+\"(\\d+)\"");
+                Match place = Regex.Match(text, "\"installdir\"\\s+\"([^\"]+)\"");
+                return state.Success && place.Success && int.TryParse(state.Groups[1].Value, out int flags) && (flags & 4) != 0 && (flags & 64) == 0 &&
+                       string.Equals(place.Groups[1].Value, folder.Name, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return false;
+            }
+        }
+        return Installed(3590) ? FirstGameKind.Full : Installed(3592) ? FirstGameKind.Demo : FirstGameKind.Other;
+    }
+
     /* The folders the shops use. "steam" is Steam's own folder, if there is one. */
     public static string? FindFirstGame(string? steam, IEnumerable<string> shops)
     {

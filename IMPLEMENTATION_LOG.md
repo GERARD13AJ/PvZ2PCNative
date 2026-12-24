@@ -2318,3 +2318,5 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
 - Also in M0.9.0: in the infinite world the plants of the first game met in Los orígenes can be chosen (`guest` lines; never written in the save); first_rules hid them outside its own levels.
 
 - Launcher: the M0.8.46g recovery import ran at every start of a launcher without paquete.json, adding a second 13.5.2 and forcing one profile to that engine. It now does nothing once any engine is registered (test added).
+
+- Launcher, Los orígenes: two lines say which first game is used (Steam demo, GOTY or another folder, from Steam's own app records) and whether the world is on in this profile; the demo button hides once a game is found. The infinite world's text now says all eleven keys are needed.
