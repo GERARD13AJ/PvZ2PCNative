@@ -2167,3 +2167,5 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 
 - controls 24/0, worldkeys 21/0, code fingerprints 0 different, builder --infinite and full world rc 0, launcher and installer tests 245 PASS, isolated install rc 0. Installer sha256 2b656c0553d2db36b7e3f206b6df615c98c5e3cc326fbbaf6bf753f157dea2df. Unpublished.
 - From the user's own session with M0.8.99: constructors 6758.0 ms; the infinite chooser was given 210 plants of 210.
+
+- Launcher fix (recovery engine) rebuilt: 0.3.15 installer sha256 02cffeab0568e460053566e43b3d2753e31507bee2f3b3a7d0d5f2ca39db02b8 ; results in the release script: tests rc 0 246  PASS.
