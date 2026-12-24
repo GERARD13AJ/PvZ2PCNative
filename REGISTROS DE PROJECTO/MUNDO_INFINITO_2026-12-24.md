@@ -59,3 +59,8 @@ CONSTRUIDO (motor M0.8.96, launcher 0.3.15; con el M0.8.95 la isla no salía en 
 - `DangerRoomModule` (tabla 0x2986a84): copia el registro al empezar (0x1cc2a60) y en 0x1cc2bc8 (parece el final de la ronda). `StartingPlants` se declara en 0x1cbffe8.
 - Pantalla entre rondas: `DangerRoomLevelIntro` 0x1051530 crea `DangerRoomStatScreen` (0x185b584) salvo si app+0xb0c vale 7. Candidata para «Aceptar el reto / Dejarlo aquí».
 - Las razones por las que una carta no se ofrece se deciden en la función que contiene 0xc7a2ec.
+
+## Hecho en el motor M0.8.99, esperando la prueba del usuario
+
+- Se entra con todas las plantas del jugador; los botones entre rondas dicen «Aceptar el reto» y «Dejarlo aquí»; la fuerza sube cada dos rondas y no tiene fin.
+- Falta: premios en su orden, segunda parte solo con lo básico (el juego trae `CashOutRanks`, sin confirmar), y una pantalla más bonita si la del juego no basta.

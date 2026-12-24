@@ -2293,3 +2293,14 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
   (sus plantas, premios, «a ver cuánto aguantas», pantalla de aceptar el reto): `REGISTROS DE PROJECTO/MUNDO_INFINITO_2026-12-24.md`.
   Los dos mundos piden ahora el motor M0.8.98 y hay que volver a crear Los orígenes. Lleva también `SuppressFlagZombie`.
   Compilado con `cmake --build build-win64 --config Release --target pvz2native`; constructor con PyInstaller.
+
+## 2026-12-24 - M0.8.99: translating faster, and the infinite world with all the player's plants
+
+- dynarmic: register allocator scans only what a block has touched, no heap allocation per request or value; the block's
+  memory slab is reused per thread; flat opcode table; verification pass without a tree; memory fallbacks in a table instead of a
+  map; whole-program optimisation (/GL, /LTCG; CMakeLists backup `.pre-m0899-ltcg.bak`). `PVZ2_JIT_DUMP=<file>` writes every
+  translated block; `PVZ2_SAMPLE_PERIOD_MS` shortens the profiler's period.
+- Infinite world: the chooser offers the zone's cards and every plant of the player (0xc84040, 0x1051af4) and they are kept in
+  the record; the buttons of the game's own screen between rounds say "take the challenge" / "leave it here"; strength goes up
+  every two rounds and each round adds more points for ever.
+- NOT done: the prizes in order, the second part with only basic rewards. The cards between rounds are still the game's.
