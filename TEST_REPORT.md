@@ -2137,3 +2137,4 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Jugar el tejado, ver fichas, fondos y mapa nuevos; Mummy Memory hasta el final | NOT TESTED | construido, espera la prueba del usuario |
 | Instalador 0.3.15 con motor M0.8.89 (sha `421a0999…`): pruebas del launcher e instalación aislada encima de otra | PASS | 239 PASS, 0 FAIL; código 0; programa idéntico al paquete |
 | Nutrientes de Los orígenes, primera tanda | NOT TESTED | datos generados y leídos otra vez con los números pedidos; en el juego, espera la prueba del usuario |
+| Instalador 0.3.15 con la primera tanda de nutrientes (sha `3c47a021…`) | PASS | 239 PASS, 0 FAIL; instalación aislada con código 0 e idéntica al paquete; el constructor empaquetado da los mismos datos que el de Python |
