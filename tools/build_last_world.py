@@ -80,6 +80,16 @@ def throws(old: str, new: str):
     return lambda actions: [{**a, "Projectile": a["Projectile"].replace(f"({old}@", f"({new}@")} if "Projectile" in a else a for a in actions]
 
 
+def sees(width: int):
+    """How far a mushroom sees a zombie is also how far its spores go; a square is 64."""
+    return lambda actions: [{**a, "RectTriggerRange": {**a["RectTriggerRange"], "mWidth": width}} for a in actions]
+
+
+def shield(*better: str):
+    """The armour of its Plant Food, which is another blow of the game's: Shield<health>."""
+    return lambda names: [f"Shield{dict(zip((8000, 12000, 16000, 20000, 24000), better))[int(n[6:])]}" for n in names]
+
+
 # Projectiles of our own: (the one it starts from, what changes). The splash of the doom-shroom.
 PROJECTILES = {"ClassicMegaMelon": ("MegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6}),
                "ClassicWinterMegaMelon": ("WinterMegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6}),
@@ -150,6 +160,11 @@ SHEETS = {
     "cabbagepult": ("cabbagepult", {"PlantFoodPlayCount": [3] * 10}),
     "melonpult": ("melonpult", {"ActionDamagePF": TIMES(1.3), "ActionSplashDamagePF": TIMES(1.3)}),
     "wintermelon": ("wintermelon", {"ActionDamagePF": TIMES(1.3)}),
+    "squash": ("squash", {"Squash_PlantfoodZombiesToTarget": lambda v: [max(5, n) for n in v]}),
+    "tanglekelp": ("tanglekelp", {"TangleKelp_MinPlantfoodWaterKills": lambda v: [n + 2 for n in v], "TangleKelp_MaxPlantfoodWaterKills": lambda v: [n + 3 for n in v]}),
+    "seashroom": ("seashroom", {"SeaShroom_PFProjectileRange": lambda v: [9] * len(v), "SeaShroom_PFProjectileCount": TIMES(2)}),
+    "wallnut": ("wallnut", {"WallnutShield": shield("12000", "16000", "20000")}), "tallnut": ("tallnut", {"TallnutShield": shield("", "16000", "20000", "24000", "28000")}),
+    "pumpkin": ("pumpkin", {"PumpkinShield": shield("16000", "24000", "28000")}),
     "gatlingpea": ("megagatling", {}), "cattail": ("homingthistle", {}), "cobcannon": ("banana", {}),
     "gloomshroom": ("gloomvine", {"GloomVinePFDamage": lambda names: [n.replace("GloomVinePFDamageLvl", "ClassicGloomFoodLvl") for n in names]}),
 }
@@ -158,7 +173,10 @@ SHEETS = {
 # The engine changes one for the other (first_food.cpp).
 BECOMES = {"repeater": "gatlingpea"}
 PEAS = {"gatlingpea": 8}
-BRINGS = {"hypnoshroom": "classic_gargantuar"}                                               # the zombie its Plant Food calls
+# The zombie its Plant Food calls, on the plants' side; the kelp's is the strongest that can swim.
+BRINGS = {"hypnoshroom": "classic_gargantuar", "tanglekelp": "classic_bucket"}
+HEALTH = {"wallnut": 2, "tallnut": 2, "pumpkin": 3, "torchwood": 6}                         # as many times its own, for good
+FOREVER = 36000.0                                                                           # ten hours: no level lasts that
 FED = {
     "gloomshroom": ({"Powers": lambda p: {**p, "List": [{**x, "Props": x["Props"].replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl")} for x in p["List"]]}},
                     {"GloomVineDamageNormal": lambda names: [n.replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl") for n in names]}),
@@ -167,6 +185,14 @@ FED = {
     "snowpea": ({}, {"SnowPea_PercentChanceOfFreezingPea": lambda v: [max(35, n) for n in v]}),
     "spikeweed": ({}, {"Hitpoints": TIMES(4), "ActionDamage": TIMES(1.5)}),
     "spikerock": ({}, {"Hitpoints": TIMES(10), "ActionDamage": TIMES(1.5)}),
+    # The two that fade away don't any more. A fume-shroom's reach, and twice the damage.
+    "puffshroom": ({"Actions": sees(270)}, {"Puffshroom_ExpirationDurationSeconds": lambda v: [FOREVER] * len(v), "ActionDamage": TIMES(2), "Hitpoints": TIMES(2)}),
+    "seashroom": ({"Actions": sees(398), "FadeStartTime": FOREVER - 60}, {"SeaShroom_Lifespan": lambda v: [FOREVER] * len(v), "SeaShroom_NormalAttackRange": lambda v: [6] * len(v),
+                   "ActionDamage": TIMES(1.5), "ActionSplashDamage": TIMES(1.5)}),
+    "magnetshroom": ({}, {"MagnetShroom_GridSquareRangeWidth": lambda v: [n + 2 for n in v], "MagnetShroom_DestroyPulledObjectsTime": TIMES(0.8)}),
+    # Twice as fast and half of them butter: a corn and a butter where there was one of them. Butter sticks for less.
+    "kernelpult": ({"ButterChance": 0.5, "Actions": lambda a: [{**x, **{k: x[k] / 2 for k in ("CooldownTimeMin", "CooldownTimeMax") if k in x}} for x in a]},
+                   {"Kernelpult_ButterDuration": TIMES(0.6)}),
 }
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
@@ -307,7 +333,7 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
     (folder / "food.txt").write_text("# what a plant stays like when its Plant Food is over\n" + "".join(
         [f"classic_{kind} become classic_{other}\n" for kind, other in BECOMES.items()] + [f"classic_{kind} become classic_{kind}_fed\n" for kind in FED]
-        + [f"classic_{kind} peas {n}\n" for kind, n in PEAS.items()]), encoding="utf-8")
+        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS)) for kind, n in some.items()]), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
@@ -441,7 +467,7 @@ def cast(obb: Obb) -> dict[str, dict]:
         kept = now["planttypes"][f"classic_{kind}"]["objdata"]
         before = now["plantproperties"][kept["Properties"][5:].split("@")[0]]["objdata"]
         name, sheet = f"classic_{kind}_fed", f"Classic{kind.title()}FedDefault"
-        for where, like, alias, changes in (("plantproperties", kept["Properties"][5:].split("@")[0], sheet, {k: v(before[k]) for k, v in rules.items()}),
+        for where, like, alias, changes in (("plantproperties", kept["Properties"][5:].split("@")[0], sheet, {k: v(before[k]) if callable(v) else v for k, v in rules.items()}),
                                             ("planttypes", f"classic_{kind}", name, {"TypeName": name, "IntegerID": number, "Properties": f"RTID({sheet}@PlantProperties)", "HideInPlantViewers": True})):
             new = copy.deepcopy(now[where][like])
             new["aliases"] = [alias]
