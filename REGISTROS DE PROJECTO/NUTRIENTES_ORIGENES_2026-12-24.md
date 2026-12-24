@@ -73,6 +73,11 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
 3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. El cambio por una versión mejorada, construido (M0.8.91), por probar. Papapum e hipnoseta, construidas (M0.8.92), por probar. Nuez, nuez alta, calabaza, apisonaflor, zampalga, plantorcha, seta desesporada, seta marina, magnetoseta y lanzamaíz, construidas (M0.8.93), por probar. Después, el resto.
    Para «se queda mejorada»: al acabar el golpe, cambiar la planta por otra igual pero mejorada, escondida de las listas; así casi todo vuelve a ser cosa de datos.
 
+4. Petaseta y seta congelada, estudiadas y sin programar. El juego no deja darles nutriente: su clase contesta siempre que no (0xa9eea0, la función
+   común; la respuesta sale por r0 en 0xa9eeac). Estallan cuando acaba su animación (0x14f9530 y 0x15eee6c: con r0 distinto de 0 siguen esperando).
+   El nutriente en la mano es la clase `PlantfoodCursor` (tabla 0x290519c; se dibuja cada fotograma por 0x105dc18). Propuesta: mientras el jugador tiene
+   el nutriente en la mano, la seta aguanta sin estallar, unos segundos como mucho; al dárselo se cambia al momento por su versión `_fed`.
+
 ## El mundo especial infinito
 
 - Una zona aparte: cada victoria da algo que no se puede conseguir jugando en ningún mundo. Cuando ya lo tienes todo, solo gemas, monedas y recursos.
