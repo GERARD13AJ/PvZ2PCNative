@@ -1,5 +1,28 @@
 # Historial de versiones — PvZ2 PC Native
 
+## 0.3.13-alfa (Motor M0.8.88) — 2026-12-24 *(Pre-release)*
+
+### Cómo actualizar
+
+- **Desde 0.3.7 o 0.3.10:** abre el launcher, pulsa **Actualizar** → **Buscar en GitHub** → **Descargar e instalar**. Tus partidas se conservan.
+- **En la 0.3.7 no uses «Seleccionar un archivo»:** esa versión tiene un fallo y rechaza el instalador bueno. Si no tienes el botón de GitHub, ejecuta el instalador con doble clic y elige la misma carpeta.
+
+### Nuevo
+
+- **Enviar registro:** botón en el inicio que deja en el Escritorio un solo archivo con tus últimas partidas anotadas, para informar de fallos. No lleva el juego ni tus guardados.
+- **World Keys en el mapa (solo 13.5.2):** la llave se usa tocando el mundo, que se abre al momento.
+- **Trucos en directo en el menú F8 (solo 13.5.2, sin conexión):** monedas y gemas, plantas invencibles, nutrientes, velocidad, saltar nivel, plantar y dar nutrientes en horizontal, vertical o todo el campo, y poderes gratis o infinitos.
+- **Controles:** arrastrar con el ratón va suave, la rueda mueve listas y mapas, y se puede jugar con teclado.
+- El programa y el acceso directo ya tienen icono.
+
+### Lo que aún no está comprobado
+
+- Mando: está hecho, pero falta probarlo con uno de verdad.
+- Mummy Memory (experimental, apagado de serie): el Día 7 está ganado; los Días 16 y 23 no se han jugado hasta el final.
+- En portátiles modestos el juego puede ir lento. Prueba el perfil **Bajo** o **Muy bajo** en Ajustes.
+
+No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.
+
 ## 0.3.10-alfa (Motor M0.8.70) — 2026-12-22 *(Pre-release)*
 
 ### Corregido

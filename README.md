@@ -2,9 +2,9 @@
 
 > **Creado, dirigido y mantenido por [GERARD13AJ](https://github.com/GERARD13AJ).**
 >
-> **Versión actual publicada:** `0.3.10-alfa` *(Pre-release · Motor `M0.8.70` · Launcher `0.3.10-alfa` · Windows x64)*
+> **Versión actual publicada:** `0.3.13-alfa` *(Pre-release · Motor `M0.8.88` · Launcher `0.3.13-alfa` · Windows x64)*
 >
-> ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.10-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.10-alfa)**
+> ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.13-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.13-alfa)**
 
 **PvZ2 PC Native** permite ejecutar **Plants vs. Zombies 2** de Android de forma nativa en PC con **Windows x64**, sin emulador de Android. La CPU ARM/AArch64 del juego se traduce mediante Dynarmic JIT a x86-64, mientras que el entorno Android/POSIX, OpenGL ES, audio y sistema de archivos se ejecutan con APIs nativas de escritorio.
 
@@ -15,7 +15,7 @@
 
 ## 📸 Capturas reales
 
-### Launcher oficial (`0.3.10-alfa`)
+### Launcher oficial (`0.3.13-alfa`)
 | Inicio | Ajustes y canal de actualizaciones | Pestaña Mods |
 |---|---|---|
 | ![Launcher Inicio](assets/launcher_inicio_036.png) | ![Launcher Ajustes](assets/launcher_ajustes_036.png) | ![Launcher Mods](assets/launcher_mods_036.png) |
@@ -29,12 +29,12 @@
 
 ## ✨ Características principales
 
-### Launcher de escritorio (`0.3.10-alfa`, self-contained `.NET 10`)
+### Launcher de escritorio (`0.3.13-alfa`, self-contained `.NET 10`)
 - **Sin instalación manual de .NET 10:** publicado como ejecutable único `win-x64` independiente.
 - **Descarga guiada y verificada del juego:** el Launcher comprueba tamaño y SHA-256 de los archivos antes de importarlos; todo queda aislado dentro de `<carpeta>\Datos\`.
 - **Actualizador automático desde GitHub Releases:**
   - Consulta oficial por HTTPS a `GERARD13AJ/PvZ2PCNative` (`/releases?per_page=100`).
-  - Dos canales seleccionables en *Ajustes* y en *Actualizar*: **`BETA`** (incluye pre-releases como `0.3.10-alfa`) y **`ESTABLE`** (solo versiones finales).
+  - Dos canales seleccionables en *Ajustes* y en *Actualizar*: **`BETA`** (incluye pre-releases como `0.3.13-alfa`) y **`ESTABLE`** (solo versiones finales).
   - Comparación numérica y consciente de pre-releases (**SemVer**).
   - Verificación de integridad **SHA-256** (`digest` de la API de GitHub y validación cruzada con las notas de la Release), cabecera PE (`MZ`), identidad del instalador, cancelación de descarga y respaldo de `Launcher\` ante fallos.
   - Conserva las **3 opciones** en *Actualizar*: **1.** Actualizar desde GitHub · **2.** Buscar en este PC (rápida + segundo plano cancelable) · **3.** Seleccionar archivo manualmente (con advertencia y verificación).
@@ -42,13 +42,14 @@
 - **Perfiles de rendimiento:** `Ultra`, `Alto`, `Medio`, `Bajo`, `Muy bajo` y `Personalizado` para adaptarse a distintos PCs.
 - **Mods con tarjetas e imagen** y **Mod Menu integrado** (`F8`).
 
-### Motor nativo (`M0.8.67`, Release x64)
+### Motor nativo (`M0.8.88`, Release x64)
 - Recompilado en **Windows x64 Release (MSVC 14.44)** con `z.dll` (`zlib 1.3.1.1-motley`).
 - Incluye las DLLs redistribuibles de Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `14.44.35211.0`) para evitar errores de `MSVCP140.dll` en equipos limpios.
 - **World Keys:** sistema original en `8.8.1` y reconstrucción local en `13.5.2`.
 - **Edad recordada por cuenta** (`userdata/nimble_persistence.json`).
 - **Tienda local (pestaña Plantas en `8.8.1`):** plantas (incluidas premium) por 100 gemas mediante el flujo y entrega originales del juego.
-- **Mod Menu (`F8`) — sección RECURSOS:** solicitud de 99.999.999 monedas/gemas (gastables, aplicadas al siguiente inicio con copia de `pp.dat`). Los cheats de gameplay aún sin hook verificado aparecen marcados como `PENDIENTE`.
+- **Mod Menu (`F8`), en directo en `13.5.2`:** monedas y gemas, plantas invencibles, nutrientes, velocidad, saltar nivel, plantar y dar nutrientes en horizontal, vertical o todo el campo, y poderes gratis o infinitos. Solo para la partida local, sin conexión.
+- **Enviar registro:** el launcher deja en el Escritorio un solo archivo con las últimas partidas anotadas, sin el juego ni los guardados.
 
 ### Sistema avanzado de logs v3 y diagnóstico
 - Modos: **`NORMAL`** (por defecto, bajo impacto), **`DETAILED`**, **`DEEP`**, **`SPECIALIZED`**, **`DISCOVERY`** y **`FORENSIC`**.
@@ -74,19 +75,19 @@
 
 El único archivo oficial adjunto a cada Release es el instalador ejecutable:
 
-- **Versión:** `0.3.10-alfa` *(Pre-release · Motor `M0.8.70`)*
-- **Archivo:** `Instalar_PvZ2PCNative_0.3.10-alfa.exe`
-- **SHA-256:** `941168df2078c900cbfbce4732acbaa93a23696c6bab68f173b4b541077f9851`
-- **Descarga:** **[Ir a Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.10-alfa)**
+- **Versión:** `0.3.13-alfa` *(Pre-release · Motor `M0.8.88`)*
+- **Archivo:** `Instalar_PvZ2PCNative_0.3.13-alfa.exe`
+- **SHA-256:** `90344fd720571d2a248b4bb210d35266d34e85c984deb8c7565e7b29ef57042b`
+- **Descarga:** **[Ir a Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.13-alfa)**
 
-1. Ejecuta `Instalar_PvZ2PCNative_0.3.10-alfa.exe`.
+1. Ejecuta `Instalar_PvZ2PCNative_0.3.13-alfa.exe`.
 2. Elige la carpeta donde instalar (todo —programa, juego descargado, perfiles, partidas y logs— quedará dentro de esa carpeta, en `Datos\`).
 3. Reinstalar o actualizar encima **conserva `Datos\`**.
 4. Abre **PvZ 2 PC Native**, ve a **Descargar versiones**, elige `8.8.1` o `13.5.2`, y pulsa **JUGAR**.
 
 Verifica tu descarga en PowerShell:
 ```powershell
-Get-FileHash .\Instalar_PvZ2PCNative_0.3.10-alfa.exe -Algorithm SHA256
+Get-FileHash .\Instalar_PvZ2PCNative_0.3.13-alfa.exe -Algorithm SHA256
 ```
 
 ---
@@ -95,6 +96,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.10-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
+| **0.3.13-alfa** | `M0.8.88` | 2026-12-24 | World Keys en el mapa, trucos en directo en `F8`, controles con rueda y teclado, botón «Enviar registro» |
 | **0.3.10-alfa** | `M0.8.70` | 2026-12-22 | Sin toques fantasma, Mummy Memory experimental, registro JSONL con visor, ajustes con buscador |
 | **0.3.6-alfa** | `M0.8.67` | 2026-12-19 | Repositorio oficial independiente, actualizador automático GitHub (`ESTABLE`/`BETA`), deduplicación de logs, manifiesto SHA-256 |
 | **0.3.5-alfa** | `M0.8.64` | 2026-12-18 | Pestaña Mods con tarjetas e imagen, Mod Menu integrado (`F8`), hotfix int32 en intercambio local |
