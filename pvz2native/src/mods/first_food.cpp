@@ -6,7 +6,9 @@
  *   each of the four cells around that will have it. By 0x14042f0 r1 is the pad and by 0x14043e0 where
  *   the type is taken from: the pad's own (+0xe0) is given, so that a flower pot makes flower pots.
  *   For PvZ 2's lily pad it is the same type.
- * - An object behind a reference is found as the game does by 0x1bdf054.
+ * - An object behind a reference is found as the game does by 0x1bdf054: 0x1fc9a7c(all, which) gives the
+ *   store it is in, and 0x1fc6bf4(store, reference) the object. Until M0.8.97 the second one was asked with
+ *   "all", so there was never a plant and nothing of this file was ever done.
  * - 0x1aef078(plant) ends the food of a plant: +0xf8 is 1 from its start (0x1aee3d0) to here. +0x7c is
  *   3 and bit 2 of +0x24 is on when the plant is going away.
  * - The imitater turns into its plant at 0x1503958 so: its own layer (+0x110) to 4, which is none, the
@@ -152,16 +154,25 @@ std::uint32_t object_of(std::uint32_t ref) {
     const std::uint32_t all = call(0x1fc3e1c, 0), make[3] = {g_ref, all, ref};
     std::uint32_t found = 0;
     pvz2native::call_guest_between_frames_n(so() + 0x1fca728, make, 3);
-    if ((call(0x1fb34b4, g_ref) & 0xffu) == 0 && (call(0x1fc9a7c, all, call(0x1fb33b8, g_ref)) & 0xffu) != 0) found = call(0x1fc6bf4, all, g_ref);
+    const std::uint32_t store = (call(0x1fb34b4, g_ref) & 0xffu) == 0 ? call(0x1fc9a7c, all, call(0x1fb33b8, g_ref)) : 0;
+    if (store != 0) found = call(0x1fc6bf4, store, g_ref);
     call(0x1fb3384, g_ref);
     return found;
 }
 
 /* "chomper" for a plant of the first game, "" for any other. */
 std::string kind_of(std::uint32_t plant) {
-    const std::uint32_t text = object_of(plant + kPlantType) + kTypeName;
+    const std::uint32_t type = object_of(plant + kPlantType), text = type + kTypeName;
     std::uint8_t head = 0;
-    if (!read(text, &head, 1)) return "";
+    if (type == 0 || !read(text, &head, 1)) {
+        static bool told = false;
+        if (!told) {
+            told = true;
+            std::printf("pvz2: [food] a plant without a type; its Plant Food stays as PvZ 2's\n");
+            pvz2_event_log_printf("MODS", "first_food", "result=NO_TYPE plant=%08x", plant);
+        }
+        return "";
+    }
     const std::uint32_t length = (head & 1) != 0 ? word(text + 4) : head >> 1u, from = (head & 1) != 0 ? word(text + 8) : text + 1;
     char name[48] = {};
     if (length < 9 || length >= sizeof(name) || !read(from, name, length) || std::strncmp(name, "classic_", 8) != 0) return "";
@@ -354,6 +365,7 @@ void load() {
     if (pvz2_config()->hotpackage_overlay_dir[0] == '\0') return;
     std::ifstream in(std::string(pvz2_config()->hotpackage_overlay_dir) + "/textures/food.txt");
     std::string line;
+    if (!in) return;                                 /* no world of ours */
     while (std::getline(in, line)) {
         std::istringstream s(line);
         std::string plant, what, value;

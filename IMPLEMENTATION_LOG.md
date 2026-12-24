@@ -2277,3 +2277,8 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
   paquete tiene un grupo `WorldExists_<nombre>`; Los orígenes usa `twister`, que ya lo trae, e `infinite` no. `infinite_world.cpp` cambia ese texto en 0x13965b4 por
   `WorldExists_modern` solo para nuestro mundo y lo apunta en el registro (`world_exists`). Los datos no cambian: no hay que volver a crear el mundo.
   Compilado con `cmake --build build-win64 --config Release --target pvz2native`.
+- Motor M0.8.97: lo que `first_food.cpp` hace desde el M0.8.90 (evoluciones, vida doble, papapum alrededor, hipnoseta, petaseta y seta congelada) NO se había ejecutado
+  nunca. Causa: `object_of` llamaba a 0x1fc6bf4 con la lista general en vez del almacén que devuelve 0x1fc9a7c, así que ninguna planta tenía tipo y se dejaba sin decir nada.
+  Prueba: en el registro del usuario hay decenas de `PlantFoodUsed` y ni un `first_food`. Ahora, si una planta no tiene tipo, se apunta `result=NO_TYPE`.
+- Los orígenes, `last_world_levels.py`: `SuppressFlagZombie`. El juego añade por su cuenta el zombi de la bandera en cada horda y la oleada ya traía el nuestro: salían dos.
+  Está en el código, pero NO en el instalador de este apunte: irá con los dibujos de los nutrientes, que también obligan a volver a crear el mundo.

@@ -169,7 +169,8 @@ def level(day: int, the_stage: dict, mowers: dict) -> dict:
     coming = [] if boss else waves(day)
     manager = {"Waves": [[f"RTID(Wave{i}@CurrentLevel)"] for i in range(1, len(coming) + 1)]}
     if coming:
-        manager |= {"WaveCount": len(coming), "FlagWaveInterval": next(i for i, w in enumerate(coming, 1) if w[0] == "F")}
+        manager |= {"WaveCount": len(coming), "FlagWaveInterval": next(i for i, w in enumerate(coming, 1) if w[0] == "F"),
+                    "SuppressFlagZombie": True}      # ours is in the wave: the game would bring another
     objects.append(obj("WaveManagerProperties", manager, "WaveManagerProps"))
     for i, wave in enumerate(coming, 1):
         objects.append(obj("SpawnZombiesJitteredWaveActionProps", {"Zombies": [comes(day, i, k, z) for k, z in enumerate(wave)]}, f"Wave{i}"))

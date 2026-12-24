@@ -6,6 +6,8 @@ golpe con su animación y, al acabar, la planta se queda mejorada para siempre, 
 Estado: **DATOS** = construido con los números del propio juego, espera la prueba del usuario. **MOTOR** = hay que programarlo. **DIBUJO** = además,
 animación nueva. **?** = por decidir.
 
+**Aviso (2026-12-24, noche):** nada de lo marcado como MOTOR o CONSTRUIDO se había ejecutado hasta el motor M0.8.97 (fallo nuestro). Todo eso sigue por probar.
+
 | Planta | Lo que quiere el usuario | Estado |
 |---|---|---|
 | Lanzaguisantes | Lo deja para el final | ? |
