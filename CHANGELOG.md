@@ -4,7 +4,8 @@
 
 ### Cómo actualizar
 
-- **Desde 0.3.7 o 0.3.10:** abre el launcher, pulsa **Actualizar** → **Buscar en GitHub** → **Descargar e instalar**. Tus partidas se conservan.
+- **Desde 0.3.7:** abre el launcher, pulsa **Actualizar** → **Buscar en GitHub** → **Descargar e instalar**. Tus partidas se conservan.
+- **Desde 0.3.8, 0.3.9 o 0.3.10:** el botón de esas versiones descarga el archivo y luego lo rechaza por un fallo suyo. Descarga el instalador de esta página, ejecútalo con doble clic y elige la misma carpeta. Tus partidas se conservan.
 - **En la 0.3.7 no uses «Seleccionar un archivo»:** esa versión tiene un fallo y rechaza el instalador bueno. Si no tienes el botón de GitHub, ejecuta el instalador con doble clic y elige la misma carpeta.
 
 ### Nuevo
