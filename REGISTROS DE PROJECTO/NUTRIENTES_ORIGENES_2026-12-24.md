@@ -15,7 +15,7 @@ animación nueva. **?** = por decidir.
 | Papapum | Papapums armadas al instante en todas las casillas de alrededor (8, más ella) | MOTOR |
 | Hielaguisantes | Plantorcha de hielo dentro de la misma planta (no en otra casilla): sus disparos congelan más | MOTOR + DIBUJO |
 | Repetidora | Ráfaga de 16 por segundo durante 20 s (bajar si es demasiado); después, para siempre, dispara 4 como la guisantralladora | Ráfaga: DATOS. Los 4: MOTOR |
-| Planta carnívora | Sorbe zombis, se los come, dispara sus cabezas y con lo que sobra abona: da nutriente a toda su línea | MOTOR |
+| Planta carnívora | Sorbe zombis, se los come, dispara sus cabezas y con lo que sobra abona: da nutriente a toda su línea | Abonar la fila: CONSTRUIDO, por probar. Disparar cabezas: MOTOR |
 | Seta desesporada | Crece como una humoseta, pero con sus propios disparos (no atraviesan) | MOTOR |
 | Seta solar | Crece al instante y suelta un montón de sol muy seguido | DATOS: 450 |
 | Humoseta | Un solo disparo a toda la línea que quita el 75 % de un Zombistein | DATOS: 2250 de 3000 |
@@ -23,7 +23,7 @@ animación nueva. **?** = por decidir.
 | Seta miedica | Ráfaga un rato, sin miedo | DATOS: 90 disparos en 5 s |
 | Seta congelada y petaseta | SÍ llevan (confirmado) y son las más bestias. Propuesta: petaseta, todo el jardín; congelada, todo helado mucho más rato y con daño al romperse el hielo. Estallan casi al plantarlas: ver cómo dárselo a tiempo | MOTOR |
 | Apisonaflor | Aplasta alrededor 5 veces, una por segundo | MOTOR |
-| Nenúfar | Se duplica como en el 2 y además da su nutriente a la planta que lleva encima y a las de los nenúfares de al lado | MOTOR |
+| Nenúfar | Se duplica como en el 2 y además da su nutriente a la planta que lleva encima y a las de los nenúfares de al lado | CONSTRUIDO, por probar |
 | Tripitidora | Ametralladora triple; cada pocos disparos uno más gordo («ta ta ta, ¡pumba!») | Más ráfaga: DATOS. El gordo: MOTOR |
 | Zampalga | Se zambulle y sale un zombi acuático fuerte hipnotizado | MOTOR |
 | Pinchohierba | Como en el 2, aguanta más y les tira conos, cubos y demás | Doble de daño y más rato: DATOS. Resto: MOTOR |
@@ -36,7 +36,7 @@ animación nueva. **?** = por decidir.
 | Calabaza | De hierro reforzado | MOTOR + DIBUJO |
 | Magnetoseta | Más lejos, más objetos y un 10–25 % más fuerte | Objetos, 20 a 25: DATOS. Alcance: MOTOR |
 | Coltapulta | Lanza un montonazo al cielo | DATOS: tres tandas en vez de una |
-| Maceta | Como el nenúfar: se duplica y mejora lo que lleva encima | MOTOR |
+| Maceta | Como el nenúfar: se duplica y mejora lo que lleva encima | CONSTRUIDO, por probar |
 | Lanzamaíz | Primera descarga: mantequilla y maíz a todos. Después, para siempre, dos disparos por zombi (mantequilla y maíz), con la mantequilla durando menos | MOTOR |
 | Ajo | El usuario NO quiere cambios de carril al azar ni zombis atascados delante: descuadran las estrategias. Quiere que se queden parados, pensando («¿a qué me huele la boca?»), se giren un poco hacia atrás y un veneno los mate poco a poco. Propuesta: al ponerlo, los de SU fila se paran, se huelen el aliento, dan un paso atrás y quedan envenenados. Para siempre: quien lo muerde cambia de carril igual que hoy, y además se va envenenado | MOTOR |
 | Melonpulta y melonpulta congelada | 30 % más de daño y más área | DATOS |
@@ -69,7 +69,8 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
    - Melancoseta: cinco golpes en cinco segundos, a 4,5 casillas a la redonda (450 cada uno al nivel 1). MOTOR: más alcance y daño para siempre.
    - Espadaña: cuatro segundos de púas rectas alrededor. Que cubran las 24 direcciones es lo que indican los números del juego: mirarlo al probar.
    - Mazorca cañón: ocho mazorcas seguidas. Ocupa una casilla (en el 1, dos). MOTOR: 150 más de daño y más área para siempre.
-3. Motor: nenúfar y maceta, repetidora de 4, papapum, hipnoseta, carnívora. Después, el resto.
+3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. Siguen repetidora de 4, papapum e hipnoseta. Después, el resto.
+   Para «se queda mejorada»: al acabar el golpe, cambiar la planta por otra igual pero mejorada, escondida de las listas; así casi todo vuelve a ser cosa de datos.
 
 ## El mundo especial infinito
 

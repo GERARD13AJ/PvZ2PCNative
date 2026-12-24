@@ -45,6 +45,7 @@
 #include <pvz2native/mods/extra_world.h>
 #include <pvz2native/mods/first_boss.h>
 #include <pvz2native/mods/first_music.h>
+#include <pvz2native/mods/first_food.h>
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/level_tools.h>
 #include <pvz2native/mods/minigames.h>
@@ -407,6 +408,7 @@ extern "C" int pvz2_session_frame(pvz2_session_t *s) {
     pvz2_extra_world_tick();
     pvz2_first_boss_tick();
     pvz2_first_rules_tick();
+    pvz2_first_food_tick();
     pvz2_first_music_tick();
     engine::draw_frame(&s->img, &s->rt, s->frames_run);
     ++s->frames_run;
