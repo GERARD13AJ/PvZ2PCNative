@@ -454,13 +454,14 @@ public partial class UpdateDialog : Window
             }
 
             string sha256 = trust.Trust?.Sha256 ?? await Task.Run(() => LauncherSelfUpdate.ComputeSha256(sourceFile));
-            if (!trust.Verified && !RiskyInstallerWindow.Accepts(this, sourceFile, sha256, trust))
+            string version = InstallerNaming.Version(sourceFile, payload.Version, payload.VersionText, AppInfo.DisplayVersion);
+            if (!trust.Verified && !RiskyInstallerWindow.Accepts(this, sourceFile, version, sha256, trust))
                 return;
             bool inPackage = !string.IsNullOrWhiteSpace(PublicPackage.Current?.RootDirectory);
             string confirmMsg =
                 (trust.Trust is TrustedInstallerRelease verified
                     ? $"Instalador oficial verificado: {verified.AssetName}\nVersión: {verified.VersionText}\nSHA-256: {sha256}\nFuente de confianza: {verified.Source}\n\n"
-                    : $"Instalador SIN verificar, bajo tu responsabilidad: {Path.GetFileName(sourceFile)}\nVersión que dice ser: {payload.VersionText}\n\n") +
+                    : $"Instalador SIN verificar, bajo tu responsabilidad: {InstallerNaming.FileName(sourceFile)}\n{version}\n\n") +
                 "Es una actualización completa del producto (Launcher y motor). Se actualizarán los archivos del programa y se conservarán Datos, partidas, perfiles, mods, configuraciones y registros.\n" +
                 (inPackage
                     ? "El Launcher se cerrará, aplicará la actualización y volverá a abrirse.\n\n¿Continuar?"

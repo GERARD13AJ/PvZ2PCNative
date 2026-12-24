@@ -691,6 +691,11 @@ public static class GitHubUpdater
             reason = "El archivo no parece ser un instalador oficial de PvZ2 PC Native (identidad no reconocida).";
             return false;
         }
+        if (expectedVersion != null && payload.Version == null)
+        {
+            reason = "El instalador no dice una versión válida.";
+            return false;
+        }
         if (expectedVersion is SemanticVersion wanted && payload.Version is SemanticVersion actual &&
             actual.CompareTo(wanted) != 0)
         {

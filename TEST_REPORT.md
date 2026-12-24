@@ -2128,3 +2128,6 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | El mismo, instalado en una carpeta aislada | PASS | código 0, 35 archivos con su SHA-256; ningún archivo del juego dentro |
 | Página de extras e Inicio, con los extras encendidos y apagados | PASS | fotos con `--captura`, datos aislados, revisadas a ojo |
 | Pulsar los interruptores en el launcher y jugar al original con una partida que ya usó los extras | NOT TESTED | construido, espera la prueba del usuario |
+| Instalador 0.3.15 (sha `3828015d…`) sobre una copia aislada de 0.3.14 con partidas inventadas | PASS | código 0; `Datos` idéntico byte a byte; el resto idéntico al paquete nuevo |
+| Cartel con nombre y versión, y un instalador real con la versión estropeada | PASS | `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests -c Release` con `PVZ2_TEST_INSTALLER`: 239 PASS, 0 FAIL; cartel revisado a ojo |
+| Botón de actualizar 0.3.14 → 0.3.15 desde GitHub | NOT TESTED | solo se puede probar cuando 0.3.15 esté publicada |

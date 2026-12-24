@@ -1420,6 +1420,42 @@ if (Environment.GetEnvironmentVariable("PVZ2_TEST_WORLD_BUILDER") is string worl
           results[InstallerTrustStatus.HashMismatch].RiskReason.Contains("manipulado") && results[InstallerTrustStatus.HashMismatch].RiskReason != results[InstallerTrustStatus.Unverified].RiskReason, "reasons differ");
 }
 
+/* 28. A REAL installer whose version makes no sense: it reaches the warning, never the automatic update. */
+if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is string soundInstaller &&
+    UpdatePayloadInspector.TryInspect(soundInstaller, out UpdatePayloadInfo? sound, out _) && sound!.VersionText.Length >= 6)
+{
+    byte[] bytes = File.ReadAllBytes(soundInstaller);
+    byte[] good = System.Text.Encoding.Unicode.GetBytes(sound.VersionText), odd = System.Text.Encoding.Unicode.GetBytes("1.324./2036".PadRight(sound.VersionText.Length, '6')[..sound.VersionText.Length]);
+    for (int at = bytes.AsSpan().IndexOf(good); at >= 0; at = bytes.AsSpan().IndexOf(good))
+        odd.CopyTo(bytes, at);
+    string strange = Path.Combine(Path.GetTempPath(), "pvz2 raro " + Guid.NewGuid().ToString("N") + ".exe");
+    File.WriteAllBytes(strange, bytes);
+    try
+    {
+        bool read = UpdatePayloadInspector.TryInspect(strange, out UpdatePayloadInfo? info, out string why);
+        Check("an installer with a senseless version is still recognised as ours", read && info!.Kind == UpdatePayloadKind.Installer && info.Version == null, read ? info!.VersionText : why);
+        var trust = OfficialInstallerVerifier.VerifyAsync(strange).GetAwaiter().GetResult();
+        Check("it goes to the warning screen", !trust.Verified && trust.MayInstallAtOwnRisk, trust.Message);
+        string sha = LauncherSelfUpdate.ComputeSha256(strange);
+        Check("the automatic update refuses it", !GitHubUpdater.VerifyInstallerFile(strange, sha, out string no, 0, sound.Version) &&
+              GitHubUpdater.VerifyInstallerFile(strange, sha, out _), no);
+    }
+    finally { File.Delete(strange); }
+}
+
+/* 27. The warning says which file it is, whatever its name, and which version, when it can be known. */
+{
+    SemanticVersion.TryParse("1.3.0", out SemanticVersion v130);
+    string same = InstallerNaming.Version(@"D:\x\instalador del San Jose Antonio 1.3.0 PvZ native.exe", v130, "1.3.0", "1.3.0");
+    string other = InstallerNaming.Version(@"D:\x\PvZ native 9.9.9.exe", v130, "1.3.0", "0.3.15");
+    string plain = InstallerNaming.Version(@"D:\x\juego.exe", v130, "1.3.0", "0.3.15");
+    string unknown = InstallerNaming.Version(@"D:\x\PvZ native 1.324.exe", null, "1.324./2036", "0.3.15");
+    Check("a known version is shown", same.Contains("1.3.0") && same.Contains("la misma") && !same.Contains("OJO") && plain == "Versión: 1.3.0", same);
+    Check("a name that says another version is pointed out", other.Contains("9.9.9") && other.Contains("por dentro dice 1.3.0"), other);
+    Check("a version that is not one is said so", unknown.Contains("NO SE RECONOCE") && unknown.Contains("1.324./2036"), unknown);
+    Check("the whole file name is shown, without hidden characters", InstallerNaming.FileName("D:\\x\\a\u202Eexe.b.exe") == "a?exe.b.exe", "U+202E");
+}
+
 /* 26. One click for the original game: nothing of ours is used, and the choices come back. */
 {
     var p = new PlayerProfile { WorldKeysEnabled = true, MummyMemoryEnabled = true, LastWorldEnabled = true, EnabledModIds = [BuiltInMods.ModMenuId] };

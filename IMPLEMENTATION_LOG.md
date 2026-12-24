@@ -2244,3 +2244,4 @@ Prioridad 1 del usuario: que cualquiera pueda usar el mundo del primer juego con
 - Los orígenes ofrece siempre las dos vías: carpeta del juego (GOTY) o demo gratis de Steam.
 - Fallo corregido: la página no se enteraba al cambiar de versión en la Biblioteca, y decía «Solo existe para la 13.5.2» aunque estuviera elegida (leía `IsEnabled`, que también es falso cuando está apagado algo de alrededor).
 - Ayuda de desarrollo: `--captura <png> --pestana <nombre> --alto <píxeles>` para ver una página larga entera.
+- Cartel de archivo no verificado (petición del usuario): muestra siempre el nombre completo del archivo y la versión que dice ser; avisa si el nombre y el interior dicen versiones distintas, o si es la misma ya instalada. Un instalador cuya versión no se reconoce ya no se rechaza al elegirlo a mano: sale el cartel. La descarga automática lo sigue rechazando.

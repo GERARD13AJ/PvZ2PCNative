@@ -185,22 +185,14 @@ public static class UpdatePayloadInspector
 
         if (kind == UpdatePayloadKind.Installer)
         {
-            if (numeric == null)
-            {
-                reason = "El instalador no declara una versión FileVersion válida.";
-                return false;
-            }
-            if (semantic == null)
-            {
-                reason = "El instalador no declara una versión ProductVersion válida.";
-                return false;
-            }
-            if (parsedSemantic.Major != numeric.Major ||
+            /* A version that cannot be read, or two that disagree: no version (Version = null). It can never
+             * be verified, so the player gets the warning screen; a download still needs its version. */
+            if (numeric == null || semantic == null ||
+                parsedSemantic.Major != numeric.Major ||
                 parsedSemantic.Minor != numeric.Minor ||
                 parsedSemantic.Patch != numeric.Build)
             {
-                reason = "Las versiones FileVersion y ProductVersion del instalador no coinciden.";
-                return false;
+                semantic = null;
             }
             if (size < MinInstallerSize)
             {

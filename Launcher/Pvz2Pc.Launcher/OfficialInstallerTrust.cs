@@ -32,7 +32,32 @@ public sealed record InstallerTrustResult(
 
     public string RiskReason => Status == InstallerTrustStatus.HashMismatch
         ? "NO ES el archivo que se publicó: dice ser una versión oficial, pero su contenido es distinto. Puede estar manipulado.\n" + Message
-        : "Nadie puede confirmar de dónde sale este instalador. Dice ser PvZ2 PC Native, pero no es ninguna versión publicada.\n" + Message;
+        : "Nadie puede confirmar de dónde sale este instalador. Dice ser PvZ2 PC Native, pero no se ha podido comprobar que sea una versión publicada.\n" + Message;
+}
+
+/* What the player is about to install, in words: always the whole file name, then the version the file
+ * says it is. The name can be anything, so a number in it that does not match is pointed out. */
+public static class InstallerNaming
+{
+    public static string FileName(string path) => string.Concat(Path.GetFileName(path).Select(c =>
+        char.IsControl(c) || char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format ? '?' : c));
+
+    public static string Version(string path, SemanticVersion? version, string versionText, string installed)
+    {
+        if (version is not SemanticVersion known)
+            return "Versión: NO SE RECONOCE. " + (versionText.Length == 0
+                ? "El archivo no dice cuál es."
+                : "El archivo dice «" + versionText + "», que no es una versión válida.");
+        string text = "Versión: " + known;
+        if (SemanticVersion.TryParse(installed, out SemanticVersion current) && current.CompareTo(known) == 0)
+            text += " (la misma que ya tienes)";
+        string number = known.Major + "." + known.Minor + "." + known.Patch;
+        var named = System.Text.RegularExpressions.Regex.Matches(Path.GetFileNameWithoutExtension(path), @"\d+(?:\.\d+)+")
+            .Select(m => m.Value).ToList();
+        if (named.Count > 0 && !named.Any(n => n == number || n + ".0" == number))
+            text += "\nOJO: el nombre del archivo dice " + named[0] + ", pero por dentro dice " + number + ".";
+        return text;
+    }
 }
 
 /* Hashes fijados en el propio Launcher para instaladores oficiales ya
@@ -203,6 +228,9 @@ public static class OfficialInstallerVerifier
                 : "El archivo no es un instalador oficial de PvZ2 PC Native (identidad no reconocida).";
             return new InstallerTrustResult(InstallerTrustStatus.RejectedInvalid, null, message);
         }
+
+        if (info.Version == null)
+            return new InstallerTrustResult(InstallerTrustStatus.Unverified, null, "No se reconoce qué versión es, así que no se puede comparar con las publicadas.");
 
         string actualSha256 = LauncherSelfUpdate.ComputeSha256(path);
         if (OfficialInstallerTrustCatalog.TryFind(info.VersionText, out TrustedInstallerRelease? catalog) && catalog != null)

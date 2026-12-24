@@ -9,7 +9,7 @@ namespace Pvz2Pc.Launcher;
  * window, Esc and Enter all mean no. */
 public sealed class RiskyInstallerWindow : Window
 {
-    private RiskyInstallerWindow(string file, string sha256, InstallerTrustResult trust)
+    private RiskyInstallerWindow(string file, string version, string sha256, InstallerTrustResult trust)
     {
         Title = "ATENCIÓN: archivo no verificado";
         Width = 640;
@@ -27,13 +27,24 @@ public sealed class RiskyInstallerWindow : Window
         });
         var red = new SolidColorBrush(Color.FromRgb(0xFF, 0x6B, 0x5E));
         Add("⚠ ESTE ARCHIVO PODRÍA SER PELIGROSO", 24, red, true);
+        panel.Children.Add(new Border
+        {
+            Background = new SolidColorBrush(Color.FromRgb(0x45, 0x16, 0x16)), CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 14),
+            Child = new StackPanel { Children =
+            {
+                new TextBlock { Text = "Vas a instalar este archivo:", FontSize = 12.5, Foreground = Brushes.White },
+                new TextBlock { Text = InstallerNaming.FileName(file), FontSize = 17, FontWeight = FontWeights.Bold, Foreground = Brushes.White, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = version, FontSize = 14.5, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0xD1, 0x66)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) }
+            } }
+        });
         Add(trust.RiskReason, 14.5, Brushes.White, true);
         Add("Si alguien lo ha manipulado, al instalarlo podría:", 14.5, Brushes.White);
         Add("•  Meter un virus en tu PC.\n•  Robarte contraseñas, cuentas o datos del banco.\n" +
             "•  Borrar o secuestrar tus archivos.\n•  Usar tu PC a escondidas, por ejemplo para minar criptomonedas.", 14.5, Brushes.White);
         Add("Instálalo solo si lo has hecho tú o te fías por completo de quien te lo ha dado. Si lo encontraste en una web, un vídeo o un chat, no lo instales. " +
             "La versión oficial está en github.com/GERARD13AJ/PvZ2PCNative.", 14.5, Brushes.White);
-        Add("Archivo: " + file + "\nSHA-256: " + sha256, 11.5, new SolidColorBrush(Color.FromRgb(0xC9, 0xA9, 0xA9)));
+        Add("Está en: " + System.IO.Path.GetDirectoryName(file) + "\nSHA-256: " + sha256, 11.5, new SolidColorBrush(Color.FromRgb(0xC9, 0xA9, 0xA9)));
 
         var accept = new CheckBox { Margin = new Thickness(0, 4, 0, 18), Foreground = Brushes.White, FontSize = 14.5,
             Content = new TextBlock { Text = "He leído el aviso y lo instalo bajo mi propia responsabilidad.", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.White } };
@@ -48,6 +59,6 @@ public sealed class RiskyInstallerWindow : Window
         Loaded += (_, _) => cancel.Focus();
     }
 
-    public static bool Accepts(Window owner, string file, string sha256, InstallerTrustResult trust) =>
-        new RiskyInstallerWindow(file, sha256, trust) { Owner = owner }.ShowDialog() == true;
+    public static bool Accepts(Window owner, string file, string version, string sha256, InstallerTrustResult trust) =>
+        new RiskyInstallerWindow(file, version, sha256, trust) { Owner = owner }.ShowDialog() == true;
 }
