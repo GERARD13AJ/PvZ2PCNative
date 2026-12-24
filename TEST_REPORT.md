@@ -2136,3 +2136,4 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Reparto de Mummy Memory: 20 000 partidas simuladas de cada nivel | PASS | `pvz2native_mummy_cards_tests`: ninguna carta sin pareja (54, 74 y 108 cartas) |
 | Jugar el tejado, ver fichas, fondos y mapa nuevos; Mummy Memory hasta el final | NOT TESTED | construido, espera la prueba del usuario |
 | Instalador 0.3.15 con motor M0.8.89 (sha `421a0999…`): pruebas del launcher e instalación aislada encima de otra | PASS | 239 PASS, 0 FAIL; código 0; programa idéntico al paquete |
+| Nutrientes de Los orígenes, primera tanda | NOT TESTED | datos generados y leídos otra vez con los números pedidos; en el juego, espera la prueba del usuario |

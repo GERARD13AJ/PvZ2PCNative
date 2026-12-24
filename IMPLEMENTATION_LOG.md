@@ -2257,3 +2257,4 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native`; constructor con PyInstaller 6.22.2.
 - Propuesta de nutrientes, mundo infinito y plantas nuevas: `REGISTROS DE PROJECTO/NUTRIENTES_ORIGENES_2026-12-24.md`. Sin hacer.
 - Después del instalador `421a0999…` (petición del usuario): el fondo de cada planta es el del sitio donde el mundo la da (`last_world_cards.backdrop`). Irá en el siguiente instalador; el entregado lleva los fondos del almanaque del primer juego.
+- Nutrientes de Los orígenes, primera tanda (decididos por el usuario): números en `RULES`, `SHEETS` y `PROJECTILES` de `build_last_world.py`; nuevo archivo de datos `projectiletypes`. Lista completa y lo que falta: `REGISTROS DE PROJECTO/NUTRIENTES_ORIGENES_2026-12-24.md`.

@@ -72,6 +72,17 @@ BOSS = [("ZombossFutureSpawn1", "ClassicBossSpawn1", ["classic", "classic_cone",
         ("ZombossFutureSpawn4", "ClassicBossSpawn3", ["classic_cone", "classic_bucket", "classic_door", "classic_football"]),
         ("ZombossFutureSpawn5", "ClassicBossSpawn4", ["classic_bucket", "classic_door", "classic_football", "classic_gargantuar"])]
 # Plants of PvZ 2 that change their rules here, where they are the first game's.
+TIMES = lambda k: lambda values: [round(v * k, 2) for v in values]  # noqa: E731
+
+
+def throws(old: str, new: str):
+    """The same actions with another projectile."""
+    return lambda actions: [{**a, "Projectile": a["Projectile"].replace(f"({old}@", f"({new}@")} if "Projectile" in a else a for a in actions]
+
+
+# Projectiles of our own: (the one it starts from, what changes). The splash of the doom-shroom.
+PROJECTILES = {"ClassicMegaMelon": ("MegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6}),
+               "ClassicWinterMegaMelon": ("WinterMegaMelonDefault", {"BaseDamage": 260, "SplashDamage": 26, "SplashRadius": 3.6})}
 RULES = {
     "lilypad": {"PlantGridType": "water", "PlantsWhichCannotBePlantedOnLilypads": {"List": [f"classic_{p}" for p in (
         "potatomine", "spikeweed", "spikerock", "tanglekelp", "seashroom", "lilypad", "gravebuster")], "ListType": "includelist"},
@@ -88,6 +99,15 @@ RULES = {
                    "Damage": 1800.0, "TriggerType": "instant", "CooldownTimeMin": 1.0, "CooldownTimeMax": 1.0}]},
     # For coins and nothing else; a dozen of them at once with Plant Food.
     "marigold": {"Cost": 50, "PacketCooldown": 30.0, "PlantFoodCoinsToSpawn": 12},
+    # Plant Food as the user wants it (REGISTROS DE PROJECTO/NUTRIENTES_ORIGENES_2026-12-24.md): what the game's own numbers can do.
+    # Suns come in fifties (the shroom's, in seventy-fives): 300, 350 and 450; PvZ 2 stops at 250.
+    "sunflower": {"PlantFoodSunCount": 6}, "twinsunflower": {"PlantFoodSunCount": 7}, "sunshroom": {"PlantFoodSunCount": 6},
+    "repeater": {"PlantFoodDurationSeconds": 20.0, "PlantFoodProjectileCount": 320},           # 16 a second
+    "splitpea": {"PlantFoodDurationSeconds": 3.0, "PlantFoodForwardProjectileCount": 100, "PlantFoodBackwardProjectileCount": 200},
+    "threepeater": {"PlantFoodDurationSeconds": 4.0}, "scaredyshroom": {"PlantFoodDurationSeconds": 5.0, "PlantFoodProjectileCount": 90},
+    "cactus": {"PlantFoodDurationSeconds": 5.0}, "magnetshroom": {"MaxPlantFoodObjects": 25}, "cabbagepult": {"PlantFoodPlayCount": 3},
+    "spikeweed": {"PlantFoodDurationSeconds": 6.0, "PlantFoodDPS": 200}, "spikerock": {"PlantFoodDurationSeconds": 6.0, "PlantFoodDPS": 250},
+    "melonpult": {"Actions": throws("MegaMelonDefault", "ClassicMegaMelon")}, "wintermelon": {"Actions": throws("WinterMegaMelonDefault", "ClassicWinterMegaMelon")},
 }
 # The sheet of levels of the plants whose own would not do. Without one, or with the marigold's, that says it
 # has no levels, the game leaves the plant out of the choice before a level and says nothing: no pot, no roof.
@@ -98,6 +118,15 @@ SHEETS = {
     "iceshroom": ("icebloom", {"Cost": [75] * 10, "PacketCooldown": STEPS(50, 32), "ActionFreezeDuration": STEPS(5, 8), "ActionChillDuration": STEPS(20, 26), "ActionDamage": [20] * 10}),
     "doomshroom": ("cherry_bomb", {"Cost": [125] * 10, "PacketCooldown": STEPS(50, 32)}),
     "marigold": ("cherry_bomb", {"Cost": [50] * 10, "PacketCooldown": STEPS(30, 20), "ActionDamage": None}),
+    "repeater": ("repeater", {"PlantFoodDurationSeconds": [20.0] * 10}),
+    "splitpea": ("splitpea", {"PlantFoodDurationSeconds": [3.0] * 10}),
+    "threepeater": ("threepeater", {"PlantFoodDurationSeconds": TIMES(2)}),
+    "scaredyshroom": ("scaredyshroom", {"PlantFoodDurationSeconds": STEPS(5, 7)}),
+    "fumeshroom": ("fumeshroom", {"ActionDamagePF": TIMES(1.5)}),                             # three quarters of a gargantuar
+    "cactus": ("cactus", {"Cactus_PFSpikeDamage": TIMES(2)}),
+    "cabbagepult": ("cabbagepult", {"PlantFoodPlayCount": [3] * 10}),
+    "melonpult": ("melonpult", {"ActionDamagePF": TIMES(1.3), "ActionSplashDamagePF": TIMES(1.3)}),
+    "wintermelon": ("wintermelon", {"ActionDamagePF": TIMES(1.3)}),
 }
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
@@ -284,7 +313,7 @@ def cast(obb: Obb) -> dict[str, dict]:
     """The game's type lists with the first game's plants and zombies added at the end."""
     from last_world_cast import LIKE
     from last_world_package import PLANT_GROUP, ZOMBIE_GROUP, pop_of
-    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels")}
+    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels", "projectiletypes")}
     at = {n: by_alias(root) for n, root in out.items()}
 
     def add(where: str, like: str, alias: str, **changes) -> None:
@@ -293,6 +322,8 @@ def cast(obb: Obb) -> dict[str, dict]:
         new["objdata"].update(changes)
         out[where]["objects"].append(new)
 
+    for alias, (like, changes) in PROJECTILES.items():
+        add("projectiletypes", like, alias, **changes)
     for alias, (layer, health) in ARMOUR.items():
         add("armortypes", "BucketDefault", alias, BaseHealth=health, ArmorLayers=[f"zombie_armor_{layer}_{s}" for s in ("norm", "damage_01", "damage_02")])
     add("armortypes", "NewspaperDefault", "ClassicPaper", BaseHealth=150.0)  # PvZ 2's newspaper stands 800
@@ -331,14 +362,21 @@ def cast(obb: Obb) -> dict[str, dict]:
         out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
             sheet = f"Classic{kind.title()}Default"
-            add("plantproperties", old["Properties"][5:].split("@")[0], sheet, **RULES[kind])
+            source = old["Properties"][5:].split("@")[0]
+            before = at["plantproperties"][source]["objdata"]
+            changes = {k: v(before[k]) if callable(v) else v for k, v in RULES[kind].items()}
+            if changes.get("Actions") == before.get("Actions") and "Actions" in changes or any("Food" in k and k not in before for k in changes):
+                raise ValueError(f"{name}: its sheet is not the one these rules were written for")
+            add("plantproperties", source, sheet, **changes)
             out["planttypes"]["objects"][-1]["objdata"]["Properties"] = f"RTID({sheet}@PlantProperties)"
         source, numbers = SHEETS.get(kind, (kind, {}))
         add("plantlevels", source, name, TypeName=name)
         sheet = out["plantlevels"]["objects"][-1]["objdata"]
         if numbers:
-            kept = [s for s in sheet["FloatStats"] if numbers.get(s.get("Type", s["Name"]), 0) is not None]
-            sheet["FloatStats"] = [{**s, "Values": numbers.get(s.get("Type", s["Name"]), s["Values"])} for s in kept]
+            ours = lambda s: numbers.get(s["Name"], numbers.get(s.get("Type"), s["Values"]))  # noqa: E731
+            if missing := set(numbers) - {v for s in sheet["FloatStats"] for v in (s["Name"], s.get("Type"))}:
+                raise ValueError(f"{name}: no {missing} in its sheet of levels")
+            sheet["FloatStats"] = [{**s, "Values": ours(s)(s["Values"]) if callable(ours(s)) else ours(s)} for s in sheet["FloatStats"] if ours(s) is not None]
         if sheet.get("UsesLeveling") is False or not sheet["FloatStats"]:
             raise ValueError(f"{name}: without levels the game never offers it")
     return out

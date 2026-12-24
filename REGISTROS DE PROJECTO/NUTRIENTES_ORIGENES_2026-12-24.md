@@ -1,67 +1,72 @@
-# Los orígenes: nutrientes propios, mundo infinito, plantas y niveles (propuesta)
+# Los orígenes: nutrientes de cada planta (decididos por el usuario el 2026-12-24)
 
-Pedido por el usuario el 2026-12-24. **Nada de esto está hecho todavía** salvo lo que se indica: hoy cada planta usa los nutrientes de su
-versión de PvZ 2. Regla: cosas del primer juego (sus objetos, sus gestos, sus sonidos), que ayuden sin romper el nivel. Solo rompen las que ya
-rompían: petaseta, mazorca cañón y melancoseta.
+Este mundo es de final del juego: los nutrientes pueden ser fuertes. **Regla de «permanente»** (aclarada por el usuario): al ponerlos sale el
+golpe con su animación y, al acabar, la planta se queda mejorada para siempre, como la plantorcha del 2 con su fuego azul. No son dos cosas distintas.
 
-## Nutrientes, planta a planta
+Estado: **DATOS** = construido con los números del propio juego, espera la prueba del usuario. **MOTOR** = hay que programarlo. **DIBUJO** = además,
+animación nueva. **?** = por decidir.
 
-| Planta | Qué hace |
-|---|---|
-| Lanzaguisantes | Se pone el casco de la planta gatling del primer juego y dispara así 4 segundos |
-| Girasol | Canta el estribillo: suelta soles y las plantas de su alrededor bailan y atacan más rápido 5 segundos |
-| Petacereza | Las dos cerezas se separan y estallan en dos sitios, la segunda donde más zombis haya |
-| Nuez | Se convierte en la nuez de los bolos: rueda por su fila rebotando y vuelve a su sitio entera |
-| Papapum | Asoma armada y brotan dos más en su fila, como cuando las plantabas a la desesperada |
-| Hielaguisantes | Escarcha toda su fila: los zombis andan a cámara lenta y resbalan una casilla atrás |
-| Repetidora | «Otra vez»: repite su última ráfaga cada vez más rápido |
-| Carnívora | Se traga al zombi más grande de su fila de un bocado y escupe su cono o su cubo contra el siguiente |
-| Seta desesporada | Salen setas pequeñas gratis en las casillas vacías de al lado, y duran un rato |
-| Seta solar | Crece de golpe, y da de una vez el sol que daría hasta hacerse mayor |
-| Humoseta | Solo de humo: una nube que recorre la fila entera y atraviesa puertas y escaleras |
-| Comepiedras | Se come todas las lápidas de su fila y escupe las piedras a los zombis |
-| Hipnoseta | El siguiente que la muerda se vuelve bailarín de los nuestros y trae a sus cuatro amigos |
-| Seta miedica | Se arma de valor: 5 segundos sin esconderse y disparando con todo, y luego se desmaya del susto |
-| Seta congelada | Gasta un solo uso: no lleva nutrientes, como en el primer juego |
-| Petaseta | Gasta un solo uso. Es la rota: si al estallar hay una seta congelada plantada cerca, los que sobrevivan quedan congelados |
-| Nenúfar | Crea nenúfares alrededor (ya lo hace) |
-| Apisonaflor | Tres saltos seguidos, y en el último tiembla la pantalla |
-| Tripitidora | Las tres cabezas se ponen de acuerdo por una vez: una andanada en cinco filas |
-| Zampalga | Arrastra al fondo a los tres zombis de agua más adelantados |
-| Jalapeño | Gasta un solo uso |
-| Pinchohierba | Sus pinchos crecen por la fila entera y revientan todo lo que tenga ruedas |
-| Plantorcha | Llama azul 8 segundos: los guisantes hacen el triple |
-| Nuez alta | Se pone un cubo de zombi en la cabeza: armadura extra hasta que se lo rompan |
-| Seta de mar | Una ola pequeña empuja a los zombis del agua hacia atrás |
-| Cactus | Se estira hasta arriba y pincha todos los globos a la vez |
-| Trébol | Limpia la niebla del todo 20 segundos y empuja a todos una casilla |
-| Guisante bífido | Las dos cabezas disparan hacia delante y hacia atrás a la vez, a ráfagas |
-| Fruta estelar | Forma la estrella del nivel secreto: lluvia de estrellas por todo el jardín |
-| Calabaza | Se enciende como farolillo: se cura entera y asusta al que la muerde |
-| Magnetoseta | Se lleva todo el metal de la pantalla y lo deja caer encima de ellos |
-| Coltapulta | Lluvia de coles, una a cada zombi (los más cercanos primero) |
-| Lanzamaíz | Mantequilla para todos los de tres filas |
-| Ajo | Apesta tres filas: todos cambian de carril y pasan un rato sin morder |
-| Margarita | **HECHO, por probar:** lluvia de doce monedas de golpe |
-| Melonpulta | Una sandía gigante que rueda por el tejado abajo |
-| Melón congelado | Lo mismo, y deja la fila helada |
-| Girasol gemelo | Las dos caras cantan a coro: el doble de soles que el girasol |
-| Pinchorroca | Las rocas salen de golpe en las tres casillas de delante |
-| Maceta | **HECHO, por probar:** pone macetas a los lados, como el nenúfar |
+| Planta | Lo que quiere el usuario | Estado |
+|---|---|---|
+| Lanzaguisantes | Lo deja para el final | ? |
+| Girasol | Más soles que ningún girasol del 2, al estilo del 1 | DATOS: 300 (el 2 llega a 250) |
+| Petacereza, jalapeño, comepiedras | Sin nutriente | Ya es así |
+| Nuez | Se vuelve cascarrabias, con músculos marcados pero sin brazos | MOTOR + DIBUJO |
+| Papapum | Papapums armadas al instante en todas las casillas de alrededor (8, más ella) | MOTOR |
+| Hielaguisantes | Plantorcha de hielo dentro de la misma planta (no en otra casilla): sus disparos congelan más | MOTOR + DIBUJO |
+| Repetidora | Ráfaga de 16 por segundo durante 20 s (bajar si es demasiado); después, para siempre, dispara 4 como la guisantralladora | Ráfaga: DATOS. Los 4: MOTOR |
+| Planta carnívora | Sorbe zombis, se los come, dispara sus cabezas y con lo que sobra abona: da nutriente a toda su línea | MOTOR |
+| Seta desesporada | Crece como una humoseta, pero con sus propios disparos (no atraviesan) | MOTOR |
+| Seta solar | Crece al instante y suelta un montón de sol muy seguido | DATOS: 450 |
+| Humoseta | Un solo disparo a toda la línea que quita el 75 % de un Zombistein | DATOS: 2250 de 3000 |
+| Hipnoseta | Al ponerlo, un Zombistein hipnotizado; cuando se la comen, un zombi bailón de los nuestros | MOTOR |
+| Seta miedica | Ráfaga un rato, sin miedo | DATOS: 90 disparos en 5 s |
+| Seta congelada y petaseta | Sin decidir; si lo llevan, tienen que ser las más bestias | ? |
+| Apisonaflor | Aplasta alrededor 5 veces, una por segundo | MOTOR |
+| Nenúfar | Se duplica como en el 2 y además da su nutriente a la planta que lleva encima y a las de los nenúfares de al lado | MOTOR |
+| Tripitidora | Ametralladora triple; cada pocos disparos uno más gordo («ta ta ta, ¡pumba!») | Más ráfaga: DATOS. El gordo: MOTOR |
+| Zampalga | Se zambulle y sale un zombi acuático fuerte hipnotizado | MOTOR |
+| Pinchohierba | Como en el 2, aguanta más y les tira conos, cubos y demás | Doble de daño y más rato: DATOS. Resto: MOTOR |
+| Plantorcha | Como en el 2, pero al blanco vivo; el tronco se quema un poco y queda durísimo, tipo obsidiana | MOTOR + DIBUJO |
+| Seta marina | Lo piensa el agente. Propuesta: marea que empuja a los zombis del agua y luego dispara más lejos para siempre | ? |
+| Cactus | Ráfaga; se estira y se encoge muy deprisa para pinchar globos, zombis lejanos y los que tiene encima | Más rato y pincho doble: DATOS. Resto: MOTOR |
+| Trebolador | Como el poder que lanza zombis por los aires, pero al instante. Actúa al plantarlo: ver si se puede | MOTOR |
+| Bipetidora | Más rápido; la cabeza de atrás el doble y con bola gigante de vez en cuando; al acabar, dos bolas gigantes | Velocidad: DATOS. Bolas: MOTOR |
+| Frustrella | Cae del cielo un meteorito de estrellas y estalla en un montón de estrellas (idea de PvZ Fusion) | MOTOR |
+| Calabaza | De hierro reforzado | MOTOR + DIBUJO |
+| Magnetoseta | Más lejos, más objetos y un 10–25 % más fuerte | Objetos, 20 a 25: DATOS. Alcance: MOTOR |
+| Coltapulta | Lanza un montonazo al cielo | DATOS: tres tandas en vez de una |
+| Maceta | Como el nenúfar: se duplica y mejora lo que lleva encima | MOTOR |
+| Lanzamaíz | Primera descarga: mantequilla y maíz a todos. Después, para siempre, dos disparos por zombi (mantequilla y maíz), con la mantequilla durando menos | MOTOR |
+| Ajo | No sabe. Propuesta: tufo en tres filas, todos cambian de carril y pierden un rato las ganas de morder | ? |
+| Melonpulta y melonpulta congelada | 30 % más de daño y más área | DATOS |
+| Birasol | 55 soles más que la que más da en el 2 | DATOS: 350 (los soles van de 50 en 50, y el tope del 2 es 250) |
+| Pinchorroca | Como el del 2, mucho más resistente y devuelve golpes; aguanta cosas imposibles | Daño y rato: DATOS. Resto: MOTOR |
+| Margarita | Lluvia de monedas | DATOS: 12 |
 
-Orden propuesto: primero nuez de los bolos, magnetoseta, fruta estelar, carnívora, seta miedica e hipnoseta (las que más se notan).
-Cada una es trabajo de motor: se hacen y se entregan de pocas en pocas.
+## Las nueve que faltan
+
+| Planta | Nutriente del usuario | De qué planta del 2 puede tomar el funcionamiento |
+|---|---|---|
+| Guisantralladora | Dispara de 8 en 8 para siempre | `megagatling` |
+| Melancoseta | Al ponerlo, 5 s de explosión que llega a medio mapa; después, para siempre, más alcance y un poco más de daño | `gloomvine` (golpea alrededor) |
+| Espadaña | Mogollón de disparos en todas direcciones. Esos van rectos, no persiguen; los normales sí | `homingthistle` (persigue) |
+| Mazorca cañón | 150 % más de daño y más área para siempre; al ponerlo, dispara como loca | `banana` (se apunta a mano) |
+| Imitadora | Copia la última planta puesta (o la que elijas y se queda fijada); con nutriente, lo que copie sale ya abonado | `imitater`; las plantas abonadas del jardín ya salen con nutriente |
+| Hoja paraguas | Con una se tapa todo el mapa | MOTOR |
+| Planterna | Con dos se quita toda la niebla | MOTOR |
+| Imán de oro | Con dos se recoge todo (soles, monedas…) menos el premio del final. Para siempre | MOTOR |
+| Grano de café | Instantáneo, sin decidir | MOTOR |
+
+La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha podido confirmar el oficial.
+
+## Orden de trabajo
+
+1. Primera tanda, solo datos: hecha, por probar.
+2. Las cuatro que pueden aprovechar una planta del 2: guisantralladora, melancoseta, espadaña y mazorca cañón.
+3. Motor: nenúfar y maceta, repetidora de 4, papapum, hipnoseta, carnívora. Después, el resto.
 
 ## El mundo especial infinito
 
-- Una zona aparte: cada victoria da algo que no se puede conseguir jugando en ningún mundo (plantas de la tienda, de otros mundos sin
-  hacer, disfraces). Se elige entre tres cartas, como un sorteo sin repetidos.
-- Cuando ya lo tienes todo deja de haber premios nuevos y solo da gemas, monedas y recursos.
-- Aquí van las plantas del primer juego menos esenciales.
-- Antes de hacerlo: mirar si la zona infinita original admite esos premios (primero los sistemas del juego). No toca compras ni pagos.
-
-## Plantas y niveles que faltan
-
-- Esenciales, para dentro de Los orígenes: planta gatling, melancoseta, mazorca cañón, hoja paraguas, grano de café, planterna, espadaña.
-- Para el mundo especial: imán de oro, imitador y las que se decidan.
-- Niveles: una segunda semana de tejado de noche antes del jefe, y minijuegos del primer juego entre zonas.
+- Una zona aparte: cada victoria da algo que no se puede conseguir jugando en ningún mundo. Cuando ya lo tienes todo, solo gemas, monedas y recursos.
+- Aquí van las plantas menos esenciales. Antes: mirar si la zona infinita original admite esos premios. No toca compras ni pagos.
