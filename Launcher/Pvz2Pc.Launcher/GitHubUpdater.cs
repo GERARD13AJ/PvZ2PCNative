@@ -556,7 +556,9 @@ public static class GitHubUpdater
             throw new InvalidDataException("El asset no corresponde al instalador oficial esperado: " + candidate.AssetName);
 
         Directory.CreateDirectory(stagingDir);
-        string partPath = Path.Combine(stagingDir, safeName + ".part");
+        /* It has to end in .exe: the identity check refuses any other name. With ".part", 0.3.8 to 0.3.13
+         * downloaded every update whole and then refused it. */
+        string partPath = Path.Combine(stagingDir, Path.GetFileNameWithoutExtension(safeName) + ".part.exe");
         string finalPath = Path.Combine(stagingDir, safeName);
 
         try { if (File.Exists(partPath)) File.Delete(partPath); } catch (IOException) { }

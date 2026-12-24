@@ -1298,6 +1298,32 @@ foreach (var (label, text, first, second) in new[]
     finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
 }
 
+/* 21. A whole download of a REAL installer is accepted and gets its final name (PVZ2_TEST_INSTALLER, needed
+ * before every release): 0.3.8 to 0.3.13 refused each one because of the temporary name. */
+if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is not { Length: > 0 } realInstaller)
+    Console.WriteLine("SKIP real installer download -- set PVZ2_TEST_INSTALLER");
+else
+{
+    string dir = Path.Combine(Path.GetTempPath(), "pvz2pc-download-test-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        bool known = UpdatePayloadInspector.TryInspect(realInstaller, out UpdatePayloadInfo? real, out string why);
+        Check("the real installer is recognised", known && real?.Version != null, why);
+        string name = GitHubUpdater.ExpectedInstallerAssetName(real!.Version!.Value);
+        var candidate = new UpdateCandidate("v" + real.VersionText, real.Version!.Value, name, "", true, "", name,
+            GitHubUpdater.OfficialRepoUrl + "/releases/download/v" + real.VersionText + "/" + name,
+            new FileInfo(realInstaller).Length, LauncherSelfUpdate.ComputeSha256(realInstaller), "test");
+        using var client = new HttpClient(new FileDownloadHandler(realInstaller));
+        string got = "";
+        try { got = await GitHubUpdater.DownloadAndVerifyInstallerAsync(candidate, dir, null, CancellationToken.None, client); }
+        catch (InvalidDataException ex) { got = ex.Message; }
+        Check("a whole download is accepted and gets its final name",
+              got == Path.Combine(dir, name) && Directory.GetFiles(dir).Length == 1, got);
+    }
+    finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
+}
+
 /* Mummy Memory: levels built from a synthetic RSB, no game data. With
  * PVZ2_TEST_OBB + PVZ2_TEST_MUMMY_REFERENCE (output of tools/build_mummy_memory.py)
  * it also compares the real files byte by byte. */
@@ -1520,6 +1546,12 @@ sealed class InterruptedDownloadStream : Stream
         _sent += n;
         return ValueTask.FromResult(n);
     }
+}
+
+sealed class FileDownloadHandler(string path) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+        Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StreamContent(File.OpenRead(path)) });
 }
 
 sealed class InterruptedDownloadHandler : HttpMessageHandler
