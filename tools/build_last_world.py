@@ -88,10 +88,16 @@ PROJECTILES = {"ClassicMegaMelon": ("MegaMelonDefault", {"BaseDamage": 260, "Spl
                                     "ImpactPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_HIT", "ImpactPAMAnimationToPlay": ["animation"]}),
                "ClassicTailSpikeFood": ("HomingThistlePlantfood", {"AttachedPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_PLANTFOOD", "AttachedPAMOffset": {"x": -116.5, "y": -100},
                                         "ImpactPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_HIT", "ImpactPAMAnimationToPlay": ["animation"], "MaxRotationsPerSecond": 0.0}),
-               "ClassicCob": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"]})}
+               "ClassicCob": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"]}),
+               # The cob cannon's once it has been fed: its 150 more come from its sheet of levels.
+               "ClassicCobFed": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"],
+                                                   "SplashDamage": 1350, "SplashRadius": 1.7})}
 # Blows of our own, one for each strength of the one they start from: (its name, how many, what changes).
 # The gloom-shroom's Plant Food: half the lawn, five blows in five seconds, and the ground shakes.
-POWERS = {"ClassicGloomFoodLvl": ("GloomVinePFDamageLvl", 6, {"RadiusInGridSquareWidths": 4.5, "PopAnimScaleX": 2.8, "PopAnimScaleY": 2.8, "ShakeBoard": {"mX": 3, "mY": 4}})}
+POWERS = {"ClassicGloomFoodLvl": ("GloomVinePFDamageLvl", 6, {"RadiusInGridSquareWidths": 4.5, "PopAnimScaleX": 2.8, "PopAnimScaleY": 2.8, "ShakeBoard": {"mX": 3, "mY": 4}}),
+          # What it stays with: a square further and a third more of damage.
+          "ClassicGloomFedLvl": ("GloomVineNormalDamageLvl", 6, {"RadiusInGridSquareWidths": 2.6, "PopAnimScaleX": 1.6, "PopAnimScaleY": 1.6,
+                                 "DamageProps": lambda d: {**d, "BaseDamage": round(d["BaseDamage"] * 1.35)}})}
 # Groups with what a plant throws, when it isn't in the ones of the plant it behaves like.
 THROWN = {"cattail": ["PlantCactus"], "cobcannon": ["PlantCherryBomb", COB[0]]}
 RULES = {
@@ -146,6 +152,20 @@ SHEETS = {
     "wintermelon": ("wintermelon", {"ActionDamagePF": TIMES(1.3)}),
     "gatlingpea": ("megagatling", {}), "cattail": ("homingthistle", {}), "cobcannon": ("banana", {}),
     "gloomshroom": ("gloomvine", {"GloomVinePFDamage": lambda names: [n.replace("GloomVinePFDamageLvl", "ClassicGloomFoodLvl") for n in names]}),
+}
+# What a plant stays like once its Plant Food is over, as the user wants it: "permanent". Another plant of ours,
+# or its own better one, "classic_<plant>_fed", which no list shows: (its rules, its numbers for the ten levels).
+# The engine changes one for the other (first_food.cpp).
+BECOMES = {"repeater": "gatlingpea"}
+PEAS = {"gatlingpea": 8}
+FED = {
+    "gloomshroom": ({"Powers": lambda p: {**p, "List": [{**x, "Props": x["Props"].replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl")} for x in p["List"]]}},
+                    {"GloomVineDamageNormal": lambda names: [n.replace("GloomVineNormalDamageLvl", "ClassicGloomFedLvl") for n in names]}),
+    "cobcannon": ({"Actions": throws("ClassicCob", "ClassicCobFed")}, {"ActionSplashDamage": lambda v: [n + 150 for n in v]}),
+    # One pea in three freezes; before, one in twenty.
+    "snowpea": ({}, {"SnowPea_PercentChanceOfFreezingPea": lambda v: [max(35, n) for n in v]}),
+    "spikeweed": ({}, {"Hitpoints": TIMES(4), "ActionDamage": TIMES(1.5)}),
+    "spikerock": ({}, {"Hitpoints": TIMES(10), "ActionDamage": TIMES(1.5)}),
 }
 ARMOUR = {"ClassicDoor": ("door", 1100.0), "ClassicHelmet": ("football", 1400.0)}
 
@@ -284,6 +304,9 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
     (folder / "rules.txt").write_text(("open\n" if OPEN else "") + "# level, what the first game asks there, and its day\n" + "".join(
         f"{f} {asks(d, f)} {d}\n" for d, f in [*enumerate(V.FILE, 1), (V.LEVELS + 1, V.ENDLESS)])
         + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
+    (folder / "food.txt").write_text("# what a plant stays like when its Plant Food is over\n" + "".join(
+        [f"classic_{kind} become classic_{other}\n" for kind, other in BECOMES.items()] + [f"classic_{kind} become classic_{kind}_fed\n" for kind in FED]
+        + [f"classic_{kind} peas {n}\n" for kind, n in PEAS.items()]), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
     (folder / "camera.txt").write_text("\n".join([*V.FILE, V.ENDLESS]) + "\n", encoding="utf-8")
@@ -348,7 +371,8 @@ def cast(obb: Obb) -> dict[str, dict]:
         for n in range(1, count + 1):
             new = copy.deepcopy(next(o for o in out["powers"]["objects"] if o["objdata"].get("TypeName") == f"{like}{n}"))
             new["objdata"]["TypeName"] = f"{name}{n}"
-            new["objdata"]["DamageRadius"].update(changes)
+            blow = new["objdata"]["DamageRadius"]
+            blow.update({k: v(blow[k]) if callable(v) else v for k, v in changes.items()})
             out["powers"]["objects"].append(new)
     for alias, (layer, health) in ARMOUR.items():
         add("armortypes", "BucketDefault", alias, BaseHealth=health, ArmorLayers=[f"zombie_armor_{layer}_{s}" for s in ("norm", "damage_01", "damage_02")])
@@ -377,13 +401,15 @@ def cast(obb: Obb) -> dict[str, dict]:
     sheet["HitRect"] = {"mX": 30, "mY": 20, "mWidth": 115, "mHeight": 400}
     next(o for o in out["zombietypes"]["objects"] if o.get("aliases") == ["classic_zomboss"])["objdata"].pop("DisplayTypeName", None)
     number = max(o["objdata"].get("IntegerID", 0) for o in out["planttypes"]["objects"] if "objdata" in o)
+    # A level only loads the plants chosen: one that ends up as another brings that one's drawing and sounds.
+    becomes = lambda k: [PLANT_GROUP[BECOMES[k]], *at["planttypes"][LIKE.get(BECOMES[k], BECOMES[k])]["objdata"]["PlantResourceGroups"]] if k in BECOMES else []  # noqa: E731
     for kind, group in PLANT_GROUP.items():
         number += 1
         name = "classic_" + kind
         like = LIKE.get(kind, kind)
         old = at["planttypes"][like]["objdata"]
         # Its own group and all of the PvZ 2 plant's: what it throws and its explosions are there.
-        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, [])],
+        add("planttypes", like, name, TypeName=name, IntegerID=number, PlantResourceGroups=[group, *old["PlantResourceGroups"], *THROWN.get(kind, []), *becomes(kind)],
             PlantPreviewResourceGroups=[group], PopAnim=pop_of(name), HomeWorld="tutorial", AlmanacBackdropName=cards.backdrop(kind))
         out["planttypes"]["objects"][-1]["objdata"].pop("HideInPlantViewers", None)     # its marigold is one more plant to choose
         if kind in RULES:
@@ -407,6 +433,30 @@ def cast(obb: Obb) -> dict[str, dict]:
                 s["Values"] = numbers[s["Name"]](s["Values"]) if s["Name"] in numbers else s["Values"]
         if sheet.get("UsesLeveling") is False or not sheet["FloatStats"]:
             raise ValueError(f"{name}: without levels the game never offers it")
+    for kind, (rules, numbers) in FED.items():
+        number += 1
+        now = {n: by_alias(out[n]) for n in ("planttypes", "plantproperties")}
+        kept = now["planttypes"][f"classic_{kind}"]["objdata"]
+        before = now["plantproperties"][kept["Properties"][5:].split("@")[0]]["objdata"]
+        name, sheet = f"classic_{kind}_fed", f"Classic{kind.title()}FedDefault"
+        for where, like, alias, changes in (("plantproperties", kept["Properties"][5:].split("@")[0], sheet, {k: v(before[k]) for k, v in rules.items()}),
+                                            ("planttypes", f"classic_{kind}", name, {"TypeName": name, "IntegerID": number, "Properties": f"RTID({sheet}@PlantProperties)", "HideInPlantViewers": True})):
+            new = copy.deepcopy(now[where][like])
+            new["aliases"] = [alias]
+            new["objdata"].update(changes)
+            if where == "plantproperties" and rules and new["objdata"] == before:
+                raise ValueError(f"{name}: its rules change nothing")
+            out[where]["objects"].append(new)
+        levels = copy.deepcopy(next(o for o in out["plantlevels"]["objects"] if o["objdata"].get("TypeName") == f"classic_{kind}"))
+        levels["aliases"] = [name]
+        levels["objdata"]["TypeName"] = name
+        stats = levels["objdata"]["FloatStats"] + levels["objdata"].get("StringStats", [])
+        for stat, change in numbers.items():
+            found = [s for s in stats if s["Name"] == stat]
+            if len(found) != 1 or change(found[0]["Values"]) == found[0]["Values"]:
+                raise ValueError(f"{name}: {stat} is not one of its numbers, or stays the same")
+            found[0]["Values"] = change(found[0]["Values"])
+        out["plantlevels"]["objects"].append(levels)
     return out
 
 

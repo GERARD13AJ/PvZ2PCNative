@@ -7,16 +7,31 @@
  *   the type is taken from: the pad's own (+0xe0) is given, so that a flower pot makes flower pots.
  *   For PvZ 2's lily pad it is the same type.
  * - An object behind a reference is found as the game does by 0x1bdf054.
+ * - 0x1aef078(plant) ends the food of a plant: +0xf8 is 1 from its start (0x1aee3d0) to here. +0x7c is
+ *   3 and bit 2 of +0x24 is on when the plant is going away.
+ * - The imitater turns into its plant at 0x1503958 so: its own layer (+0x110) to 4, which is none, the
+ *   new one with 0xcca97c(planter, column, row, name*, {+4 flag, +8 level, +0xc mastery}*), and itself
+ *   away with 0xb7f0a0(plant). A plant has its level at +0xfc and its mastery at +0x100.
+ * - The gatling keeps at +0x40 of its component (the plant's +0x64) how many peas it shoots at a time:
+ *   4, put at 0x166f814, and 5 once it has been fed.
+ * What a plant is left like when its food ends is in textures/food.txt of our world, one a line:
+ *   <type> become <type>     the same plant, better: a type no list shows
+ *   <type> peas <n>          the gatling's
  * Ours, on top: a pad or a pot also feeds the plants standing on the ones around it, and the
  * chomper, once it has eaten, the rest of its row. What we feed does not feed anybody else. */
 #include <pvz2native/mods/first_food.h>
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
+#include <pvz2native/config.h>
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/diagnostics/event_log.h>
 #include <pvz2native/game/symbols.h>
@@ -28,16 +43,23 @@ namespace {
 
 constexpr const char *kVersion = "13.5.2-row-arm32";
 struct Word { std::uint32_t va, value; };
-constexpr Word kCode[] = {{0x1ae7884, 0xe92d4800}, {0x1ae788c, 0xe5900064}, {0x1ae7894, 0xe59110ac}, {0x14042ec, 0xe5981004}, {0x14042f0, 0xe5d100fa}, {0x14043dc, 0xe2841020}, {0x14043e0, 0xe28d0050}, {0x1bdefe0, 0xe92d4ff0}, {0x1bdf004, 0xe1c047d0}, {0xcc9800, 0xe92d4830}, {0x74f5c0, 0xe92d4c70}, {0x1fc3e1c, 0xe92d4c70}, {0x1fca728, 0xe92d4ff0}, {0x1fb34b4, 0xe92d4800}, {0x1fb33b8, 0xe92d4800}, {0x1fc9a7c, 0xe3110a02}, {0x1fc6bf4, 0xe92d4df0}, {0x1fb3384, 0xe92d4c10}};
-enum { kNone, kFedPlant, kPad, kPadType };
+constexpr Word kCode[] = {{0x1ae7884, 0xe92d4800}, {0x1ae788c, 0xe5900064}, {0x1ae7894, 0xe59110ac}, {0x14042ec, 0xe5981004}, {0x14042f0, 0xe5d100fa}, {0x14043dc, 0xe2841020}, {0x14043e0, 0xe28d0050}, {0x1bdefe0, 0xe92d4ff0}, {0x1bdf004, 0xe1c047d0}, {0xcc9800, 0xe92d4830}, {0x74f5c0, 0xe92d4c70}, {0x1fc3e1c, 0xe92d4c70}, {0x1fca728, 0xe92d4ff0}, {0x1fb34b4, 0xe92d4800}, {0x1fb33b8, 0xe92d4800}, {0x1fc9a7c, 0xe3110a02}, {0x1fc6bf4, 0xe92d4df0}, {0x1fb3384, 0xe92d4c10}, {0x1aef078, 0xe92d48f0}, {0x1aef07c, 0xe28db010}, {0x1aef0a4, 0xe5c450f8}, {0xcca97c, 0xe92d4bf0}, {0xcca984, 0xe24dd020}, {0xcca898, 0xeb4ba2ee}, {0xcca89c, 0xe5990004}, {0xb7f0a0, 0xe92d4830}, {0xb7f0ac, 0xe1a05000}, {0x1503988, 0xe5c41010}, {0x166f810, 0xe3a02004}, {0x166f814, 0xe1c424f0}, {0x166ffa4, 0xe5980040}};
+enum { kNone, kFedPlant, kPad, kPadType, kEnded };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-constexpr Hook kHooks[] = {{0, 0, false}, {0x1ae7884, 0, false}, {0x14042f0, 1, false}, {0x14043e0, 1, true}};
+constexpr Hook kHooks[] = {{0, 0, false}, {0x1ae7884, 0, false}, {0x14042f0, 1, false}, {0x14043e0, 1, true}, {0x1aef078, 0, false}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantCell = 0x98, kPlantType = 0xe0, kTypeName = 4, kCellPlants = 0x70;
 constexpr std::uint32_t kAppVa = 0x2a34944, kAppBoard = 0x5c4, kPlanterVa = 0x29fe59c, kNewVa = 0x2896d80;
 constexpr std::uint32_t kCellVa = 0xcc9800, kFeedableVa = 0x1bdf4e0, kCanFeedVa = 0x1bdee30, kFeedVa = 0x1bdefe0;
+constexpr std::uint32_t kPutNamedVa = 0xcca97c, kRemoveVa = 0xb7f0a0, kGatlingTable = 0x295590c, kPeas = 0x40;
+constexpr std::uint32_t kComponent = 0x64, kFlags = 0x24, kState = 0x7c, kInFood = 0xf8, kLevel = 0xfc, kMastery = 0x100, kLayer = 0x110;
 constexpr int kRows = 5, kColumns = 9;
 constexpr int kPadWait = 20, kChomperWait = 200;     /* frames: the chomper pulls, eats and swallows first */
 
+struct After { std::string become; int peas = 0; };
+std::map<std::string, After> g_after;                /* by plant, without its "classic_" */
+std::vector<std::uint32_t> g_ended;                  /* plants whose food has ended since the last frame */
+std::uint32_t g_new = 0;
+bool g_loaded = false;
 struct Waiting { int cell, frames; bool on_pad; };
 std::vector<std::uint32_t> g_fed;                    /* plants fed since the last frame, by the player or the game */
 std::vector<Waiting> g_waiting;
@@ -148,6 +170,51 @@ void fed(std::uint32_t plant, std::vector<int> &done) {
     pvz2_event_log_printf("MODS", "first_food", "plant=%s row=%d column=%d on_pad=%d waiting=%d", kind.c_str(), row, column, pad ? 1 : 0, (int)g_waiting.size());
 }
 
+void load() {
+    if (g_loaded) return;
+    g_loaded = true;
+    if (pvz2_config()->hotpackage_overlay_dir[0] == '\0') return;
+    std::ifstream in(std::string(pvz2_config()->hotpackage_overlay_dir) + "/textures/food.txt");
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream s(line);
+        std::string plant, what, value;
+        if (!(s >> plant >> what >> value) || plant.compare(0, 8, "classic_") != 0) continue;
+        After &a = g_after[plant.substr(8)];
+        if (what == "become" && value.size() < 48) a.become = value;
+        if (what == "peas") a.peas = std::atoi(value.c_str());
+    }
+}
+
+/* Its Plant Food is over: what it stays like. */
+void ended(std::uint32_t plant) {
+    std::int32_t at[2] = {};                         /* row, column */
+    std::uint8_t food = 1, flags = 4;
+    if (word(plant) != so() + kPlantTable || !read(plant + kPlantCell, at, sizeof(at)) || !read(plant + kInFood, &food, 1) || !read(plant + kFlags, &flags, 1)) return;
+    if (food != 0 || (flags & 4) != 0 || word(plant + kState) == 3 || at[0] < 0 || at[0] >= kRows || at[1] < 0 || at[1] >= kColumns) return;
+    const std::string kind = kind_of(plant);
+    const auto it = g_after.find(kind);
+    if (it == g_after.end()) return;
+    const std::uint32_t component = word(plant + kComponent), planter = word(so() + kPlanterVa);
+    if (it->second.peas > 0 && word(component) == so() + kGatlingTable) {
+        const std::int32_t peas = it->second.peas;
+        write(component + kPeas, &peas, 4);
+        pvz2_event_log_printf("MODS", "first_food", "after plant=%s row=%d column=%d peas=%d", kind.c_str(), at[0], at[1], peas);
+    }
+    const std::string &name = it->second.become;
+    if (name.empty() || planter == 0) return;
+    if (g_new == 0) g_new = call(kNewVa, 96);        /* the name (12), its letters (from 16) and the orders (from 64) */
+    const std::uint32_t text[3] = {48 | 1, (std::uint32_t)name.size(), g_new + 16};
+    const std::uint32_t orders[6] = {0, 0, word(plant + kLevel), word(plant + kMastery), 0, 0}, layer = word(plant + kLayer), none = 4;
+    if (g_new == 0 || !write(g_new, text, sizeof(text)) || !write(g_new + 16, name.c_str(), (std::uint32_t)name.size() + 1) || !write(g_new + 64, orders, sizeof(orders))) return;
+    write(plant + kLayer, &none, 4);
+    const std::uint32_t put[5] = {planter, (std::uint32_t)at[1], (std::uint32_t)at[0], g_new, g_new + 64};
+    const std::uint32_t better = pvz2native::call_guest_between_frames_n(so() + kPutNamedVa, put, 5);
+    if (better != 0) call(kRemoveVa, plant);
+    else write(plant + kLayer, &layer, 4);
+    pvz2_event_log_printf("MODS", "first_food", "after plant=%s row=%d column=%d level=%d become=%s done=%d", kind.c_str(), at[0], at[1], (int)orders[2], name.c_str(), better != 0 ? 1 : 0);
+}
+
 } // namespace
 
 extern "C" int pvz2_first_food_hook_at(unsigned va, int *reg, int *answers) {
@@ -163,18 +230,24 @@ extern "C" int pvz2_first_food_hook_at(unsigned va, int *reg, int *answers) {
 extern "C" void pvz2_first_food_on_hook(int hook, unsigned value, unsigned sp) {
     std::uint32_t answer = value;
     if (hook == kFedPlant && !g_feeding && g_fed.size() < 64) g_fed.push_back(value);
+    if (hook == kEnded && g_ended.size() < 64) g_ended.push_back(value);
     if (hook == kPad) g_pad = value;
     if (hook == kPadType && word(g_pad) == so() + kPlantTable) answer = g_pad + kPlantType;
     write(sp - 4, &answer, 4);
 }
 
 extern "C" void pvz2_first_food_tick(void) {
-    if (g_fed.empty() && g_waiting.empty()) return;
+    if (g_fed.empty() && g_waiting.empty() && g_ended.empty()) return;
     if (!supported() || word(word(so() + kAppVa) + kAppBoard) == 0) {
         g_fed.clear();
         g_waiting.clear();
+        g_ended.clear();
         return;
     }
+    load();
+    std::vector<std::uint32_t> over;
+    over.swap(g_ended);
+    for (std::uint32_t plant : over) ended(plant);
     std::vector<std::uint32_t> now;
     std::vector<int> done;
     now.swap(g_fed);

@@ -199,7 +199,7 @@ def endless_rules(sheets: dict, plants: list[str]) -> dict:
     """The property sheets with the endless zone's own: the first game's plants are there from the
     start and the cards bring the player's, but those the game keeps out of its endless zones.
     plants: every plant type the game has."""
-    own = [p for p in plants if p.startswith("classic_")]
+    own = [p for p in plants if p.startswith("classic_") and not p.endswith("_fed")]     # those come only from Plant Food
     sheets["objects"].append(obj("WorldSpecificDangerRoomProperties", {"StartingPlants": [p for p in own if p not in ("classic_flowerpot", "classic_gravebuster")],
                                  "ExcludeList": ["gravebuster", "hotpotato", "goldleaf", "thymewarp"]}, RULES))
     next(o for o in sheets["objects"] if o.get("objclass") == "TreasureYetiExcludelistProps")["objdata"]["LevelExcludelist"].append(ENDLESS)

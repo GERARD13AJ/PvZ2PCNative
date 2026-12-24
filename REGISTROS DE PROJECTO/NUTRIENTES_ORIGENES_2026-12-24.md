@@ -13,8 +13,8 @@ animación nueva. **?** = por decidir.
 | Petacereza, jalapeño, comepiedras | Sin nutriente | Ya es así |
 | Nuez | Se vuelve cascarrabias, con músculos marcados pero sin brazos | MOTOR + DIBUJO |
 | Papapum | Papapums armadas al instante en todas las casillas de alrededor (8, más ella) | MOTOR |
-| Hielaguisantes | Plantorcha de hielo dentro de la misma planta (no en otra casilla): sus disparos congelan más | MOTOR + DIBUJO |
-| Repetidora | Ráfaga de 16 por segundo durante 20 s (bajar si es demasiado); después, para siempre, dispara 4 como la guisantralladora | Ráfaga: DATOS. Los 4: MOTOR |
+| Hielaguisantes | Plantorcha de hielo dentro de la misma planta (no en otra casilla): sus disparos congelan más | Una bala de cada tres congela (antes, una de veinte): CONSTRUIDO, por probar. DIBUJO: la plantorcha de hielo |
+| Repetidora | Ráfaga de 16 por segundo durante 20 s (bajar si es demasiado); después, para siempre, dispara 4 como la guisantralladora | Ráfaga: DATOS. Quedarse como guisantralladora: CONSTRUIDO, por probar |
 | Planta carnívora | Sorbe zombis, se los come, dispara sus cabezas y con lo que sobra abona: da nutriente a toda su línea | Abonar la fila: CONSTRUIDO, por probar. Disparar cabezas: MOTOR |
 | Seta desesporada | Crece como una humoseta, pero con sus propios disparos (no atraviesan) | MOTOR |
 | Seta solar | Crece al instante y suelta un montón de sol muy seguido | DATOS: 450 |
@@ -26,7 +26,7 @@ animación nueva. **?** = por decidir.
 | Nenúfar | Se duplica como en el 2 y además da su nutriente a la planta que lleva encima y a las de los nenúfares de al lado | CONSTRUIDO, por probar |
 | Tripitidora | Ametralladora triple; cada pocos disparos uno más gordo («ta ta ta, ¡pumba!») | Más ráfaga: DATOS. El gordo: MOTOR |
 | Zampalga | Se zambulle y sale un zombi acuático fuerte hipnotizado | MOTOR |
-| Pinchohierba | Como en el 2, aguanta más y les tira conos, cubos y demás | Doble de daño y más rato: DATOS. Resto: MOTOR |
+| Pinchohierba | Como en el 2, aguanta más y les tira conos, cubos y demás | Doble de daño y más rato: DATOS. Se queda con 4 veces la vida y la mitad más de daño: CONSTRUIDO, por probar. Tirar conos y cubos: MOTOR |
 | Plantorcha | Como en el 2, pero al blanco vivo; el tronco se quema un poco y queda durísimo, tipo obsidiana | MOTOR + DIBUJO |
 | Seta marina | Lo piensa el agente. Propuesta: marea que empuja a los zombis del agua y luego dispara más lejos para siempre | ? |
 | Cactus | Ráfaga; se estira y se encoge muy deprisa para pinchar globos, zombis lejanos y los que tiene encima | Más rato y pincho doble: DATOS. Resto: MOTOR |
@@ -41,7 +41,7 @@ animación nueva. **?** = por decidir.
 | Ajo | El usuario NO quiere cambios de carril al azar ni zombis atascados delante: descuadran las estrategias. Quiere que se queden parados, pensando («¿a qué me huele la boca?»), se giren un poco hacia atrás y un veneno los mate poco a poco. Propuesta: al ponerlo, los de SU fila se paran, se huelen el aliento, dan un paso atrás y quedan envenenados. Para siempre: quien lo muerde cambia de carril igual que hoy, y además se va envenenado | MOTOR |
 | Melonpulta y melonpulta congelada | 30 % más de daño y más área | DATOS |
 | Birasol | 55 soles más que la que más da en el 2 | DATOS: 350 (los soles van de 50 en 50, y el tope del 2 es 250) |
-| Pinchorroca | Como el del 2, mucho más resistente y devuelve golpes; aguanta cosas imposibles | Daño y rato: DATOS. Resto: MOTOR |
+| Pinchorroca | Como el del 2, mucho más resistente y devuelve golpes; aguanta cosas imposibles | Daño y rato: DATOS. Se queda con 10 veces la vida y la mitad más de daño: CONSTRUIDO, por probar. Devolver golpes: MOTOR |
 | Margarita | Lluvia de monedas | DATOS: 12 |
 
 ## Las nueve que faltan
@@ -65,11 +65,11 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
 1. Primera tanda, solo datos: hecha, por probar.
 2. Guisantralladora, melancoseta, espadaña y mazorca cañón: construidas con el funcionamiento de una planta del 2, por probar (2026-12-24). Salen después del nivel 32,
    como las otras mejoras. Al darles nutriente:
-   - Guisantralladora: lluvia de guisantes. MOTOR: quedarse disparando de 8 en 8.
-   - Melancoseta: cinco golpes en cinco segundos, a 4,5 casillas a la redonda (450 cada uno al nivel 1). MOTOR: más alcance y daño para siempre.
+   - Guisantralladora: lluvia de guisantes. Se queda disparando de 8 en 8: CONSTRUIDO (M0.8.91), por probar.
+   - Melancoseta: cinco golpes en cinco segundos, a 4,5 casillas a la redonda (450 cada uno al nivel 1). Se queda llegando una casilla más lejos y con un tercio más de daño: CONSTRUIDO, por probar.
    - Espadaña: cuatro segundos de púas rectas alrededor. Que cubran las 24 direcciones es lo que indican los números del juego: mirarlo al probar.
-   - Mazorca cañón: ocho mazorcas seguidas. Ocupa una casilla (en el 1, dos). MOTOR: 150 más de daño y más área para siempre.
-3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. Siguen repetidora de 4, papapum e hipnoseta. Después, el resto.
+   - Mazorca cañón: ocho mazorcas seguidas. Ocupa una casilla (en el 1, dos). Se queda con 150 más de daño y más área (radio de 1 a 1,7): CONSTRUIDO, por probar.
+3. Motor. Nenúfar, maceta y carnívora: construidas (M0.8.90), por probar. El cambio por una versión mejorada, construido (M0.8.91), por probar. Siguen papapum e hipnoseta. Después, el resto.
    Para «se queda mejorada»: al acabar el golpe, cambiar la planta por otra igual pero mejorada, escondida de las listas; así casi todo vuelve a ser cosa de datos.
 
 ## El mundo especial infinito
