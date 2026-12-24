@@ -2256,3 +2256,4 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
 - Mummy Memory: `mummy_cards.cpp`, en el final del reparto (0x955198), cuenta las cartas del nivel y reparte las sueltas al final. El parche `mummy_memory_tutorial` (0x955550) hace que el tutorial del día 7 salga siempre: sin sus 9 cartas el total es impar. La causa exacta del desajuste en el juego no está demostrada.
 - Compilación: `cmake --build build-win64 --config Release --target pvz2native`; constructor con PyInstaller 6.22.2.
 - Propuesta de nutrientes, mundo infinito y plantas nuevas: `REGISTROS DE PROJECTO/NUTRIENTES_ORIGENES_2026-12-24.md`. Sin hacer.
+- Después del instalador `421a0999…` (petición del usuario): el fondo de cada planta es el del sitio donde el mundo la da (`last_world_cards.backdrop`). Irá en el siguiente instalador; el entregado lleva los fondos del almanaque del primer juego.

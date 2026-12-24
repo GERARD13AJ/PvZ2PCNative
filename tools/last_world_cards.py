@@ -9,16 +9,19 @@ import zlib
 
 from PIL import Image
 
+import last_world_levels as V
+
 GROUP, NAME = "UI_AlwaysLoadedTiles", "IMAGE_UI_CARDS_BACKGROUNDS_CARD_PLANT_BG_"
 GROUND = {"day": "groundday", "night": "groundnight", "roof": "groundroof", "pool": "groundpool", "fog": "groundnightpool"}
 CELLS = {768: {"day": (1, 1652, 276, 273), "night": (280, 1652, 276, 273), "roof": (559, 1652, 276, 273), "pool": (837, 20, 186, 184), "fog": (837, 208, 186, 184)},
          1536: {"day": (1, 3284, 552, 545), "night": (556, 3284, 552, 545), "roof": (1111, 3284, 552, 545), "pool": (1666, 36, 372, 368), "fog": (1666, 408, 372, 368)}}
-NIGHT = ("puffshroom", "sunshroom", "fumeshroom", "gravebuster", "hypnoshroom", "scaredyshroom", "iceshroom", "doomshroom", "magnetshroom")
-WATER = {"lilypad": "pool", "tanglekelp": "pool", "seashroom": "fog", "flowerpot": "roof"}
 
 
 def backdrop(kind: str) -> str:
-    return "classic_" + WATER.get(kind, "night" if kind in NIGHT else "day")
+    """The place where the world gives the plant (the user, 2026-12-24); the upgrades come last, on the roof."""
+    day = next((d for d, new in V.NEW.items() if kind in new.split()), V.BOSS)
+    area = next(name for last, name in V.AREAS if day <= last)
+    return "classic_" + ("roof" if area == "boss" else area)
 
 
 def places(pkg) -> None:
