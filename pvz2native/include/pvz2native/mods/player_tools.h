@@ -16,6 +16,9 @@ void pvz2_player_tools_add(int coins, int gems);
 /* Spending takes nothing away. May be set before the game is loaded. */
 enum { PVZ2_KEEP_COINS = 0, PVZ2_KEEP_GEMS, PVZ2_KEEP_COUNT };
 void pvz2_player_tools_keep(int what, int on);
+/* Up to the most there may be, which nothing here goes past. */
+void pvz2_player_tools_fill(int what);
+int pvz2_player_tools_most(void);
 
 /* Every plant but those the shop only sells for real money. For good: it is saved. */
 void pvz2_player_tools_unlock_plants(void);

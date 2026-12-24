@@ -819,8 +819,12 @@ bool Pvz2Env::PreCodeReadHook(bool is_thumb, std::uint32_t pc,
         const int hook = pvz2_level_tools_hook_at(pc - static_cast<std::uint32_t>(img->so_base));
         if (hook != 0) {
             using Dynarmic::A32::Reg;
+            const Reg first = hook == PVZ2_LEVEL_HOOK_PLANTING ? Reg::R2 : hook == PVZ2_LEVEL_HOOK_FED ? Reg::R4 : Reg::R0;
+            const auto second = ir.GetRegister(hook >= PVZ2_LEVEL_HOOK_WON ? Reg::SP : Reg::R1);
             ir.CallHostFunction(&level_tools_host, ir.Imm64(static_cast<std::uint64_t>(hook)),
-                                ir.Pack2x32To1x64(ir.GetRegister(Reg::R0), ir.GetRegister(Reg::R1)));
+                                ir.Pack2x32To1x64(ir.GetRegister(first), second));
+            if (hook == PVZ2_LEVEL_HOOK_WON)
+                ir.SetRegister(Reg::R0, ir.ReadMemory32(ir.Sub(second, ir.Imm32(4)), Dynarmic::IR::AccType::NORMAL));
         }
     }
     if (img != nullptr && !is_thumb) {

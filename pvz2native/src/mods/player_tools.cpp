@@ -69,7 +69,7 @@ constexpr const char *kPlantNames[] = {
 constexpr int kPlantCount = (int)(sizeof(kPlantNames) / sizeof(kPlantNames[0]));
 
 std::atomic<int> g_add_coins{0}, g_add_gems{0}, g_coins{0}, g_gems{0}, g_state{PVZ2_PLANTS_IDLE}, g_added{0};
-std::atomic<bool> g_keep[PVZ2_KEEP_COUNT] = {}, g_known{false}, g_asked{false}, g_unlock{false};
+std::atomic<bool> g_keep[PVZ2_KEEP_COUNT] = {}, g_fill[PVZ2_KEEP_COUNT] = {}, g_known{false}, g_asked{false}, g_unlock{false};
 bool g_patched[PVZ2_KEEP_COUNT] = {};
 int g_wait = 0, g_next = 0, g_before = 0;
 std::uint32_t g_block = 0;
@@ -121,9 +121,10 @@ void say(const char *what, const char *result, int before, int after) {
     pvz2_event_log_printf("MODS", what, "result=%s before=%d after=%d", result, before, after);
 }
 
-void add(const char *what, std::uint32_t p, std::uint32_t field, std::uint32_t function, int amount) {
+void add(const char *what, std::uint32_t p, std::uint32_t field, std::uint32_t function, int wanted) {
     const int before = (int)u32(p + field);
-    amount = std::min(amount, kMost - before);
+    /* Never past the top: a number that overflows turns negative. */
+    const int amount = (int)std::min<std::int64_t>({wanted, (std::int64_t)kMost - before, INT32_MAX});
     if (amount <= 0) return say(what, "ALREADY_AT_THE_TOP", before, before);
     const std::uint32_t args[4] = {p, (std::uint32_t)amount, g_block, 0};
     pvz2native::call_guest_between_frames_n(so() + function, args, 4);
@@ -168,6 +169,10 @@ extern "C" void pvz2_player_tools_add(int coins, int gems) {
     g_add_coins += coins;
     g_add_gems += gems;
 }
+extern "C" void pvz2_player_tools_fill(int what) {
+    if (what >= 0 && what < PVZ2_KEEP_COUNT) g_fill[what] = true;
+}
+extern "C" int pvz2_player_tools_most(void) { return kMost; }
 extern "C" void pvz2_player_tools_keep(int what, int on) {
     if (what >= 0 && what < PVZ2_KEEP_COUNT) g_keep[what] = on != 0;
 }
@@ -185,7 +190,7 @@ extern "C" void pvz2_player_tools_tick(void) {
         pvz2native::runtime::write_guest_code(so() + kSpendVa[i], g_patched[i] ? &kTakeNothing : &kTakeAway, 1);
         say(i == PVZ2_KEEP_COINS ? "keep_coins" : "keep_gems", g_patched[i] ? "ON" : "OFF", 0, 0);
     }
-    const bool work = g_add_coins != 0 || g_add_gems != 0 || g_unlock || g_state == PVZ2_PLANTS_RUNNING;
+    const bool work = g_add_coins != 0 || g_add_gems != 0 || g_fill[PVZ2_KEEP_COINS] || g_fill[PVZ2_KEEP_GEMS] || g_unlock || g_state == PVZ2_PLANTS_RUNNING;
     if (!work && (!g_asked || --g_wait > 0)) return;
     g_asked = false;
     g_wait = kLookAgain;
@@ -195,11 +200,14 @@ extern "C" void pvz2_player_tools_tick(void) {
         if (!work) return;
         say("player", p == 0 ? "NO_PLAYER_YET" : "NO_MEMORY", 0, 0);
         g_add_coins = g_add_gems = 0;
+        g_fill[PVZ2_KEEP_COINS] = g_fill[PVZ2_KEEP_GEMS] = false;
         if (g_unlock.exchange(false) || g_state == PVZ2_PLANTS_RUNNING) g_state = PVZ2_PLANTS_FAILED;
         return;
     }
     if (const int n = g_add_coins.exchange(0)) add("add_coins", p, kCoins, kAddCoinsVa, n);
     if (const int n = g_add_gems.exchange(0)) add("add_gems", p, kGems, kAddGemsVa, n);
+    if (g_fill[PVZ2_KEEP_COINS].exchange(false)) add("fill_coins", p, kCoins, kAddCoinsVa, INT32_MAX);
+    if (g_fill[PVZ2_KEEP_GEMS].exchange(false)) add("fill_gems", p, kGems, kAddGemsVa, INT32_MAX);
     if (g_unlock.exchange(false) && g_state != PVZ2_PLANTS_RUNNING) {
         g_state = PVZ2_PLANTS_RUNNING;
         g_next = 0;

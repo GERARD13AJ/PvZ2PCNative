@@ -408,6 +408,8 @@ static void feed_input_event(const SDL_Event *e) {
                 push_game_touch(PVZ2_TOUCH_DOWN, gx, gy);
                 pvz2_event_log_printf("INPUT", "touch_down", "window=%d,%d game=%d,%d", e->button.x,
                                       e->button.y, gx, gy);
+            } else if (e->button.button == SDL_BUTTON_RIGHT && pvz2_level_tools_get(PVZ2_TOOL_ENDLESS_POWERS)) {
+                pvz2_level_tools_end_power();
             }
             break;
         case SDL_MOUSEBUTTONUP:

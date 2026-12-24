@@ -24,7 +24,9 @@
  *   rules.txt has the line "open": the world is put away until it is finished (the user, 2026-12-23).
  * - 0x1405014 says if a zombie can eat a lily pad: never on dry land. By 0x14050dc r8 says if
  *   its cell is under water, and then only what stands on it is eaten before. 0x1404f08 asks the
- *   same, at r6 by 0x1404f84. */
+ *   same, at r6 by 0x1404f84.
+ * - 0x10a61b4(type) says if a plant is for lists (the chooser, the almanac, what may be offered);
+ *   at r2 by 0x10a61b8 is its "HideInPlantViewers". The first game's are hidden out of our levels. */
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/extra_world.h>
 
@@ -48,16 +50,16 @@ namespace {
 constexpr const char *kVersion = "13.5.2-row-arm32";
 struct Word { std::uint32_t va, value; };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned, kStreetA, kStreetB, kStreetC, kStreetD, kRowAsked, kRowOpener, kWorldAsked, kWorldOpen };
+enum { kNone, kCell, kType, kVerdict, kAdvice, kIceBlock, kEaten, kFood, kPlayer, kOwned, kGridType, kGridOwned, kStreetA, kStreetB, kStreetC, kStreetD, kRowAsked, kRowOpener, kWorldAsked, kWorldOpen, kTypeAsked, kTypeHidden };
 constexpr Hook kHooks[] = {{0, 0, false}, {0xccb004, 1, false}, {0xccb524, 10, false}, {0xccb1d0, 4, true}, {0xe266ec, 1, true}, {0x1070b60, 0, true}, {0x14050dc, 8, true}, {0x1404f84, 6, true},
                             {0x1aa1f00, 0, false}, {0x1aa1f08, 1, true}, {0xc806a4, 4, false}, {0xc806bc, 3, true},
                             {0xd0d154, 1, true}, {0xd0d15c, 1, true}, {0xd0d188, 0, true}, {0xd0d604, 1, true},
-                            {0xa61b9c, 7, false}, {0xa61bac, 0, true}, {0xb8a0e4, 0, false}, {0xb8a1cc, 6, true}};
+                            {0xa61b9c, 7, false}, {0xa61bac, 0, true}, {0xb8a0e4, 0, false}, {0xb8a1cc, 6, true}, {0x10a61b4, 0, false}, {0x10a61b8, 2, true}};
 constexpr Word kCode[] = {{0xccb004, 0xe92d4ff0}, {0xccb520, 0xeb4b9f97}, {0xccb524, 0xe5970000}, {0xccb1d0, 0xe59d0020}, {0xccb1e8, 0x01a00004},
                           {0xe266e8, 0xe08f1001}, {0x1070b5c, 0xe12fff32}, {0x1070b60, 0xe5967064}, {0x1070b64, 0xe3500000},
                           {0x14050dc, 0xe3580000}, {0x14050e0, 0x0a000003}, {0x1404f84, 0xe3560000}, {0x1404f88, 0x0a000006},
                           {0x1aa1f00, 0xe1a04000}, {0x1aa1f08, 0xe1a05001}, {0x1aa0888, 0xe5951140}, {0xc806a4, 0xe5941010}, {0xc806bc, 0xe1530001}, {0xd0d150, 0xe597136c}, {0xd0d158, 0xe597136c}, {0xd0d184, 0xe597036c}, {0xd0d600, 0xe595136c},
-                          {0xa61b9c, 0xe5d7100c}, {0xa61bac, 0xe3500000}, {0xa61bf4, 0xeb04a13a}, {0xb8a0e4, 0xe92d4ff0}, {0xb8a1cc, 0xe1a00006}};
+                          {0xa61b9c, 0xe5d7100c}, {0xa61bac, 0xe3500000}, {0xa61bf4, 0xeb04a13a}, {0xb8a0e4, 0xe92d4ff0}, {0xb8a1cc, 0xe1a00006}, {0x10a61b4, 0xe5d020a0}, {0x10a61b8, 0xe3a01000}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantKind = 0x64, kPlantCell = 0x98, kPotBody = 0x2928818, kPotType = 0x29329d8,
                         kOwner = 0xc, kNewVa = 0x2896d80, kNeedsLilyPad = 0x22;
 constexpr char kWords[] = "[ADVICE_CLASSIC_NEEDS_POT]";
@@ -71,6 +73,7 @@ struct Level { bool pots = false; int day = 0; };
 std::map<std::string, Level> g_levels;             /* ours */
 std::map<std::string, int> g_plants;               /* the first game's, and the day each comes */
 int g_day = 0;
+std::uint32_t g_type_asked = 0;
 std::uint32_t g_player = 0, g_type = 0, g_owned = 0; /* g_owned: kAlwaysOwned in the game's memory */
 constexpr char kOurName[] = "twister";
 bool g_closed = false, g_row_ours = false, g_world_ours = false;
@@ -127,13 +130,21 @@ int known_day() {
     return day;
 }
 
-/* Whether the text of the game at this place names a plant of the first game that is known in this level. */
-bool known(std::uint32_t text) {
+/* The name of a plant of the first game at this place, or "". */
+std::string first_plant(std::uint32_t text) {
     std::uint8_t head = 0;
-    if (!g_ours || g_plants.empty() || !read(text, &head, 1)) return false;
+    if (!read(text, &head, 1)) return "";
     const std::uint32_t length = (head & 1) != 0 ? word(text + 4) : head >> 1u, from = (head & 1) != 0 ? word(text + 8) : text + 1;
     char name[48] = {};
-    if (length < 9 || length >= sizeof(name) || !read(from, name, length) || std::strncmp(name, "classic_", 8) != 0) return false;
+    if (length < 9 || length >= sizeof(name) || !read(from, name, length) || std::strncmp(name, "classic_", 8) != 0) return "";
+    return name;
+}
+
+/* Whether the text of the game at this place names a plant of the first game that is known in this level. */
+bool known(std::uint32_t text) {
+    if (!g_ours || g_plants.empty()) return false;
+    const std::string name = first_plant(text);
+    if (name.empty()) return false;
     if (word(word(so() + kAppVa) + kAppBoard) == 0) return false;   /* the map and the almanac stay as they are */
     const auto it = g_plants.find(name);
     return it != g_plants.end() && it->second <= known_day();
@@ -242,6 +253,8 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook == kRowOpener && g_row_ours) answer = 1;
     if (hook == kWorldAsked) g_world_ours = put_away(value);
     if (hook == kWorldOpen && g_world_ours) answer = 0;
+    if (hook == kTypeAsked) g_type_asked = value;
+    if (hook == kTypeHidden && !g_ours && !first_plant(g_type_asked + kTypeName).empty()) answer = 1;
     write(sp - 4, &answer, 4);
 }
 

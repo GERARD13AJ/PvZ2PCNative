@@ -833,20 +833,26 @@ void draw_resources_page(float x, float &y, float width) {
     section_title(x, y, "RECURSOS EN DIRECTO");
     int coins = 0, gems = 0;
     const bool known = pvz2_player_tools_balances(&coins, &gems) != 0;
-    const float gap = px(10.0f), label_w = px(190.0f), button_w = (width - label_w - gap * 3.0f) / 3.0f;
-    static const int amounts[2][3] = {{10000, 100000, 1000000}, {100, 1000, 10000}};
+    const float gap = px(10.0f), label_w = px(190.0f), button_w = (width - label_w - gap * 4.0f) / 4.0f;
+    static const int amounts[2][3] = {{10000, 100000, 1000000}, {1000, 10000, 100000}};
     for (int kind = 0; kind < 2; ++kind) {
         char amount[32]{}, text[64]{};
         format_thousands(kind == 0 ? coins : gems, amount, sizeof(amount));
         std::snprintf(text, sizeof(text), "%s: %s", kind == 0 ? "MONEDAS" : "GEMAS", known ? amount : "-");
         draw_text(x, y + px(12.0f), text, px(1.2f), known ? kGold : kMuted);
+        /* At the top nothing goes up until something is spent. */
+        const bool room = known && (kind == 0 ? coins : gems) < pvz2_player_tools_most();
         for (int i = 0; i < 3; ++i) {
             format_thousands(amounts[kind][i], amount, sizeof(amount));
             std::snprintf(text, sizeof(text), "+%s", amount);
-            if (ui_button(x + label_w + gap + (button_w + gap) * i, y, button_w, px(34.0f), text, known, true)) {
+            if (ui_button(x + label_w + gap + (button_w + gap) * i, y, button_w, px(34.0f), text, room, true)) {
                 pvz2_player_tools_add(kind == 0 ? amounts[kind][i] : 0, kind == 1 ? amounts[kind][i] : 0);
                 add_event("RECURSOS: %s %s", kind == 0 ? "MONEDAS" : "GEMAS", text);
             }
+        }
+        if (ui_button(x + label_w + gap + (button_w + gap) * 3.0f, y, button_w, px(34.0f), room || !known ? "AL MAXIMO" : "ESTA AL MAXIMO", room, true)) {
+            pvz2_player_tools_fill(kind == 0 ? PVZ2_KEEP_COINS : PVZ2_KEEP_GEMS);
+            add_event("RECURSOS: %s AL MAXIMO", kind == 0 ? "MONEDAS" : "GEMAS");
         }
         y += px(40.0f);
     }
@@ -868,7 +874,7 @@ void draw_resources_page(float x, float &y, float width) {
         {PVZ2_TOOL_SUN, "SOLES INFINITOS", "La barra se rellena sola en el nivel."},
         {PVZ2_TOOL_PLANT_FOOD, "NUTRIENTES INFINITOS", "Siempre llenos durante el nivel."},
         {PVZ2_TOOL_NO_RECHARGE, "PLANTAS INSTANTANEAS", "Las fichas no tienen que recargarse."},
-        {PVZ2_TOOL_FREE_PLANTS, "CERO SOLES DE COSTE", "Todas las plantas cuestan 0."},
+        {PVZ2_TOOL_FREE_PLANTS, "CERO SOLES DE COSTE", "Todas cuestan 0, tambien el rabano casillero."},
     };
     draw_tool_grid(x, y, width, rows, 4);
 
@@ -896,7 +902,7 @@ void draw_resources_page(float x, float &y, float width) {
     else if (state == PVZ2_PLANTS_DONE) std::snprintf(result, sizeof(result), "Listo: %d plantas nuevas. Hay una copia de la partida de antes.", added);
     draw_wrapped(x, y, width, px(0.95f), px(14.0f), result[0] != '\0' ? kWarning : kMuted,
                  result[0] != '\0' ? result
-                                   : "Las seis plantas que la tienda solo vende con dinero real no entran. "
+                                   : "Solo da plantas: no abre mundos. Las seis que la tienda solo vende con dinero real no entran. "
                                      "Los interruptores del nivel se apagan al cerrar el juego.", 2);
     y += px(30.0f);
 }
@@ -904,28 +910,26 @@ void draw_resources_page(float x, float &y, float width) {
 void draw_gameplay_page(float x, float &y, float width) {
     section_title(x, y, "GAMEPLAY");
 
-    struct GameplayRow {
-        const char *name;
-        const char *status;
-        const char *detail;
-        Color color;
-    };
     const bool mummy = pvz2_config()->hotpackage_overlay_dir[0] != '\0';
     const bool tools = pvz2_level_tools_supported() != 0;
     if (tools) {
-        static const ToolRow rows[3] = {
+        static const ToolRow rows[7] = {
             {PVZ2_TOOL_ONE_HIT, "MATAR DE UN GOLPE", "Con cono o cubo tambien. No a Zomboss."},
             {PVZ2_TOOL_STRONG_PLANTS, "PLANTAS INVENCIBLES", "No pierden vida. La pala sigue sirviendo."},
+            {PVZ2_TOOL_ROW_PLANT, "PLANTAR LA FILA ENTERA", "Plantas una y se llena toda su fila."},
+            {PVZ2_TOOL_ROW_FOOD, "NUTRIENTES A LA FILA ENTERA", "Das uno y lo reciben todas las de la fila."},
+            {PVZ2_TOOL_FREE_POWERS, "PODERES GRATIS", "Rayo, hielo, lanzar... sin pagar ni esperar."},
+            {PVZ2_TOOL_ENDLESS_POWERS, "PODERES INFINITOS", "No se acaban. Clic derecho: soltar el poder."},
             {PVZ2_TOOL_NO_WAVES, "PARAR LAS OLEADAS", "No llegan mas hasta que lo apagues."},
         };
         const float gap = px(10.0f), half = (width - gap) * 0.5f, grid_y = y;
-        draw_tool_grid(x, y, width, rows, 3);
+        draw_tool_grid(x, y, width, rows, 7);
         static const float speeds[4] = {1.0f, 2.0f, 3.0f, 0.5f};
         static const char *const names[4] = {"VELOCIDAD: NORMAL", "VELOCIDAD: X2", "VELOCIDAD: X3", "VELOCIDAD: LENTA"};
         int speed = 0;
         for (int i = 0; i < 4; ++i)
             if (pvz2_level_tools_speed() == speeds[i]) speed = i;
-        if (ui_button(x + half + gap, grid_y + px(45.0f), half, px(40.0f), names[speed], true, speed != 0)) {
+        if (ui_button(x + half + gap, grid_y + px(135.0f), half, px(40.0f), names[speed], true, speed != 0)) {
             speed = (speed + 1) % 4;
             pvz2_level_tools_set_speed(speeds[speed]);
             add_event("TRUCO: %s", names[speed]);
@@ -935,6 +939,13 @@ void draw_gameplay_page(float x, float &y, float width) {
             add_event("TRUCO: MATAR A TODOS");
         }
         y += px(40.0f);
+        if (pvz2_level_tools_get(PVZ2_TOOL_ENDLESS_POWERS) != 0) {
+            if (ui_button(x, y, width, px(34.0f), "SOLTAR EL PODER QUE ESTAS USANDO", pvz2_level_tools_on_lawn() != 0, true)) {
+                pvz2_level_tools_end_power();
+                add_event("TRUCO: SOLTAR PODER");
+            }
+            y += px(40.0f);
+        }
         const int skip = pvz2_level_tools_skip_state();
         const bool ready = pvz2_level_tools_in_level() != 0 && skip != PVZ2_SKIP_RUNNING;
         if (ui_button(x, y, width, px(34.0f),
@@ -953,23 +964,12 @@ void draw_gameplay_page(float x, float &y, float width) {
                      "SALTAR NIVEL y PASAR DE UN GOLPE solo existen para la version 13.5.2.", 2);
         y += px(36.0f);
     }
-    const GameplayRow rows[2] = {
-        {"WORLD KEYS CLASSIC", "PESTANA 6", "Keysplosion 5.3.1 en la pestana WORLD KEYS (13.5.2).",
-         kGood},
-        {"MUMMY MEMORY", mummy ? "ACTIVO" : "APAGADO",
-         "Egipto dias 7, 16 y 23 (13.5.2). Se activa en el launcher, World Keys.",
-         mummy ? kGood : kMuted},
-    };
-    for (const GameplayRow &row : rows) {
-        draw_rect(x, y, width, px(48.0f), Color(20, 38, 29, 235));
-        draw_text(x + px(12.0f), y + px(8.0f), row.name, px(1.2f), kText);
-        draw_text(x + px(12.0f), y + px(26.0f), row.detail, px(1.0f), kMuted);
-        draw_pill(x + width - px(118.0f), y + px(8.0f), row.status, row.color);
-        y += px(54.0f);
-    }
+    draw_text(x, y + px(2.0f), mummy ? "MUMMY MEMORY: ACTIVO (Egipto dias 7, 16 y 23)" : "MUMMY MEMORY: APAGADO (se activa en el launcher)",
+              px(1.0f), mummy ? kGood : kMuted);
+    y += px(20.0f);
     draw_wrapped(x, y, width, px(1.0f), px(16.0f), kMuted,
-                 "SALTAR NIVEL adelanta las oleadas y quita los zombis; el nivel se gana con su premio. "
-                 "Los niveles sin oleadas no se pueden saltar. Monedas y gemas: RECURSOS.",
+                 "SALTAR NIVEL gana el nivel con su premio, tambien jarrones, Bezombied y ultima defensa. "
+                 "Si no se acaba al momento, cierra este menu y quita la pausa. Monedas y gemas: RECURSOS.",
                  3);
     y += px(54.0f);
 }

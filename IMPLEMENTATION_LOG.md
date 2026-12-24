@@ -2177,3 +2177,15 @@ Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
 - `tools/rsb_patch.py`: `replace` puede cambiar y renombrar archivos del mismo grupo; busca los sitios en el índice como estaba y rechaza nombres que no existen.
 - Faltan por hacer: «Yo, zombi», Zombotany y la tragaperras.
 - Compilación: `cmake build-win64` y `cmake --build build-win64 --config Release --target pvz2native`; datos con `python tools/build_last_world.py <obb> <main.pak> <salida> <copia.obb>`.
+## M0.8.86 — Trucos nuevos, saltar cualquier nivel y fallos de la prueba del 24 — 2026-12-24
+Construido; **pendiente de que lo pruebe el usuario**. No se ha publicado nada.
+- **Saltar nivel** se quedaba esperando oleadas en los niveles que no las tienen (jarrones, Bezombied, última defensa). El tablero pregunta en cada cuadro si sus reglas dan el nivel por ganado (0xe30904): ahora el truco contesta que sí y el juego gana el nivel por su propio camino. Con oleadas sigue adelantándolas y, si en 25 s no ha acabado, gana igual. Con Zomboss no se sabe si acaba bien.
+- **Rábano casillero** y ultomate tienen su propia función de precio (0x148dd4c, 0x15f0c98); «cero soles» ya las cubre.
+- **Plantar la fila entera** y **nutrientes a la fila entera**, dos trucos: repiten en el resto de la fila lo que hace el jugador, con las funciones del juego que dicen si se puede y que lo hacen. La planta imitadora no se repite.
+- **Poderes gratis** (el modo gratis que ya trae el juego, 0x1956870) y **poderes infinitos** (el tiempo no baja, 0x83da40 y 0x83dc14), dos trucos. Uno infinito se suelta con clic derecho, con el botón de F8 o apagando el truco.
+- **Monedas y gemas**: botón «AL MÁXIMO» (999 999 999); en el tope no se puede subir más, la cuenta se hace en 64 bits; gemas de 1000, 10 000 y 100 000.
+- **Rueda del ratón hacia arriba**: el dedo simulado saltaba al 40 % de la altura, fuera de la lista de plantas. Ahora se queda en el puntero o lo más cerca posible, y no se pierde el paso que no cabía al volver a empezar.
+- **Plantas del primer juego** (`classic_*`): fuera de Los orígenes cuentan como «HideInPlantViewers» (0x10a61b8), así que no salen en el selector de otros mundos.
+- **Aplasta al zombi**: 13.5.2 ya no trae los cuatro dibujos del martillo; en su lugar se pide el sobre de Hammeruit.
+- «Desbloquear todas las plantas» no abre mundos: 0xb8a0e4 mira la lista de mundos de la partida, no las plantas.
+- Compilación: `cmake --build build-win64 --config Release --target pvz2native`. Los datos y el paquete son los de M0.8.85.

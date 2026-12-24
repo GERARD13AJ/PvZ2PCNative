@@ -15,7 +15,19 @@
  *  - Plant::TakeDamage(this, DamageInfo *) leaves at once if the amount is below 0. Plant::Kill()
  *    (the shovel, a bomb that has gone off) comes by it too, with all the health (+0x84) and flag 1.
  *  - 0xe1cd04(board, count) sets the plant food (+0xcc, at most the byte +0x256) and its counter.
- *  - The clock object has the speed of the level at +0x30: 1, or 1.5 with the game's fast button. */
+ *  - The clock object has the speed of the level at +0x30: 1, or 1.5 with the game's fast button.
+ *  - Two kinds of plant have a price of their own over GetCost: the tile turnip (0x148dd4c, dearer
+ *    with each one) and the ultomato (0x15f0c98).
+ *  - While a level is played its board asks every frame, by 0xe30900, whether all its rules say it is
+ *    won (waves, vases, matches...); the answer is at r0 by 0xe30904, and a yes wins it as always.
+ *  - The finger powers: 0x1956870 is "free: no" when their button is pressed, and the game's own
+ *    "free: yes" asks for no money and no wait. Their time goes down at 0x83da40 (the clock) and at
+ *    0x83dc14 (each use). 0xbb5710(their manager) ends the one in use; 0xe19fc0(board) finds it.
+ *  - The plant in hand goes to the lawn at 0x1887ba0, 0xac3378(column, row, r2, imitater, type ref*,
+ *    level, x), and is at r0 by 0x1887ba4: its type's ref at +0xe0, its row and column at +0x98.
+ *    0xcc9df8(planter, cell{column,row}*, type ref*, level) is 0 if a plant can go there.
+ *  - A plant food goes to the plants of a cell at 0x105e1d4 (they are at r4). 0xcc9800(planter, cell*)
+ *    finds a cell's; 0x1bdf4e0 and 0x1bdee30 say if they can take it, and 0x1bdefe0 gives it. */
 #include <pvz2native/mods/level_tools.h>
 
 #include <algorithm>
@@ -43,6 +55,10 @@ constexpr std::uint32_t kSetSunVa = 0xe35be4;
 constexpr std::uint32_t kPacketRechargeVa = 0x1a78508;
 constexpr std::uint32_t kGetCostVa = 0x10a6578;
 constexpr std::uint32_t kPlantDamageVa = 0x1aef584, kSetPlantFoodVa = 0xe1cd04, kClockVa = 0x29fd2cc;
+constexpr std::uint32_t kTurnipCostVa = 0x148dd4c, kUltomatoCostVa = 0x15f0c98, kWonVa = 0xe30904;
+constexpr std::uint32_t kPowerFreeVa = 0x1956870, kPowerClockVa = 0x83da40, kPowerUseVa = 0x83dc14, kPowersVa = 0xe19fc0, kEndPowerVa = 0xbb5710;
+constexpr std::uint32_t kPlantingVa = 0x1887ba0, kPlantedVa = 0x1887ba4, kPutPlantVa = 0xac3378, kWhyNotVa = 0xcc9df8, kPlanterVa = 0x29fe59c;
+constexpr std::uint32_t kFedVa = 0x105e1d4, kCellPlantsVa = 0xcc9800, kFeedableVa = 0x1bdf4e0, kCanFeedVa = 0x1bdee30, kFeedVa = 0x1bdefe0, kNewVa = 0x2896d80;
 struct Fingerprint { std::uint32_t va, words[6]; };
 constexpr Fingerprint kCode[] = {
     {kTakeDamageVa, {0xe92d4ff0, 0xe28db01c, 0xe24dd004, 0xed2d8b02, 0xe24ddd0a, 0xe1a04000}},
@@ -53,25 +69,62 @@ constexpr Fingerprint kCode[] = {
     {kGetCostVa, {0xe92d4c70, 0xe28db010, 0xe3e02000, 0xe3a03000, 0xe1a06001, 0xe1a05000}},
     {kPlantDamageVa, {0xe92d4ff0, 0xe28db01c, 0xe24ddf47, 0xe1a08000, 0xe59f0298, 0xe08f0000}},
     {kSetPlantFoodVa, {0xe92d48f0, 0xe28db010, 0xe59f2084, 0xe1c11fc1, 0xe79f2002, 0xe5d05256}},
+    {kTurnipCostVa, {0xe92d4ff0, 0xe28db01c, 0xe24dd054, 0xe1a06000, 0xe59f06c4, 0xe1a04001}},
+    {kUltomatoCostVa, {0xe92d48f0, 0xe28db010, 0xe1a04001, 0xe1a05000, 0xeb00000c, 0xe1a06000}},
+    {kWonVa, {0xe3500000, 0x0afffff8, 0xe59f00b0, 0xe79f0000, 0xe5900000, 0xe59f10a8}},
+    {kPowerFreeVa, {0xe3a02000, 0xe3a03000, 0xebc975d4, 0xe3a04001, 0xe1a00004, 0xe8bd88f0}},
+    {kPowerClockVa, {0xee310a40, 0xeeb50a40, 0xed840a07, 0xeef1fa10, 0x9a000000, 0xe8bd88f0}},
+    {kPowerUseVa, {0xee380a40, 0xeeb50a40, 0xeef1fa10, 0xceb01a40, 0xeeb51a40, 0xed841a07}},
+    {kPowersVa, {0xe92d4c10, 0xe28db008, 0xe1a04000, 0xebf6644d, 0xe1a01000, 0xe1a00004}},
+    {kEndPowerVa, {0xe92d4df0, 0xe28db018, 0xe24dd010, 0xe1a08000, 0xe59f0278, 0xe2885028}},
+    {kPlantingVa, {0xebc8edf4, 0xe1a06000, 0xe28d0010, 0xeb1cadf4, 0xe59f01ec, 0xe79f0000}},
+    {kPutPlantVa, {0xe92d4bf0, 0xe28db018, 0xe24dd048, 0xe1a07000, 0xe59f01dc, 0xf2c00050}},
+    {kWhyNotVa, {0xe92d4c70, 0xe28db010, 0xe24dd018, 0xe59f0084, 0xe1a05003, 0xe1a06002}},
+    {kFedVa, {0xe1a00004, 0xe3a01001, 0xeb2e037f, 0xe59f00ec, 0xe79f0000, 0xe5905000}},
+    {kCellPlantsVa, {0xe92d4830, 0xe28db008, 0xe24dd018, 0xe59f00cc, 0xe1a04001, 0xe08f0000}},
+    {kFeedableVa, {0xe92d4bf0, 0xe28db018, 0xe24dd010, 0xe59f10f8, 0xe3a04000, 0xe08f1001}},
+    {kCanFeedVa, {0xe92d4ff0, 0xe28db01c, 0xe24dd014, 0xe59f1194, 0xe08f1001, 0xe5911000}},
+    {kFeedVa, {0xe92d4ff0, 0xe28db01c, 0xe24dd034, 0xe1a09001, 0xe59f13c0, 0xe08f1001}},
 };
-constexpr std::uint32_t kGetCostOriginal[2] = {0xe92d4c70, 0xe28db010};
-constexpr std::uint32_t kReturnZero[2] = {0xe3a00000, 0xe12fff1e}; /* mov r0,#0 ; bx lr */
+/* What a switch changes in the game's code, and what was there. */
+struct Patch { int tool; std::uint32_t va; int words; std::uint32_t on[2], off[2]; };
+/* mov r0,#0 ; bx lr. mov r2,#1. vmov.f32 s0,s2 and s0,s16: the time left as it was. */
+constexpr Patch kPatches[] = {
+    {PVZ2_TOOL_FREE_PLANTS, kGetCostVa, 2, {0xe3a00000, 0xe12fff1e}, {0xe92d4c70, 0xe28db010}},
+    {PVZ2_TOOL_FREE_PLANTS, kTurnipCostVa, 2, {0xe3a00000, 0xe12fff1e}, {0xe92d4ff0, 0xe28db01c}},
+    {PVZ2_TOOL_FREE_PLANTS, kUltomatoCostVa, 2, {0xe3a00000, 0xe12fff1e}, {0xe92d48f0, 0xe28db010}},
+    {PVZ2_TOOL_FREE_POWERS, kPowerFreeVa, 1, {0xe3a02001}, {0xe3a02000}},
+    {PVZ2_TOOL_ENDLESS_POWERS, kPowerClockVa, 1, {0xeeb00a41}, {0xee310a40}},
+    {PVZ2_TOOL_ENDLESS_POWERS, kPowerUseVa, 1, {0xeeb00a48}, {0xee380a40}},
+};
 constexpr std::uint32_t kBoardSun = 0xf4, kPacketReadyAt = 0x140;
 constexpr std::uint32_t kSunRefill = 9990, kSunLow = 9000;
-constexpr const char *kToolName[PVZ2_TOOL_COUNT] = {"one_hit", "infinite_sun", "no_recharge", "free_plants", "infinite_plant_food", "strong_plants", "no_waves"};
+constexpr const char *kToolName[PVZ2_TOOL_COUNT] = {"one_hit", "infinite_sun", "no_recharge", "free_plants", "infinite_plant_food", "strong_plants", "no_waves",
+                                                         "plant_whole_row", "feed_whole_row", "free_powers", "endless_powers"};
 constexpr std::uint32_t kBoardFood = 0xcc, kBoardMostFood = 0x256, kPlantHealth = 0x84, kClockSpeed = 0x30;
 constexpr float kNever = 1.0e9f;
 constexpr std::uint32_t kLawnAppPtrVa = 0x2a34944, kAppBoard = 0x5c4, kBoardZombies = 0x3a0;
 /* The board's own state: 3 while plants are chosen, 5 while the level is played. */
-constexpr std::uint32_t kBoardState = 0x9c, kStateChoosing = 3;
+constexpr std::uint32_t kBoardState = 0x9c, kStateChoosing = 3, kStateLastPlaying = 6;
+constexpr std::uint32_t kPlantType = 0xe0, kPlantCell = 0x98;
+constexpr int kRows = 5, kColumns = 9;
 constexpr std::uint32_t kZombieHitpoints = 0x100, kZombieMowed = 0x321;
 constexpr std::uint32_t kInfoAmount = 0x10, kInfoFlags = 0x18, kPastArmour = 1;
 constexpr std::uint32_t kWaveIndex = 0x1c, kWaveNext = 0x20, kWaveLast = 0x24, kWaveState = 0x30;
 constexpr float kOneHitDamage = 100000.0f;
-constexpr int kSkipGiveUpFrames = 60 * 90;
+/* In updates of the board, which stand still in a pause. A level without waves is won at once; one
+ * with them has this long to end by itself, and the game this long to take the win. */
+constexpr int kSkipSettle = 30, kSkipWaves = 60 * 25, kSkipTaking = 60 * 10;
 
 std::atomic<bool> g_tool[PVZ2_TOOL_COUNT] = {};
-bool g_cost_patched = false;
+bool g_patched[PVZ2_TOOL_COUNT] = {};
+std::atomic<bool> g_end_power{false};
+struct Planted { std::uint32_t flag, level, extra, plant; bool copy; };
+Planted g_planted = {};            /* the last plant the player put, until the row is done */
+std::uint32_t g_fed = 0, g_cell = 0;
+std::atomic<bool> g_force_win{false};
+std::atomic<int> g_updates{0};      /* of the board while it is played, since the skip was asked */
+int g_forced_at = 0;
 int g_board_frames = 0;
 std::atomic<float> g_speed{1.0f};
 std::atomic<bool> g_kill_all{false};
@@ -115,8 +168,56 @@ std::vector<std::uint32_t> zombies(std::uint32_t board) {
     return out;
 }
 
+/* A cell in the game's memory, for the calls that take one. */
+std::uint32_t cell(int column, int row) {
+    if (g_cell == 0) g_cell = pvz2native::call_guest_between_frames(so() + kNewVa, 16, 0);
+    const std::int32_t at[2] = {column, row};
+    return g_cell != 0 && write(g_cell, at, sizeof(at)) ? g_cell : 0;
+}
+
+/* The same plant in the rest of its row, wherever the game lets one be. An imitater is left alone. */
+void plant_row() {
+    const Planted p = g_planted;
+    g_planted = Planted{};
+    const std::uint32_t planter = u32(so() + kPlanterVa);
+    const int row = (int)u32(p.plant + kPlantCell), column = (int)u32(p.plant + kPlantCell + 4);
+    if (planter == 0 || row < 0 || row >= kRows || column < 0 || column >= kColumns) return;
+    int put = 0;
+    for (int c = 0; c < kColumns && !p.copy; ++c) {
+        const std::uint32_t at = c != column ? cell(c, row) : 0;
+        if (at == 0) continue;
+        const std::uint32_t ask[4] = {planter, at, p.plant + kPlantType, p.level};
+        if (pvz2native::call_guest_between_frames_n(so() + kWhyNotVa, ask, 4) != 0) continue;
+        const std::uint32_t args[7] = {(std::uint32_t)c, (std::uint32_t)row, p.flag, 0, p.plant + kPlantType, p.level, p.extra};
+        put += pvz2native::call_guest_between_frames_n(so() + kPutPlantVa, args, 7) != 0;
+    }
+    pvz2_event_log_printf("MODS", "plant_whole_row", "row=%d column=%d imitater=%d more=%d", row, column, p.copy ? 1 : 0, put);
+}
+
+/* The plant food the player has just given, to the rest of the row too. */
+void feed_row() {
+    const std::uint32_t fed = g_fed, planter = u32(so() + kPlanterVa);
+    g_fed = 0;
+    const auto plants = [&](int c, int r) {
+        const std::uint32_t at = cell(c, r);
+        return at != 0 ? pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at) : 0u;
+    };
+    int row = -1, more = 0;
+    for (int i = 0; planter != 0 && row < 0 && i < kRows * kColumns; ++i)
+        if (plants(i % kColumns, i / kColumns) == fed) row = i / kColumns;
+    for (int c = 0; row >= 0 && c < kColumns; ++c) {
+        const std::uint32_t p = plants(c, row);
+        if (p == 0 || p == fed || (pvz2native::call_guest_between_frames(so() + kFeedableVa, p, 0) & 0xffu) == 0 ||
+            (pvz2native::call_guest_between_frames(so() + kCanFeedVa, p, 0) & 0xffu) == 0) continue;
+        pvz2native::call_guest_between_frames(so() + kFeedVa, p, 1);
+        ++more;
+    }
+    pvz2_event_log_printf("MODS", "feed_whole_row", "row=%d more=%d", row, more);
+}
+
 void end_skip(int state, const char *why) {
     g_skip = state;
+    g_force_win = false;
     std::printf("pvz2: [leveltools] skip level: %s (waves %u, zombies removed %d, %d frames)\n", why,
                 g_wave_index, g_killed, g_skip_frames);
     std::fflush(stdout);
@@ -142,9 +243,10 @@ extern "C" int pvz2_level_tools_supported(void) {
 }
 
 extern "C" int pvz2_level_tools_hook_at(unsigned va) {
-    if (va != kTakeDamageVa && va != kWaveUpdateVa && va != kPacketRechargeVa && va != kPlantDamageVa) return 0;
-    if (!pvz2_level_tools_supported()) return 0;
-    return va == kTakeDamageVa ? 1 : va == kWaveUpdateVa ? 2 : va == kPacketRechargeVa ? 3 : 4;
+    constexpr std::uint32_t kHooks[] = {kTakeDamageVa, kWaveUpdateVa, kPacketRechargeVa, kPlantDamageVa, kWonVa, kPlantingVa, kPlantedVa, kFedVa};
+    for (int i = 0; i < (int)(sizeof(kHooks) / sizeof(kHooks[0])); ++i)
+        if (va == kHooks[i]) return pvz2_level_tools_supported() ? i + 1 : 0;
+    return 0;
 }
 
 extern "C" void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1) {
@@ -165,6 +267,28 @@ extern "C" void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1) {
         const float amount = f32(r1 + kInfoAmount), nothing = -1.0f;
         const bool kill = (u32(r1 + kInfoFlags) & kPastArmour) != 0 && amount == f32(r0 + kPlantHealth);
         if (g_tool[PVZ2_TOOL_STRONG_PLANTS] && amount > 0.0f && !kill) write(r1 + kInfoAmount, &nothing, 4);
+        return;
+    }
+    if (hook == PVZ2_LEVEL_HOOK_WON) {              /* r1 is the stack: the answer goes under it */
+        const std::uint32_t state = u32(g_board + kBoardState);
+        std::uint32_t won = r0;
+        if (state > kStateChoosing && state <= kStateLastPlaying) {
+            ++g_updates;
+            if (g_force_win) won = 1;
+        }
+        write(r1 - 4, &won, 4);
+        return;
+    }
+    if (hook == PVZ2_LEVEL_HOOK_PLANTING) {
+        g_planted = Planted{r0, u32(r1 + 4), u32(r1 + 8), 0, u32(r1 + 12) != 0};
+        return;
+    }
+    if (hook == PVZ2_LEVEL_HOOK_PLANTED) {
+        g_planted.plant = g_tool[PVZ2_TOOL_ROW_PLANT] ? r0 : 0;
+        return;
+    }
+    if (hook == PVZ2_LEVEL_HOOK_FED) {
+        g_fed = g_tool[PVZ2_TOOL_ROW_FOOD] ? r0 : 0;
         return;
     }
     g_waves = r0;
@@ -206,6 +330,7 @@ extern "C" void pvz2_level_tools_set_speed(float speed) {
 }
 extern "C" void pvz2_level_tools_kill_all(void) { g_kill_all = true; }
 extern "C" void pvz2_level_tools_skip_level(void) { g_skip_request = true; }
+extern "C" void pvz2_level_tools_end_power(void) { g_end_power = true; }
 extern "C" int pvz2_level_tools_skip_state(void) { return g_skip; }
 
 extern "C" void pvz2_level_tools_tick(void) {
@@ -220,16 +345,28 @@ extern "C" void pvz2_level_tools_tick(void) {
         g_waves = 0;
         g_wave_started = g_waves_held = false;
         g_wave_state = g_wave_index = 0;
+        g_planted = Planted{};
+        g_fed = 0;
     }
     if (board != 0) ++g_board_frames;
     g_on_lawn = board != 0 && u32(board + kBoardState) != kStateChoosing;
     const std::uint32_t sun = board != 0 ? u32(board + kBoardSun) : 0;
-    if (g_tool[PVZ2_TOOL_FREE_PLANTS] != g_cost_patched) {
-        g_cost_patched = !g_cost_patched;
-        pvz2native::runtime::write_guest_code(so() + kGetCostVa, g_cost_patched ? kReturnZero : kGetCostOriginal, 2);
+    for (int tool = 0; tool < PVZ2_TOOL_COUNT; ++tool) {
+        if (g_tool[tool] == g_patched[tool]) continue;
+        g_patched[tool] = !g_patched[tool];
+        for (const Patch &p : kPatches)
+            if (p.tool == tool) pvz2native::runtime::write_guest_code(so() + p.va, g_patched[tool] ? p.on : p.off, p.words);
         /* Packets look at their price again when the sun changes. */
-        if (board != 0 && g_board_frames > 120) pvz2native::call_guest_between_frames(so() + kSetSunVa, board, sun);
+        if (tool == PVZ2_TOOL_FREE_PLANTS && board != 0 && g_board_frames > 120) pvz2native::call_guest_between_frames(so() + kSetSunVa, board, sun);
+        if (tool == PVZ2_TOOL_ENDLESS_POWERS && !g_patched[tool]) g_end_power = true;
     }
+    if (g_end_power.exchange(false) && g_on_lawn && g_board_frames > 120) {
+        const std::uint32_t powers = pvz2native::call_guest_between_frames(so() + kPowersVa, board, 0);
+        if (powers != 0) pvz2native::call_guest_between_frames(so() + kEndPowerVa, powers, 0);
+        pvz2_event_log_printf("MODS", "end_power", "result=%s", powers != 0 ? "OK" : "NO_POWERS_IN_THIS_LEVEL");
+    }
+    if (g_planted.plant != 0 && g_on_lawn) plant_row();
+    if (g_fed != 0 && g_on_lawn) feed_row();
     if (g_tool[PVZ2_TOOL_SUN] && g_board_frames > 120 && sun < kSunLow) {
         pvz2native::call_guest_between_frames(so() + kSetSunVa, board, kSunRefill);
     }
@@ -264,17 +401,27 @@ extern "C" void pvz2_level_tools_tick(void) {
     if (g_skip_request.exchange(false) && board != 0 && g_skip != PVZ2_SKIP_RUNNING) {
         g_skip = PVZ2_SKIP_RUNNING;
         g_skip_frames = g_clear_frames = g_killed = 0;
+        g_updates = g_forced_at = 0;
         pvz2_event_log_printf("MODS", "skip_level", "result=STARTED waves=%d", g_waves != 0 ? 1 : 0);
     }
     /* After the win too: some zombies leave others behind a moment later (the
      * bobsled its crew), and the level only ends when none is left. */
     if (g_skip != PVZ2_SKIP_RUNNING && g_skip != PVZ2_SKIP_WON) return;
     const bool won = g_skip == PVZ2_SKIP_WON;
-    if (!won && ++g_skip_frames > kSkipGiveUpFrames) {
-        end_skip(PVZ2_SKIP_FAILED, g_waves == 0 ? "NO_WAVES_IN_THIS_LEVEL" : g_wave_started ? "NOT_FINISHED" : "NOT_STARTED");
+    const int updates = g_updates;
+    if (!won) {
+        ++g_skip_frames;
+        if (g_forced_at != 0 && u32(board + kBoardState) > kStateLastPlaying) return end_skip(PVZ2_SKIP_WON, "THE_GAME_TOOK_THE_WIN");
+        if (g_forced_at != 0 && updates > g_forced_at + kSkipTaking) return end_skip(PVZ2_SKIP_FAILED, "THE_GAME_DID_NOT_TAKE_THE_WIN");
+        if (updates < kSkipSettle) return;          /* choosing plants, the way in, a pause */
+        if (g_forced_at == 0 && (!g_wave_started || updates > kSkipWaves)) {
+            g_forced_at = updates;
+            g_force_win = true;
+            pvz2_event_log_printf("MODS", "skip_level", "result=WIN_ASKED waves=%d wave=%u updates=%d", g_wave_started ? 1 : 0, g_wave_index, updates);
+        }
+    } else if (!g_wave_started) {
         return;
     }
-    if (!g_wave_started) return;
     int left = 0;
     for (const std::uint32_t z : zombies(board)) {
         /* One kill can remove others: only call on what is still listed. */

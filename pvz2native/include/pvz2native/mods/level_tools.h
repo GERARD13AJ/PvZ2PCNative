@@ -15,7 +15,8 @@ int pvz2_level_tools_on_lawn(void);
 
 /* Switches; all off at every start. */
 enum { PVZ2_TOOL_ONE_HIT = 0, PVZ2_TOOL_SUN, PVZ2_TOOL_NO_RECHARGE, PVZ2_TOOL_FREE_PLANTS,
-       PVZ2_TOOL_PLANT_FOOD, PVZ2_TOOL_STRONG_PLANTS, PVZ2_TOOL_NO_WAVES, PVZ2_TOOL_COUNT };
+       PVZ2_TOOL_PLANT_FOOD, PVZ2_TOOL_STRONG_PLANTS, PVZ2_TOOL_NO_WAVES,
+       PVZ2_TOOL_ROW_PLANT, PVZ2_TOOL_ROW_FOOD, PVZ2_TOOL_FREE_POWERS, PVZ2_TOOL_ENDLESS_POWERS, PVZ2_TOOL_COUNT };
 int pvz2_level_tools_get(int tool);
 void pvz2_level_tools_set(int tool, int on);
 
@@ -25,13 +26,19 @@ void pvz2_level_tools_set_speed(float speed);
 
 void pvz2_level_tools_kill_all(void); /* the zombies on the lawn now, but no Zomboss */
 
+/* Ends the finger power in use (lightning, ice, throwing...): an endless one has no other end. */
+void pvz2_level_tools_end_power(void);
+
+/* Won at once, with or without waves. */
 enum { PVZ2_SKIP_IDLE = 0, PVZ2_SKIP_RUNNING, PVZ2_SKIP_WON, PVZ2_SKIP_FAILED };
 void pvz2_level_tools_skip_level(void);
 int pvz2_level_tools_skip_state(void);
 
 void pvz2_level_tools_tick(void); /* game thread, between frames */
 
-/* Used by the code translator: is there a hook at this address, and run it. */
+/* Used by the code translator: is there a hook at this address, and run it. The two values are r0 and
+ * r1 up to the fourth; then r0 (r2 when planting, r4 when feeding) and the stack. WON answers under it. */
+enum { PVZ2_LEVEL_HOOK_WON = 5, PVZ2_LEVEL_HOOK_PLANTING, PVZ2_LEVEL_HOOK_PLANTED, PVZ2_LEVEL_HOOK_FED };
 int pvz2_level_tools_hook_at(unsigned va);
 void pvz2_level_tools_on_hook(int hook, unsigned r0, unsigned r1);
 

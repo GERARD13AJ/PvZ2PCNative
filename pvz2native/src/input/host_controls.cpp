@@ -19,6 +19,7 @@ constexpr float kNotch = 80.0f;    /* finger travel per wheel notch */
 constexpr float kMaxStep = 46.0f;  /* finger travel per frame */
 constexpr float kMinStep = 8.0f;
 constexpr float kMargin = 0.13f;   /* part of the screen kept free at each edge */
+constexpr float kRoom = 0.35f;     /* where the finger starts at most, from the edge it goes to */
 constexpr int kRestTicks = 3;      /* finger held still before it lifts: no throw */
 
 class WheelDrag {
@@ -42,11 +43,12 @@ public:
         if (!down_) {
             x_ = std::clamp(anchor_x_, w * kMargin, w * (1 - kMargin));
             y_ = std::clamp(anchor_y_, h * kMargin, h * (1 - kMargin));
-            /* Room for the way it goes. */
-            if (left_y_ < 0 && y_ < h * 0.4f) y_ = h * 0.6f;
-            if (left_y_ > 0 && y_ > h * 0.6f) y_ = h * 0.4f;
-            if (left_x_ < 0 && x_ < w * 0.4f) x_ = w * 0.6f;
-            if (left_x_ > 0 && x_ > w * 0.6f) x_ = w * 0.4f;
+            /* Room for the way it goes, and no farther from the pointer than that: what is
+             * under it is what scrolls, and a list may fill only half the screen. */
+            if (left_y_ < 0) y_ = std::max(y_, h * kRoom);
+            if (left_y_ > 0) y_ = std::min(y_, h * (1 - kRoom));
+            if (left_x_ < 0) x_ = std::max(x_, w * kRoom);
+            if (left_x_ > 0) x_ = std::min(x_, w * (1 - kRoom));
             down_ = true;
             rest_ = 0;
             sink(PVZ2_TOUCH_DOWN, (int)x_, (int)y_);
@@ -57,8 +59,11 @@ public:
             return;
         }
         rest_ = 0;
+        const float was_x = left_x_, was_y = left_y_;
         const float nx = x_ + take(left_x_, unit), ny = y_ + take(left_y_, unit);
         if (nx < w * 0.04f || nx > w * 0.96f || ny < h * kMargin || ny > h * (1 - kMargin)) {
+            left_x_ = was_x; /* that step is still to be done */
+            left_y_ = was_y;
             lift(sink); /* out of room: the next tick puts the finger back */
             return;
         }
@@ -443,6 +448,14 @@ extern "C" int pvz2_controls_selftest(void) {
             pvz2_controls_wheel(480, 300, 0, -1);
             frames(40);
             check(g_seen.size() > 3 && g_seen.back().phase == PVZ2_TOUCH_UP, "out of it they work again");
+            /* The plant chooser: its list is the lower half of the screen. */
+            for (const int at : {290, 400, 500}) {
+                g_seen.clear();
+                pvz2_controls_wheel(480, at, 0, 2);
+                frames(60);
+                check(!g_seen.empty() && g_seen.front().y >= 280 && g_seen.front().y <= at && travel(true) > 60,
+                      "the wheel scrolls a list in the lower half up");
+            }
         }
     }
     std::printf("controls-selftest: %s (%d checks, %d failures)\n", failures == 0 ? "PASS" : "FAIL",

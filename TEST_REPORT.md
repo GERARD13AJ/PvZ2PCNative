@@ -2068,3 +2068,11 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Referencias de los 18 niveles, el menú y la pantalla de modos | PASS | todas las `RTID` y los textos nuevos existen; los paquetes `tool_projectile_bowlingbulb*` son los del nivel original |
 | Perfil PRUEBAS | PASS | `install_test_profile.py`: DONE, partida conservada, 7426 archivos de otros perfiles sin cambios |
 | Botón, menú, los 13 grupos, ganar un nivel y volver, dentro del juego | NOT TESTED | lo prueba el usuario |
+## M0.8.86 — 2026-12-24
+| Check | Result | Evidence |
+|---|---|---|
+| Motor x64 Release | PASS | `cmake --build build-win64 --config Release --target pvz2native`, código 0; EXE SHA-256 empieza por `5d28268b0fde09d3` |
+| `--controls-selftest` / `--worldkeys-selftest` | PASS | 24 y 21 comprobaciones, 0 fallos; 3 nuevas: la rueda sube una lista que ocupa la mitad de abajo |
+| Instrucciones de los ganchos y cambios de código | PASS | 240 palabras y textos de 4 módulos, 0 distintos en `libPVZ2.so` 13.5.2; los 9 cambios, desensamblados |
+| M0.8.85, prueba del usuario | PARTIAL | el menú de minijuegos abre y vuelve; primer nivel de jarrones ganado; bolera pasable. Fallos: saltar nivel, rueda, precio del rábano, plantas `classic_*` a la vista, cuadro rosa del martillo |
+| Todo lo de M0.8.86 dentro del juego | NOT TESTED | lo prueba el usuario |

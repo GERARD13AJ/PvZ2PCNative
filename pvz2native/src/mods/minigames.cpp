@@ -6,12 +6,15 @@
  *    after a level of its arcade list, but nothing opens it any more. Its way back is the world map.
  *  - 0x11bd0a8 is the end of the mode screen's setting up (r4 the screen). 0xb192cc(screen, name, id,
  *    0, 0) tells it to listen to a button; 0x11bc80c(listener, id) hears it, and only minds 0 to 3.
+ *  - The hammer of the whack level has four pictures, by how worn it is, that 13.5.2 no longer ships:
+ *    it showed the pink square of a missing one. It gets the Hammer-uit's packet, by its name.
  *  - 0x1249070 gives the menu the first mode of the list (config+0x1c, 0x68 each, its name first). */
 #include <pvz2native/mods/minigames.h>
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/diagnostics/event_log.h>
@@ -37,6 +40,10 @@ constexpr std::uint32_t kStatesVa = 0x2a0ba48, kNewVa = 0x2896d80;
 constexpr std::uint32_t kStateNow = 0xa24, kStateBack = 0xa8c, kModeScreen = 26, kArcadeMenu = 23;
 constexpr std::uint32_t kModes = 0x1c, kModeSize = 0x68, kButton = 7, kFade = 5;
 constexpr char kName[] = "MinigamesButton", kAll[] = "minigames"; /* as in tools/minigames.py */
+struct Picture { std::uint32_t va; const char *name; };
+constexpr Picture kHammers[] = {{0x65f0dc, "IMAGE_UI_HUD_INGAME_WHACK_HAMMER_ICON"}, {0x646835, "IMAGE_UI_HUD_INGAME_WHACK_HAMMER_ICON_BROKEN"},
+                                {0x637aa9, "IMAGE_UI_HUD_INGAME_WHACK_HAMMER_ICON_VERY_BROKEN"}, {0x67aaca, "IMAGE_UI_HUD_INGAME_WHACK_HAMMER_ICON_SUPER"}};
+constexpr char kHammerUit[] = "IMAGE_UI_PACKETS_HAMMERUIT";
 constexpr std::uint32_t kEmpty = 0x20, kBlock = 0x30;
 
 std::uint32_t g_screen = 0, g_block = 0;
@@ -80,6 +87,20 @@ bool supported() {
     return known != 0;
 }
 
+/* Before any level, so before the game looks for them. */
+void name_hammers() {
+    static bool done = false;
+    if (done || !supported()) return;
+    done = true;
+    unsigned named = 0;
+    for (const Picture &p : kHammers) {
+        std::string now(std::strlen(p.name) + 1, '\0');
+        if (read(so() + p.va, now.data(), (std::uint32_t)now.size()) && std::strcmp(now.c_str(), p.name) == 0 &&
+            write(so() + p.va, kHammerUit, sizeof(kHammerUit))) ++named;
+    }
+    say(named == 4 ? "HAMMER_PICTURES" : "HAMMER_PICTURES_DIFFER", named);
+}
+
 /* Two texts in the game's memory: the button's name and an empty one. */
 bool block() {
     if (g_block != 0) return true;
@@ -121,6 +142,7 @@ extern "C" unsigned pvz2_minigames_mode(unsigned first, unsigned config) {
 }
 
 extern "C" void pvz2_minigames_tick(void) {
+    name_hammers();
     if (g_screen == 0 && !g_pressed && !g_opened) return;
     const std::uint32_t states = u32(so() + kStatesVa);
     if (g_screen != 0) {
