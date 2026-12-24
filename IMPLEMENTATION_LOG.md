@@ -2236,3 +2236,4 @@ Prioridad 1 del usuario: que cualquiera pueda usar el mundo del primer juego con
 - Medido: la copia del juego de 1 063 604 224 bytes solo difiere del original en 16 bloques de 64 KB y 127,75 MB añadidos al final. PENDIENTE: que el motor lea esa diferencia y no haga falta la copia entera.
 - Decisión del usuario: no se puede obligar a comprar el primer juego. PENDIENTE: mirar la edición gratuita de Android (falta su permiso para descargarla) o un mundo solo con el arte de PvZ 2. La copia pirata de Archive.org no se usa.
 - 8.8.1: las funciones del menú de mods no se encuentran por parecido (GCC/clang 6 frente a clang 21); hay que localizarlas una a una. PENDIENTE.
+- El usuario descarta la edición de Android y la idea de dos calidades de mundo. Salida encontrada: la demo oficial y gratuita de Steam (app 3592, mismo depósito que el juego 3590). El launcher abre su página y, al volver, la encuentra solo.

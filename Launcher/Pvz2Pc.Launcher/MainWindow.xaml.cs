@@ -65,6 +65,7 @@ public partial class MainWindow : Window
             _downloadCancellation?.Cancel();
             _worldCancellation?.Cancel();
         };
+        Activated += (_, _) => { if (_ready && _firstGame == null) RefreshLastWorld(); }; /* back from installing the demo */
 
         try
         {
@@ -807,6 +808,7 @@ public partial class MainWindow : Window
         LastWorldButton.IsEnabled = builder != null && _firstGame != null;
         LastWorldButton.Content = made == null ? "CREAR EL MUNDO" : "VOLVER A CREARLO";
         LastWorldPickButton.IsEnabled = builder != null;
+        LastWorldDemoButton.Visibility = builder != null && _firstGame == null ? Visibility.Visible : Visibility.Collapsed;
         LastWorldSwitch.IsEnabled = made != null;
         LastWorldSwitch.IsChecked = made != null && ActiveProfile?.LastWorldEnabled == true;
         LastWorldStatus.Text =
@@ -814,14 +816,28 @@ public partial class MainWindow : Window
                 ? "El mundo está creado, pero esta versión del launcher trae uno más nuevo: pulsa VOLVER A CREARLO."
             : made != null ? "El mundo está creado." + (made.Music ? "" : " Va sin su música: falta bass.dll en la carpeta del primer juego.")
             : builder == null ? "Esta copia del launcher no trae el constructor del mundo. Viene con el instalador."
-            : _firstGame == null ? "No encuentro tu Plants vs. Zombies de PC. Si lo tienes, elige su carpeta."
-            : "Juego encontrado: " + Path.GetDirectoryName(_firstGame) + ". Tarda unos minutos y ocupa algo más de 1 GB.";
+            : _firstGame == null ? "No encuentro el primer Plants vs. Zombies. En su página de Steam, pulsa el botón de descargar la demo (es gratis, no compres nada) y vuelve aquí cuando se instale. Si ya lo tienes en otra carpeta, elígela."
+            : "Juego encontrado: " + Path.GetDirectoryName(_firstGame) + ". Tarda unos minutos y ocupa algo más de 1 GB. Cuando el mundo esté creado, ese juego ya no hace falta.";
     }
 
     private LastWorldMod.WorldRecord? ReadyWorld(GameBuild build)
     {
         var package = new FileInfo(build.ObbPath);
         return package.Exists ? LastWorldMod.Ready(LastWorldMod.FolderFor(_store.RootDirectory, build), package.Length) : null;
+    }
+
+    /* The official demo installs the same main.pak and bass.dll as the full game (checked 2026-12-24).
+     * Only its shop page is opened: the player downloads it from Steam. */
+    private void LastWorldDemoButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(LastWorldMod.DemoPage) { UseShellExecute = true });
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            LastWorldStatus.Text = "No se pudo abrir la página: " + LastWorldMod.DemoPage + " (" + ex.Message + ")";
+        }
     }
 
     private void LastWorldPickButton_Click(object sender, RoutedEventArgs e)

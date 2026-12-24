@@ -470,9 +470,10 @@
                     <StackPanel x:Name="LastWorldPanel" Margin="0,18,0,0">
                         <TextBlock Text="Los orígenes" FontSize="22" FontWeight="SemiBold"/>
                         <TextBlock TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,10"
-                                   Text="Un mundo más para la 13.5.2. Se crea en tu ordenador y necesita tu propio Plants vs. Zombies de PC, el primero. Tus dos juegos no se modifican."/>
+                                   Text="Un mundo más para la 13.5.2. Se crea en tu ordenador y necesita el primer Plants vs. Zombies de PC: vale la demo oficial, que es gratis en Steam. Ningún juego se modifica."/>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="LastWorldButton" Content="CREAR EL MUNDO" Click="LastWorldButton_Click" Margin="0,0,10,0"/>
+                            <Button x:Name="LastWorldDemoButton" Content="Conseguir la demo gratis en Steam" Style="{StaticResource SecondaryButton}" Click="LastWorldDemoButton_Click" Margin="0,0,10,0"/>
                             <Button x:Name="LastWorldPickButton" Content="Elegir la carpeta del juego…" Style="{StaticResource SecondaryButton}" Click="LastWorldPickButton_Click"/>
                         </StackPanel>
                         <ProgressBar x:Name="LastWorldProgress" Height="12" Minimum="0" Maximum="100" Margin="0,10,0,0" Visibility="Collapsed"/>

@@ -20,6 +20,7 @@ public static class LastWorldMod
     public const string BuilderName = "ConstructorMundo.exe";
     public const string PackageFile = "juego.obb";
     public const string DataFolder = "mod_hotpackage";
+    public const string DemoPage = "https://store.steampowered.com/app/3590/";
     public const string RecordFile = "mundo.json";
     public static readonly Version MinimumEngine = new(0, 8, 88);
 

@@ -2122,3 +2122,5 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instalador final de cero y sobre la primera 0.3.15 | PASS | código 0, 35 archivos con su SHA-256 |
 | Dos juegos abiertos a la vez | NOT TESTED | construido, espera la prueba del usuario |
 | Botón «Crear el mundo» pulsado en el launcher, y entrar en el mundo | NOT TESTED | construido, espera la prueba del usuario |
+| Demo oficial de Steam frente al juego completo | PASS | `main.pak`: 3195 archivos comunes, 3193 iguales; los 2 distintos no se usan; `bass.dll` idéntico |
+| Mundo entero creado solo con la demo | PASS | datos y copia del juego idénticos byte a byte a los creados con el juego completo |
