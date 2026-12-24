@@ -2109,3 +2109,6 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 | Instalador 0.3.14 de cero, sobre 0.3.13 y sobre 0.3.10 | PASS | código 0, 29 archivos con su SHA-256, `Datos` conservado |
 | Actualizar con el botón desde 0.3.14 a una versión posterior real | NOT TESTED | no existe todavía una versión posterior publicada |
 | Abrir el juego con el paquete público limpio | NOT TESTED | lo prueba el usuario |
+| 0.3.7 → 0.3.14 con el botón, desde la publicación real | FAIL | motor nuevo pero launcher 0.3.7 y `Launcher.bak`; intermitente (con 0.3.10 y 0.3.13 llegó a ir bien) |
+| Instalador 0.3.14 sobre esa copia a medias | PASS | ver la salida: código 0, 29 archivos con su SHA-256, `Datos` conservado |
+| Página, 8 capturas y enlace de descarga | PASS | HTTP 200; instalador de 204231818 bytes |

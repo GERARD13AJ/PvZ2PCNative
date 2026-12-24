@@ -2213,8 +2213,9 @@ Publicado como pre-release `v0.3.13-alfa` con el sí del usuario (motor M0.8.88,
 - Después de publicar se corrigió la nota: el botón de actualizar solo sirve desde 0.3.7.
 
 ## Launcher 0.3.14 — El botón de actualizar rechazaba lo que descargaba — 2026-12-24
-Construido y probado en carpetas aparte; **sin publicar, pendiente del sí del usuario**.
+Publicado como pre-release `v0.3.14-alfa` con el sí del usuario, con capturas y descripción nuevas.
 - Fallo: `DownloadAndVerifyInstallerAsync` guardaba la descarga como `….exe.part` y `UpdatePayloadInspector.TryInspect` rechaza todo lo que no acabe en `.exe`. Afecta al código de 0.3.8 a 0.3.13; visto de verdad en 0.3.10. La 0.3.7 no lleva esa comprobación y sí se actualiza.
 - Arreglo en `GitHubUpdater.cs`: el nombre provisional acaba en `.part.exe`.
 - Prueba nueva con un instalador real: `PVZ2_TEST_INSTALLER=<instalador>` antes de `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release`. Obligatoria antes de cada publicación.
 - Las versiones ya instaladas de 0.3.8 a 0.3.13 no se pueden arreglar desde fuera: hay que ejecutar el instalador con doble clic sobre la misma carpeta.
+- Fallo pendiente, visto después de publicar: 0.3.7 → 0.3.14 con el botón quedó a medias (motor nuevo, launcher y `paquete.json` viejos, `Launcher.bak`). `Install` falla al primer archivo ocupado y no reintenta; el script de 0.3.7 vuelve atrás solo con el launcher. No está demostrado qué proceso ocupaba el archivo. Arreglo previsto: que el instalador espere y reintente. Mientras, la página pide cerrar el launcher y usar el instalador.
