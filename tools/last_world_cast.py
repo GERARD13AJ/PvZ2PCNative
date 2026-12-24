@@ -292,7 +292,7 @@ def plant(pak, kind: str, labels: list[tuple[str, int, dict]], scale: float = SC
                 t = lo + (hi - lo) * q
                 rest, here = (r.at(stem, r.span(stem)[0]), r.at(stem, t)) if stem != idle else (r.by_name[stem][0],) * 2
                 h = a0 + (a1 - a0) * (i / max(1, n - 1) if shoot else q)
-                for name in head_tracks:
+                for name in sorted(head_tracks):
                     f = r.at(name, h)
                     if f is not None and f["i"]:
                         now.append(layer(name, f, here["x"] - rest["x"], here["y"] - rest["y"]))

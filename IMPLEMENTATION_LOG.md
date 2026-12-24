@@ -2219,3 +2219,10 @@ Publicado como pre-release `v0.3.14-alfa` con el sí del usuario, con capturas y
 - Prueba nueva con un instalador real: `PVZ2_TEST_INSTALLER=<instalador>` antes de `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release`. Obligatoria antes de cada publicación.
 - Las versiones ya instaladas de 0.3.8 a 0.3.13 no se pueden arreglar desde fuera: hay que ejecutar el instalador con doble clic sobre la misma carpeta.
 - Fallo pendiente, visto después de publicar: 0.3.7 → 0.3.14 con el botón quedó a medias (motor nuevo, launcher y `paquete.json` viejos, `Launcher.bak`). `Install` falla al primer archivo ocupado y no reintenta; el script de 0.3.7 vuelve atrás solo con el launcher. No está demostrado qué proceso ocupaba el archivo. Arreglo previsto: que el instalador espere y reintente. Mientras, la página pide cerrar el launcher y usar el instalador.
+
+## Los orígenes para todos, paso 1 — el constructor sin Python — 2026-12-24
+Prioridad 1 del usuario: que cualquiera pueda usar el mundo del primer juego con sus propios archivos. En marcha; nada publicado ni entregado.
+- `tools/build_last_world.py` se convierte en un solo EXE con PyInstaller (`--onefile`, con `pvz1_music.ps1` dentro): 23 MB, sin Python en el PATH, código 0 en 178 s, 1,2 GB de RAM en el PC principal. No lleva arte del juego: lee el OBB y el `main.pak` del jugador.
+- Los 50 archivos de datos, imágenes y sonidos salen iguales a los entregados, salvo `boss.bin` y la copia del OBB. Causa vista en `boss.bin`: se recorría un `set` sin orden. Ordenado en `last_world_boss_anim.py` y `last_world_cast.py`; `boss.bin` ya sale igual con dos semillas. Falta confirmar la copia completa del OBB.
+- La música necesita el `bass.dll` de la edición de PC; la de Android no lo trae.
+- Falta: aceptar la edición gratuita de Android, integrarlo en el launcher y probarlo en el portátil viejo.

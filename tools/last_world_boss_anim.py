@@ -53,7 +53,7 @@ def export(pak, target: Path) -> tuple[int, int]:
     pictures: dict[str, Image.Image] = {}
     for r in reanims:
         for _, frames in r.tracks:
-            for name in {f["i"] for f in frames if f["i"]}:
+            for name in sorted({f["i"] for f in frames if f["i"]}):
                 name = name.replace("IMAGE_REANIM_", "").lower()
                 if name not in pictures:
                     p = picture(pak, "reanim/" + name)
