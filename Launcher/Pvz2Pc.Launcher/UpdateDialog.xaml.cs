@@ -298,7 +298,9 @@ public partial class UpdateDialog : Window
     {
         string name = Path.GetFileName(path).ToLowerInvariant();
         if (!name.EndsWith(".exe")) return false;
-        return name.Contains("pvz2") || name.Contains("pvz") || name.Contains("launcher") || name.Contains("instalar_pvz2");
+        /* By its name and by what it says it is: a "launcher" inside Windows itself was offered once. */
+        return name.Contains("pvz") && UpdatePayloadInspector.TryInspect(path, out UpdatePayloadInfo? info, out _) &&
+               info?.Kind is UpdatePayloadKind.Launcher or UpdatePayloadKind.Installer;
     }
 
     private void SearchPc_Click(object sender, RoutedEventArgs e) => SearchPc();
@@ -371,8 +373,8 @@ public partial class UpdateDialog : Window
         if (dlg.ShowDialog(this) == true)
         {
             var r = MessageBox.Show(this,
-                "Advertencia: solo se aceptan Launchers compatibles o instaladores oficiales verificados de PvZ2 PC Native.\n\n" +
-                "Un archivo de terceros, desconocido o no verificable se rechazará y no se ejecutará. ¿Usar este archivo?",
+                "Solo sirven los Launchers y los instaladores de PvZ2 PC Native.\n\n" +
+                "Si el archivo no es de una versión publicada, verás un aviso con los riesgos antes de instalar nada. ¿Usar este archivo?",
                 "Advertencia de archivo de terceros", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (r == MessageBoxResult.Yes)
             {
@@ -436,17 +438,9 @@ public partial class UpdateDialog : Window
                 PcStatus.Text = "Verificando la procedencia del instalador encontrado…";
 
             InstallerTrustResult trust = await OfficialInstallerVerifier.VerifyAsync(sourceFile);
-            if (trust.Status == InstallerTrustStatus.Unverified)
+            if (!trust.Verified && !trust.MayInstallAtOwnRisk)
             {
-                MessageBox.Show(this,
-                    "ADVERTENCIA: no se pudo verificar la procedencia de este instalador.\n\n" + trust.Message +
-                    "\n\nNo se presentará como oficial y no se instalará.",
-                    "Procedencia no verificada", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-            if (!trust.Verified || trust.Trust == null)
-            {
-                MessageBox.Show(this, trust.Message, "Instalador rechazado",
+                MessageBox.Show(this, trust.Message, "Archivo rechazado",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -459,24 +453,25 @@ public partial class UpdateDialog : Window
                 return;
             }
 
-            TrustedInstallerRelease verified = trust.Trust;
+            string sha256 = trust.Trust?.Sha256 ?? await Task.Run(() => LauncherSelfUpdate.ComputeSha256(sourceFile));
+            if (!trust.Verified && !RiskyInstallerWindow.Accepts(this, sourceFile, sha256, trust))
+                return;
             bool inPackage = !string.IsNullOrWhiteSpace(PublicPackage.Current?.RootDirectory);
             string confirmMsg =
-                $"Instalador oficial verificado: {verified.AssetName}\n" +
-                $"Versión: {verified.VersionText}\n" +
-                $"SHA-256: {verified.Sha256}\n" +
-                $"Fuente de confianza: {verified.Source}\n\n" +
+                (trust.Trust is TrustedInstallerRelease verified
+                    ? $"Instalador oficial verificado: {verified.AssetName}\nVersión: {verified.VersionText}\nSHA-256: {sha256}\nFuente de confianza: {verified.Source}\n\n"
+                    : $"Instalador SIN verificar, bajo tu responsabilidad: {Path.GetFileName(sourceFile)}\nVersión que dice ser: {payload.VersionText}\n\n") +
                 "Es una actualización completa del producto (Launcher y motor). Se actualizarán los archivos del programa y se conservarán Datos, partidas, perfiles, mods, configuraciones y registros.\n" +
                 (inPackage
                     ? "El Launcher se cerrará, aplicará la actualización y volverá a abrirse.\n\n¿Continuar?"
                     : "Se abrirá el instalador para elegir la carpeta de instalación.\n\n¿Continuar?");
-            if (MessageBox.Show(this, confirmMsg, "Instalar actualización oficial",
+            if (MessageBox.Show(this, confirmMsg, trust.Verified ? "Instalar actualización oficial" : "Instalar archivo sin verificar",
                     MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
 
             string stagingDir = Path.Combine(_store.LauncherDirectory, "PendingUpdate");
             GitHubUpdater.StageInstallerAndApply(
-                sourceFile, verified.Sha256, stagingDir, verified.Size, payload.Version);
+                sourceFile, sha256, stagingDir, trust.Trust?.Size ?? payload.Size, payload.Version);
             if (inPackage)
                 Application.Current.Shutdown();
         }

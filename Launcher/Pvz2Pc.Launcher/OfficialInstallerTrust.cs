@@ -25,13 +25,22 @@ public sealed record InstallerTrustResult(
     string Message)
 {
     public bool Verified => Status == InstallerTrustStatus.Verified;
+
+    /* An installer of this program that is not a published one: the player decides, after the
+     * warning screen (RiskyInstallerWindow). Any other file is still refused: it cannot update anything. */
+    public bool MayInstallAtOwnRisk => Status is InstallerTrustStatus.Unverified or InstallerTrustStatus.HashMismatch;
+
+    public string RiskReason => Status == InstallerTrustStatus.HashMismatch
+        ? "NO ES el archivo que se publicó: dice ser una versión oficial, pero su contenido es distinto. Puede estar manipulado.\n" + Message
+        : "Nadie puede confirmar de dónde sale este instalador. Dice ser PvZ2 PC Native, pero no es ninguna versión publicada.\n" + Message;
 }
 
 /* Hashes fijados en el propio Launcher para instaladores oficiales ya
  * generados en D:\PVZ2PC\PUBLICAR (0.3.7, 0.3.8 y 0.3.9). Las versiones
  * posteriores se verifican contra el digest/hash SHA-256 publicado en la
- * Release oficial de GitHub. Un archivo que no coincida con ninguna fuente de
- * confianza se rechaza: no se ejecuta por tener solo metadatos parecidos. */
+ * Release oficial de GitHub. Un instalador elegido a mano que no coincida con
+ * ninguna solo se instala si el jugador acepta el riesgo en la pantalla de aviso;
+ * la descarga automática sigue exigiendo que coincida. */
 public static class OfficialInstallerTrustCatalog
 {
     public const string BuiltInSource = "Catálogo oficial incluido en el Launcher";
@@ -73,14 +82,14 @@ public static class OfficialInstallerVerifier
             return new InstallerTrustResult(
                 InstallerTrustStatus.HashMismatch,
                 null,
-                $"El SHA-256 no coincide con el hash de confianza para la versión {trust.VersionText}. El archivo pudo haber sido modificado; no se instalará.");
+                $"El SHA-256 no coincide con el hash de confianza para la versión {trust.VersionText}. El archivo pudo haber sido modificado.");
         }
         if (info.Size != trust.Size)
         {
             return new InstallerTrustResult(
                 InstallerTrustStatus.HashMismatch,
                 null,
-                $"El tamaño del archivo ({info.Size} bytes) no coincide con el tamaño oficial ({trust.Size} bytes); no se instalará.");
+                $"El tamaño del archivo ({info.Size} bytes) no coincide con el tamaño oficial ({trust.Size} bytes).");
         }
         return new InstallerTrustResult(
             InstallerTrustStatus.Verified,
@@ -143,14 +152,14 @@ public static class OfficialInstallerVerifier
                 return new InstallerTrustResult(
                     InstallerTrustStatus.HashMismatch,
                     null,
-                    $"El SHA-256 no coincide con el hash publicado en la Release oficial {release.TagName}. El archivo pudo haber sido modificado; no se instalará.");
+                    $"El SHA-256 no coincide con el hash publicado en la Release oficial {release.TagName}. El archivo pudo haber sido modificado.");
             }
             if (candidate.ExpectedSize > 0 && info.Size != candidate.ExpectedSize)
             {
                 return new InstallerTrustResult(
                     InstallerTrustStatus.HashMismatch,
                     null,
-                    $"El tamaño del archivo ({info.Size} bytes) no coincide con el publicado en la Release oficial {release.TagName} ({candidate.ExpectedSize} bytes); no se instalará.");
+                    $"El tamaño del archivo ({info.Size} bytes) no coincide con el publicado en la Release oficial {release.TagName} ({candidate.ExpectedSize} bytes).");
             }
 
             var trust = new TrustedInstallerRelease(

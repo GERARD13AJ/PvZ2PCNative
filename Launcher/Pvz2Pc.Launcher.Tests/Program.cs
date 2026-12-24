@@ -1409,6 +1409,17 @@ if (Environment.GetEnvironmentVariable("PVZ2_TEST_WORLD_BUILDER") is string worl
     Check("Mummy Memory goes in and out of the world's data", on && !File.Exists(Path.Combine(folder, LastWorldMod.DataFolder, "levels", "egypt7.rton")), "egypt7");
 }
 
+/* 25. An installer that is not a published one: at the player's own risk, never silently, never called official. */
+{
+    var results = Enum.GetValues<InstallerTrustStatus>().ToDictionary(s => s, s => new InstallerTrustResult(s, null, "motivo"));
+    Check("only an unverified or changed installer can be accepted at one's own risk",
+          results.Where(r => r.Value.MayInstallAtOwnRisk).Select(r => r.Key).Order()
+              .SequenceEqual(new[] { InstallerTrustStatus.HashMismatch, InstallerTrustStatus.Unverified }.Order()), "a file that is not our installer stays refused");
+    Check("accepting the risk never makes it official", !results[InstallerTrustStatus.Unverified].Verified && !results[InstallerTrustStatus.HashMismatch].Verified, "Verified is false");
+    Check("a changed official version gets its own, stronger reason",
+          results[InstallerTrustStatus.HashMismatch].RiskReason.Contains("manipulado") && results[InstallerTrustStatus.HashMismatch].RiskReason != results[InstallerTrustStatus.Unverified].RiskReason, "reasons differ");
+}
+
 /* 21. A whole download of a REAL installer is accepted and gets its final name (PVZ2_TEST_INSTALLER, needed
  * before every release): 0.3.8 to 0.3.13 refused each one because of the temporary name. */
 if (Environment.GetEnvironmentVariable("PVZ2_TEST_INSTALLER") is not { Length: > 0 } realInstaller)

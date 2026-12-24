@@ -82,7 +82,7 @@
                         BorderBrush="{StaticResource BorderBrushSoft}" BorderThickness="1">
                     <StackPanel>
                         <TextBlock Text="3. Seleccionar un archivo manualmente" FontWeight="SemiBold" FontSize="15"/>
-                        <TextBlock Text="Solo se aceptan Launchers compatibles o instaladores oficiales verificados por identidad, versión, arquitectura x64, tamaño y SHA-256 (GitHub o catálogo de confianza). Cualquier EXE desconocido o no verificable se rechaza y no se ejecuta."
+                        <TextBlock Text="Para un Launcher o un instalador de PvZ2 PC Native que ya tengas en el PC. Si no es de una versión publicada, puede ser peligroso: verás un aviso con los riesgos y tú decides. Cualquier otro programa se rechaza."
                                    Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,8"/>
                         <Button Content="Elegir archivo..." Click="PickFile_Click" HorizontalAlignment="Left" Style="{StaticResource SecondaryButton}"/>
                         <TextBlock x:Name="ManualFileText" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0"/>
