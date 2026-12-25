@@ -9,8 +9,8 @@
 
 ## Dependencias incluidas
 
-- **Launcher (`0.3.14-alfa`):** compilado como aplicación **self-contained** para `win-x64` (.NET 10 incluido en un único ejecutable). No requiere instalar manualmente .NET 10.
-- **Motor nativo (`M0.8.88`):** incluye `z.dll` (`zlib 1.3.1.1-motley`) y las bibliotecas redistribuibles de Microsoft Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, versión `14.44.35211.0`) para evitar errores de DLL faltantes en PCs limpios.
+- **Launcher (`0.3.15-alfa`):** compilado como aplicación **self-contained** para `win-x64` (.NET 10 incluido en un único ejecutable). No requiere instalar manualmente .NET 10.
+- **Motor nativo (`M0.9.1`):** incluye `z.dll` (`zlib 1.3.1.1-motley`) y las bibliotecas redistribuibles de Microsoft Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, versión `14.44.35211.0`) para evitar errores de DLL faltantes en PCs limpios.
 - **Herramientas de análisis de logs (`herramientas\`):** scripts Python 3 opcionales (`log_inspect.py`, `log_compare.py`, `log_verify.py`, `log_format.py`).
 
 ## Perfiles de rendimiento en Ajustes

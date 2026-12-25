@@ -1,5 +1,39 @@
 # Historial de versiones — PvZ2 PC Native
 
+## 0.3.15-alfa (Motor M0.9.1) — 2026-12-25 *(Pre-release)*
+
+### Cómo actualizar
+
+- Cierra el launcher y el juego. Descarga el instalador de esta página, ejecútalo con doble clic y elige la misma carpeta. Tus partidas y perfiles se conservan.
+- El botón **Actualizar** de la 0.3.14 ya funciona; si falla, usa el instalador.
+
+### Nuevo
+
+- **Los orígenes (nuevo mundo, experimental, solo 13.5.2):** 32 días y una zona infinita, con las plantas, los zombis, el jefe Zomboss, la música, la niebla y el tejado del primer Plants vs. Zombies. Se crea en tu PC desde **Ajustes → Extras de PC Native → Los orígenes** con tu Plants vs. Zombies de PC (GOTY) o su demo gratuita de Steam; no se descarga ni se reparte nada del primer juego.
+- **El mundo infinito (experimental, solo 13.5.2):** se abre con las llaves de los once mundos y crece con cada llave nueva, con mundos mezclados, rondas y premios.
+- **Ajustes → Extras de PC Native:** un solo sitio para encender o apagar World Keys, menú de trucos F8, botones de monedas y gemas, Los orígenes y Mummy Memory, con un interruptor general.
+- **Varias ventanas a la vez:** la 13.5.2 y la 8.8.1 juntas, o la misma versión con dos perfiles.
+- **Instalador más seguro:** si un archivo está ocupado, espera hasta 20 segundos en vez de dejar la actualización a medias.
+- **Actualizar con un archivo elegido a mano:** aviso con el nombre, la versión y los riesgos si no es de una versión publicada.
+- **Mummy Memory (experimental):** las últimas cartas se reparten contando las que faltan para que siempre tengan pareja.
+- Lo demás de la 0.3.14 y la 0.3.13.
+
+### Corregido
+
+- **Maceta:** su nutriente ya crea macetas del primer juego en las casillas de al lado; antes creaba nenúfares.
+- **Mazorca Cañón:** al disparar suena el lanzamiento de la mazorca del primer juego (antes sonaba el plátano) y cada mazorca hace 1800 de daño en tres por tres (antes 1200). Con nutriente, 1950 de daño y más área.
+- **Botón de actualizar:** las versiones siguientes ya se instalan con el botón (desde la 0.3.14).
+
+### Lo que aún no está comprobado
+
+- **Los orígenes** y **el mundo infinito** son experimentales.
+- Fallos conocidos de Los orígenes: el zombi gigante que invoca la hipnoseta con nutriente no hace daño, falta el bailón que lo acompaña y los zombis del mundo nuevo aún no salen en el almanaque.
+- Mummy Memory: el Día 7 está ganado; los Días 16 y 23 no se han jugado hasta el final.
+- Mando: está hecho, pero falta probarlo con uno de verdad.
+- En portátiles modestos el juego puede ir lento. Prueba el perfil **Bajo** o **Muy bajo** en Ajustes.
+
+No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.
+
 ## 0.3.14-alfa (Motor M0.8.88) — 2026-12-24 *(Pre-release)*
 
 - Arreglado el botón de actualizar: descargaba la versión nueva y luego la rechazaba. Afectaba a las versiones 0.3.8 a 0.3.13.

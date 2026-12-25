@@ -4,23 +4,23 @@
     "repository": "https://github.com/GERARD13AJ/PvZ2PCNative",
     "releasesApi": "https://api.github.com/repos/GERARD13AJ/PvZ2PCNative/releases?per_page=100",
     "latest": {
-        "version": "0.3.14-alfa",
-        "tag": "v0.3.14-alfa",
+        "version": "0.3.15-alfa",
+        "tag": "v0.3.15-alfa",
         "channel": "beta",
         "prerelease": true,
         "platform": "win-x64",
-        "engine": "M0.8.88 (build m0888)",
-        "launcher": "0.3.14-alfa",
+        "engine": "M0.9.1 (build m0901)",
+        "launcher": "0.3.15-alfa",
         "installer": {
-            "name": "Instalar_PvZ2PCNative_0.3.14-alfa.exe",
-            "sizeBytes": 204231818,
-            "sha256": "7af2aa64e6e372e6dcd7c120f321597c2a45f165bf138e58f39f47b5e8d37a89",
-            "url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.14-alfa/Instalar_PvZ2PCNative_0.3.14-alfa.exe"
+            "name": "Instalar_PvZ2PCNative_0.3.15-alfa.exe",
+            "sizeBytes": 227759242,
+            "sha256": "aa8e7f615872af50731294c92581101180b221fa76ff1cd0a16d8cfb9e5f6aa5",
+            "url": "https://github.com/GERARD13AJ/PvZ2PCNative/releases/download/v0.3.15-alfa/Instalar_PvZ2PCNative_0.3.15-alfa.exe"
         },
         "components": {
-            "pvz2native_exe_sha256": "66f855224af14f3598eda66dcaba4b0fa7aa17d91f58e66d645a77f537c3597f",
+            "pvz2native_exe_sha256": "72275566e1722e905f60716eb65c8901ea1888f8eb30d96ac8829ad4fa38212b",
             "z_dll_sha256": "be453d05edf451ad29238cd95c06a6a85a3b7a5b3e3f1902fe961b65d153e741",
-            "launcher_exe_sha256": "fc2be1328cf67da264248a213b7b37bf95af3cbf34f889919fdc854eaecaa4e5",
+            "launcher_exe_sha256": "6eb64d3ef4328205d3c63fc4bb69f0fe1206ce99cfc8894a97248d5d66f87f70",
             "zlib_version": "1.3.1.1-motley",
             "vc_runtime_version": "14.44.35211.0",
             "dotnet_self_contained": "net10.0-windows win-x64"

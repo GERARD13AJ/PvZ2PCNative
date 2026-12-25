@@ -2,9 +2,9 @@
 
 > **Creado, dirigido y mantenido por [GERARD13AJ](https://github.com/GERARD13AJ).**
 >
-> **Versión actual publicada:** `0.3.14-alfa` *(Pre-release · Motor `M0.8.88` · Launcher `0.3.14-alfa` · Windows x64)*
+> **Versión actual publicada:** `0.3.15-alfa` *(Pre-release · Motor `M0.9.1` · Launcher `0.3.15-alfa` · Windows x64)*
 >
-> ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.14-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.14-alfa)**
+> ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.15-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.15-alfa)**
 
 **PvZ2 PC Native** permite ejecutar **Plants vs. Zombies 2** de Android de forma nativa en PC con **Windows x64**, sin emulador de Android. La CPU ARM/AArch64 del juego se traduce mediante Dynarmic JIT a x86-64, mientras que el entorno Android/POSIX, OpenGL ES, audio y sistema de archivos se ejecutan con APIs nativas de escritorio.
 
@@ -31,28 +31,44 @@
 |---|---|
 | <img src="assets/launcher_worldkeys_0314.png" alt="Pestaña World Keys" width="400"> | <img src="assets/launcher_ajustes_0314.png" alt="Pestaña Ajustes" width="400"> |
 
-*Capturas reales. Las del juego son de versiones de desarrollo anteriores, así que algún menú puede verse un poco distinto.*
+| Los orígenes: Día 1 y mundo infinito | Los orígenes: Día 32 (jefe) |
+|---|---|
+| <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1, y el mundo infinito" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
+
+| La grieta (mundo infinito) | Mods en el launcher |
+|---|---|
+| <img src="assets/juego_la_grieta.png" alt="Mapa de La grieta" width="400"> | <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> |
+
+*Capturas reales. Las del juego son de versiones de desarrollo, así que algún menú puede verse un poco distinto.*
 
 ---
 
 ## ✨ Características principales
 
-### Launcher de escritorio (`0.3.14-alfa`, self-contained `.NET 10`)
+### Launcher de escritorio (`0.3.15-alfa`, self-contained `.NET 10`)
 - **Sin instalación manual de .NET 10:** publicado como ejecutable único `win-x64` independiente.
 - **Descarga guiada y verificada del juego:** el Launcher comprueba tamaño y SHA-256 de los archivos antes de importarlos; todo queda aislado dentro de `<carpeta>\Datos\`.
 - **Actualizador automático desde GitHub Releases:**
   - Consulta oficial por HTTPS a `GERARD13AJ/PvZ2PCNative` (`/releases?per_page=100`).
-  - Dos canales seleccionables en *Ajustes* y en *Actualizar*: **`BETA`** (incluye pre-releases como `0.3.14-alfa`) y **`ESTABLE`** (solo versiones finales).
+  - Dos canales seleccionables en *Ajustes* y en *Actualizar*: **`BETA`** (incluye pre-releases como `0.3.15-alfa`) y **`ESTABLE`** (solo versiones finales).
   - Comparación numérica y consciente de pre-releases (**SemVer**).
   - Verificación de integridad **SHA-256** (`digest` de la API de GitHub y validación cruzada con las notas de la Release), cabecera PE (`MZ`), identidad del instalador, cancelación de descarga y respaldo de `Launcher\` ante fallos.
   - Conserva las **3 opciones** en *Actualizar*: **1.** Actualizar desde GitHub · **2.** Buscar en este PC (rápida + segundo plano cancelable) · **3.** Seleccionar archivo manualmente (con advertencia y verificación).
 - **Perfiles múltiples:** partidas, preferencias, mods y tasas de intercambio independientes por perfil.
 - **Perfiles de rendimiento:** `Ultra`, `Alto`, `Medio`, `Bajo`, `Muy bajo` y `Personalizado` para adaptarse a distintos PCs.
+- **Ajustes → «Extras de PC Native»:** World Keys, menú de trucos F8, botones de monedas y gemas, Los orígenes y Mummy Memory, con un interruptor general para pasar del juego original al modificado.
+- **Los orígenes:** crea el mundo nuevo para `13.5.2` en tu PC con tu Plants vs. Zombies de PC (GOTY) o su demo gratuita de Steam.
+- **Varias ventanas a la vez:** la `13.5.2` y la `8.8.1` juntas, o la misma versión con dos perfiles.
+- **Instalador más seguro:** espera a que se liberen los archivos ocupados antes de dejar la actualización a medias.
+- **Actualizar con un archivo elegido a mano:** aviso con el nombre, la versión y los riesgos si no es de una versión publicada.
 - **Mods con tarjetas e imagen** y **Mod Menu integrado** (`F8`).
 
-### Motor nativo (`M0.8.88`, Release x64)
+### Motor nativo (`M0.9.1`, Release x64)
 - Recompilado en **Windows x64 Release (MSVC 14.44)** con `z.dll` (`zlib 1.3.1.1-motley`).
 - Incluye las DLLs redistribuibles de Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `14.44.35211.0`) para evitar errores de `MSVCP140.dll` en equipos limpios.
+- **Los orígenes (experimental, solo `13.5.2`):** mundo nuevo con las plantas, los zombis, el jefe Zomboss, la música, la niebla y el tejado del primer Plants vs. Zombies, creado en tu PC (32 días y zona infinita).
+- **El mundo infinito (experimental, solo `13.5.2`):** se abre con las llaves de los once mundos y crece con cada llave nueva.
+- **Maceta y Mazorca Cañón:** el nutriente de la maceta crea macetas del primer juego (antes nenúfares) y la Mazorca Cañón suena y hace el daño del primer juego (1800, con nutriente 1950).
 - **World Keys:** sistema original en `8.8.1` y reconstrucción local en `13.5.2`.
 - **Edad recordada por cuenta** (`userdata/nimble_persistence.json`).
 - **Tienda local (pestaña Plantas en `8.8.1`):** plantas (incluidas premium) por 100 gemas mediante el flujo y entrega originales del juego.
@@ -83,19 +99,19 @@
 
 El único archivo oficial adjunto a cada Release es el instalador ejecutable:
 
-- **Versión:** `0.3.14-alfa` *(Pre-release · Motor `M0.8.88`)*
-- **Archivo:** `Instalar_PvZ2PCNative_0.3.14-alfa.exe`
-- **SHA-256:** `7af2aa64e6e372e6dcd7c120f321597c2a45f165bf138e58f39f47b5e8d37a89`
-- **Descarga:** **[Ir a Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.14-alfa)**
+- **Versión:** `0.3.15-alfa` *(Pre-release · Motor `M0.9.1`)*
+- **Archivo:** `Instalar_PvZ2PCNative_0.3.15-alfa.exe`
+- **SHA-256:** `aa8e7f615872af50731294c92581101180b221fa76ff1cd0a16d8cfb9e5f6aa5`
+- **Descarga:** **[Ir a Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.15-alfa)**
 
-1. Ejecuta `Instalar_PvZ2PCNative_0.3.14-alfa.exe`.
+1. Ejecuta `Instalar_PvZ2PCNative_0.3.15-alfa.exe`.
 2. Elige la carpeta donde instalar (todo —programa, juego descargado, perfiles, partidas y logs— quedará dentro de esa carpeta, en `Datos\`).
 3. Reinstalar o actualizar encima **conserva `Datos\`**.
 4. Abre **PvZ 2 PC Native**, ve a **Descargar versiones**, elige `8.8.1` o `13.5.2`, y pulsa **JUGAR**.
 
 Verifica tu descarga en PowerShell:
 ```powershell
-Get-FileHash .\Instalar_PvZ2PCNative_0.3.14-alfa.exe -Algorithm SHA256
+Get-FileHash .\Instalar_PvZ2PCNative_0.3.15-alfa.exe -Algorithm SHA256
 ```
 
 ---
@@ -104,6 +120,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.14-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
+| **0.3.15-alfa** | `M0.9.1` | 2026-12-25 | Los orígenes, mundo infinito, Extras de PC Native, arreglos de maceta y Mazorca Cañón |
 | **0.3.14-alfa** | `M0.8.88` | 2026-12-24 | Arreglado el botón de actualizar, que rechazaba las descargas desde la 0.3.8 |
 | **0.3.13-alfa** | `M0.8.88` | 2026-12-24 | World Keys en el mapa, trucos en directo en `F8`, controles con rueda y teclado, botón «Enviar registro» |
 | **0.3.10-alfa** | `M0.8.70` | 2026-12-22 | Sin toques fantasma, Mummy Memory experimental, registro JSONL con visor, ajustes con buscador |
