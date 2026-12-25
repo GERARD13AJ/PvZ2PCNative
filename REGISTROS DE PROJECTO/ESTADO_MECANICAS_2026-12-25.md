@@ -20,13 +20,13 @@ Leyenda: INV=Investigado, DC=Diagnóstico confirmado, IMP=Implementado, CMP=Comp
 | Trebolador (Blover) + zombis voladores | 🔬 INV |
 | Petaseta | ❌ Sin investigar |
 | Seta Congelada | ❌ Sin investigar |
-| Magnetoseta | ❌ Sin investigar |
-| Magnetoseta Dorada | ❌ Sin investigar |
-| Plantorcha (multiplicación de disparos) | ❌ Sin investigar |
-| Tripitidora | ❌ Sin investigar |
-| Nuez Cascarrabias | ❌ Sin investigar |
-| Calabaza (capas/transparencia) | ❌ Sin investigar |
-| Cactus y sus habilidades | ❌ Sin investigar |
+| Magnetoseta | 🔬 INV | Framework PlantMagnetShroom (cost 100, recharge3). Pendiente investigación completa. |
+| Magnetoseta Dorada | ❌ Sin investigar (no está en hotpackage base) |
+| Plantorcha (multiplicación de disparos) | 🔬 INV | Framework PlantTorchwood: special (rect) + damage 20 + explode row burns (damage 900, manual). Multiplicación de disparos es propio del PvZ1; PvZ2 convierte guisantes en bolas de fuego. Pendiente. |
+| Tripitidora | 🔬 INV | Framework PlantThreepeater: proyectil ThreepeaterPeaDefault, multilane, cost 300. Pendiente investigación completa. |
+| Nuez Cascarrabias | 🔬 INV | Framework PlantWallnut (armor2, recharge2, cost 50). Pendiente investigación completa. |
+| Calabaza (capas/transparencia) | 🔬 INV | Framework PlantPumpkin (armor2, recharge2, cost 150). Transparencia/capas pendiente. |
+| Cactus y sus habilidades | 🔬 INV | Framework PlantCactus: 3 acciones (normal, plantfood, air attack). Datos en hotpackage. Pendiente investigación completa. |
 | Bipetidora | ❌ Sin investigar |
 | Frustrella | ❌ Sin investigar |
 | Carnívora | ❌ Sin investigar |
