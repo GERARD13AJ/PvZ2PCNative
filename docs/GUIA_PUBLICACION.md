@@ -16,5 +16,5 @@ Procedimiento reutilizable para publicar nuevas versiones en `GERARD13AJ/PvZ2PCN
 10. **Actualizar `README.md`, `CHANGELOG.md` y `release-manifest.json`** en el repositorio público (sin subir nunca código fuente, credenciales ni activos del juego).
 11. **Crear el tag Git** (ej. `v0.3.7-alfa`) en el repositorio público.
 12. **Crear la GitHub Release** (marcando `prerelease` para alfa/beta/rc, o estable para versiones finales).
-13. **Adjuntar exclusivamente el instalador** `Instalar_PvZ2PCNative_<version>.exe` (nunca ZIP ni código fuente ni ejecutables sueltos).
+13. **Adjuntar el instalador** `Instalar_PvZ2PCNative_<version>.exe` y, en las versiones que lo incluyen, el ZIP `PvZ2PCNative_<version>.zip` con el contenido del paquete (nunca código fuente ni ejecutables sueltos).
 14. **Verificar con el Launcher** que `https://api.github.com/repos/GERARD13AJ/PvZ2PCNative/releases?per_page=100` devuelve la nueva versión, su `digest` SHA-256 y la detecta en el canal correspondiente (`ESTABLE` o `BETA`).

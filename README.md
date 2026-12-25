@@ -31,13 +31,15 @@
 |---|---|
 | <img src="assets/launcher_worldkeys_0314.png" alt="Pestaña World Keys" width="400"> | <img src="assets/launcher_ajustes_0314.png" alt="Pestaña Ajustes" width="400"> |
 
-| Los orígenes: Día 1 y mundo infinito | Los orígenes: Día 32 (jefe) |
+| Los orígenes: Día 1 | Los orígenes: Día 32 (jefe) |
 |---|---|
-| <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1, y el mundo infinito" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
+| <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
 
-| El mundo infinito | Mods en el launcher |
-|---|---|
-| <img src="assets/juego_la_grieta.png" alt="Mapa del mundo infinito" width="400"> | <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> |
+| Mods en el launcher |
+|---|
+| <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> |
+
+> La captura del mundo infinito se añadirá cuando esté disponible una captura real de la nueva compilación.
 
 *Capturas reales. Las del juego son de versiones de desarrollo, así que algún menú puede verse un poco distinto.*
 
