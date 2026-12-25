@@ -171,5 +171,106 @@ class CactusNutrientTests(unittest.TestCase):
             self.assertTrue(all(a > b for a, b in zip(changed, base_numbers[key])), key)
 
 
+class StarfruitDataTests(unittest.TestCase):
+    """Starfruit keeps the PvZ 2 base framework (PlantStarFruit) and its own
+    data: no override in LIKE/RULES, 5-way range, StarFruitShot, Plant Food."""
+
+    HOT = PROJECT_ROOT / ".." / "PROBAR_GRIETA" / "mod_hotpackage"
+
+    @classmethod
+    def setUpClass(cls):
+        if not cls.HOT.is_dir():
+            raise unittest.SkipTest("PROBAR_GRIETA/mod_hotpackage not available")
+
+    def _plant(self, name):
+        import rton_dump
+        root = rton_dump.decode(self.HOT / "planttypes.rton")
+        for o in root["objects"]:
+            if name in [a.lower() for a in o.get("aliases", [])]:
+                return o["objdata"]
+        self.fail(f"{name} not found in planttypes.rton")
+
+    def _props(self, name):
+        import rton_dump
+        root = rton_dump.decode(self.HOT / "plantproperties.rton")
+        for o in root["objects"]:
+            if name in [a.lower() for a in o.get("aliases", [])]:
+                return o["objdata"]
+        self.fail(f"{name} not found in plantproperties.rton")
+
+    def test_classic_starfruit_uses_the_base_framework(self):
+        od = self._plant("classic_starfruit")
+        self.assertEqual(od["PlantFramework"], "PlantStarFruit")
+        self.assertEqual(od["Properties"], "RTID(StarFruitDefault@PlantProperties)")
+        self.assertEqual(od["HomeWorld"], "tutorial")
+
+    def test_starfruit_is_not_remapped_in_like(self):
+        self.assertNotIn("starfruit", LIKE)
+        self.assertNotIn("classic_starfruit", LIKE)
+
+    def test_starfruit_default_has_five_way_range_and_its_projectile(self):
+        od = self._props("starfruitdefault")
+        ranges = [s for s in od["PlantStats"] if s.get("Type") == "range"]
+        self.assertTrue(any(s.get("Value") == "5way" for s in ranges), od["PlantStats"])
+        actions = od["Actions"]
+        self.assertTrue(any(a.get("Projectile") == "RTID(StarFruitShot@ProjectileTypes)" for a in actions))
+        self.assertEqual(od["PlantFoodProjectileCount"], 10)
+        self.assertEqual(od["PlantFoodDurationSeconds"], 2.0)
+
+    def test_starfruit_shot_exists(self):
+        import rton_dump
+        root = rton_dump.decode(self.HOT / "projectiletypes.rton")
+        aliases = [a.lower() for o in root["objects"] for a in o.get("aliases", [])]
+        self.assertIn("starfruitshot", aliases)
+        self.assertIn("starfruitgiantshot", aliases)
+
+
+class StunionDataTests(unittest.TestCase):
+    """Stunion and Chili Bean keep distinct frameworks and properties."""
+
+    HOT = PROJECT_ROOT / ".." / "PROBAR_GRIETA" / "mod_hotpackage"
+
+    @classmethod
+    def setUpClass(cls):
+        if not cls.HOT.is_dir():
+            raise unittest.SkipTest("PROBAR_GRIETA/mod_hotpackage not available")
+
+    def _plant(self, name):
+        import rton_dump
+        root = rton_dump.decode(self.HOT / "planttypes.rton")
+        for o in root["objects"]:
+            if name in [a.lower() for a in o.get("aliases", [])]:
+                return o["objdata"]
+        self.fail(f"{name} not found in planttypes.rton")
+
+    def _props(self, name):
+        import rton_dump
+        root = rton_dump.decode(self.HOT / "plantproperties.rton")
+        for o in root["objects"]:
+            if name in [a.lower() for a in o.get("aliases", [])]:
+                return o["objdata"]
+        self.fail(f"{name} not found in plantproperties.rton")
+
+    def test_distinct_frameworks(self):
+        self.assertEqual(self._plant("stunion")["PlantFramework"], "PlantStunion")
+        self.assertEqual(self._plant("chilibean")["PlantFramework"], "PlantChilibean")
+
+    def test_stunion_stuns_longer_and_has_plant_food_projectile(self):
+        od = self._props("stuniondefault")
+        stun = [a for a in od["Actions"] if "StunDuration" in a]
+        self.assertTrue(any(a["StunDuration"] == 12.0 for a in stun))
+        pf = [a for a in od["Actions"] if a.get("TriggerType") == "rect" and a.get("Projectile")]
+        self.assertTrue(any("StunionPlantfood" in a.get("Projectile", "") for a in od["Actions"]))
+
+    def test_chilibean_deals_damage_and_stuns_shorter(self):
+        od = self._props("chilibeandefault")
+        self.assertTrue(any(a.get("Damage") == 500 for a in od["Actions"]))
+        self.assertTrue(any(a.get("StunDuration") == 7.0 for a in od["Actions"]))
+
+    def test_neither_is_remapped_in_like(self):
+        self.assertNotIn("stunion", LIKE)
+        self.assertNotIn("chilibean", LIKE)
+
+
 if __name__ == "__main__":
     unittest.main()
