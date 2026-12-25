@@ -20,7 +20,7 @@ Leyenda: INV=Investigado, DC=Diagnóstico confirmado, IMP=Implementado, CMP=Comp
 |---|---|---|
 | Starfruit (5 direcciones) | INV | Datos confirmados: framework PlantStarFruit, PlantStats range 5way, StarFruitShot, Plant Food 10 proyectiles. No hay override en LIKE/RULES; se hereda del PvZ 2 base. Investigación en investigacion/INVESTIGACION_STARFRUIT_2026-12-25.md. Pendiente prueba jugando. |
 | Mazorcañón (Cob Cannon) | INV | Datos correctos (TriggerType manual, ClassicCob, 1800/3x3). Investigación en investigacion/INVESTIGACION_COB_CANNON_2026-12-25.md. VA del invitado no localizadas (binario despojado). Pendiente prueba jugando. |
-| Pinchorroca (thorns) | INV/BLQ | Diseño en NUTRIENTES_ORIGENES_2026-12-24.md. Requiere localizar cómo construye el DamageInfo el código que muerde una planta. |
+| Pinchorroca (thorns) | INV/BLQ | Datos (10x vida, 1.5x daño) OK. Framework PlantSpikerock del invitado no hace retaliación. Investigación en investigacion/INVESTIGACION_PINCHORROCA_2026-12-25.md. Implementación bloqueada: falta verificar tamaño del DamageInfo y atacante real. |
 | Cebolla Aturdidora vs Frijol | INV | Datos distintos (PlantStunion vs PlantChilibean). Pendiente prueba. |
 | Trebolador (Blover) + zombis voladores | INV | Niebla manejada en host (first_music/extra_world). Zombis voladores controlados por binario. |
 | Petaseta | INV | Pendiente. |
