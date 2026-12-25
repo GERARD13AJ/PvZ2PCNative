@@ -16,8 +16,8 @@
     <Authors>GERARD13AJ</Authors>
     <Company>GERARD13AJ</Company>
     <Description>Instalador oficial de PvZ2 PC Native (Windows x64)</Description>
-    <Version>0.3.15</Version>
-    <InformationalVersion>0.3.15-alfa</InformationalVersion>
+    <Version>0.3.16</Version>
+    <InformationalVersion>0.3.16-alfa</InformationalVersion>
     <PayloadZip Condition="'$(PayloadZip)' == ''">payload.zip</PayloadZip>
   </PropertyGroup>
   <ItemGroup>

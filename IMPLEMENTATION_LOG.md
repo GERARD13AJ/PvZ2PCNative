@@ -2433,3 +2433,27 @@ Pedido del usuario mientras jugaba a la 0.3.15. Construido, esperando su prueba.
 
 - `kill_all` ahora registra found/bosses/mowed/dead/killed para identificar por qué devuelve 0 en las pruebas anteriores.
 - Compila (rc 0, exe sha256 `629db65eb765b555909c9fbe82ddecbfab8c4a15e445120f554ea18900a2ee61`); --video-selftest 8/8, --controls-selftest 24/0. Entregado en PROBAR_GRIETA. NO probado jugando.
+
+## Mod Menu: reparación de remove_all_plants y clear_map — 2026-12-26
+
+- Causa raíz: `remove_all_plants` y `clear_map` usaban el resultado de `kCellPlantsVa` (el contenedor de plantas de la casilla) como si fuera un puntero de planta, en lugar de resolver las plantas reales desde la lista de referencias (+0x70/+0x74) mediante `object_of` (portado de `first_food.cpp`).
+- Fix: añadidos `g_ref`, `object_of()` y `plants_in_cell()` en `level_tools.cpp`; reescritas las secciones de eliminación de plantas en `remove_all_plants` y `clear_map` para resolver e iterar todas las plantas reales de cada casilla y matar cada una con `kKillPlantVa`.
+- `clear_map` mantiene el orden: primero zombis (mowed), luego plantas.
+- Compilación: Release x64, exit 0, sin errores (solo warnings preexistentes). Binario `build-win64/pvz2native/Release/pvz2native.exe` sha `9452544 B` → entregado como `PROBAR_GRIETA/pvz2native.exe` (backup `pvz2native.M0.9.9.orig.exe`).
+- NO probado jugando. Pendiente de prueba del usuario.
+
+## first_food: seguimiento del zombi Gargantúa (Hipnoseta) — 2026-12-26
+
+- Hipnoseta: el Gargantúa invocado por nutriente ahora se registra en la estructura Hypno (campo `gargantuar`), capturando el puntero devuelto por `bring_in()`/`bring()` (ahora `bring()` devuelve el puntero).
+- Añadido log `hypno gargantuar=<ptr> row=<n>` al invocar el Gargantúa, para que la prueba jugando confirme que la entidad se crea y se retiene.
+- Este es un prerrequisito para aplicar daño desde el host (el binario no hace que un zombi del bando planta dañe a otros zombis); el daño real sigue pendiente de verificación jugando.
+- Compilación: Release x64, exit 0, sin errores. Binario entregado en PROBAR_GRIETA/pvz2native.exe (9 453 056 B).
+- NO probado jugando. Pendiente: confirmar que el Gargantúa aparece y reportar si causa daño.
+
+## first_food: daño del Gargantúa de Hipnoseta — 2026-12-26
+
+- Implementado daño real desde el host: en el tick, para cada Hipnoseta alimentada con Gargantúa vivo, se busca entre los zombis del tablero los que no son bailones/respaldo/gargantúa, están a menos de 250 px y tienen vida; se construye un DamageInfo (amount 25 en +0x10, flags 1 en +0x18) en un buffer guest de 32 bytes y se llama a Zombie::TakeDamage (0x106fb44) con el Gargantúa como atacante.
+- Un zombi por tick para repartir el daño. Log `gargantuar=<ptr> damaged=1` al aplicar.
+- Añadidos: constantes kBoardZombies/kZombieHitpoints/kZombieMowed/kTakeDamageVa, helper zombies(board), include de screen_watch.h para pvz2_guest_class_name, include de cmath.
+- Compilación: Release x64, exit 0. Binario entregado (9 455 104 B).
+- NO probado jugando. Pendiente: confirmar que el Gargantúa daña a los zombis y ajustar la cantidad (25/tick) según el resultado.

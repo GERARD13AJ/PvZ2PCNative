@@ -1,0 +1,12 @@
+- Motor M0.9.9: nuevos botones en el Mod Menu (F8): «Quitar todas las plantas» y «Limpiar todo el mapa».
+- «Quitar todas las plantas»: retira las plantas de las 45 casillas del tablero, sin afectar a los zombis.
+- «Limpiar todo el mapa»: elimina primero los zombis y después las plantas.
+- Diagnóstico de «Matar a todos los zombis» (kill_all): ahora registra found, bosses, mowed, dead y killed.
+- Seta solar: su nutriente da ahora 450 soles (antes 150) porque la seta produce soles de 25.
+- Nutriente del Cactus: disparos y globos 5 veces más rápidos, pinchos cercanos a 0,2 s y ×2, daño y velocidad ×1,5.
+- Música del mundo infinito arreglada: la música por defecto solo se desactiva si la nueva música se carga bien.
+- Selector de plantas arreglado en el mundo infinito.
+- kWaterGap aumentado de 20 a 24 puntos.
+- Ficha del Zombot clásico en 6 idiomas.
+- Aviso de Hz/VSync y --video-selftest.
+- Todo lo anterior de la 0.3.15-alfa se mantiene.

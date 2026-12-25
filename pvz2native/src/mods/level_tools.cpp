@@ -135,6 +135,7 @@ std::atomic<bool> g_kill_all{false};
 std::atomic<bool> g_remove_all_plants{false};
 std::atomic<bool> g_clear_map{false};
 std::uint32_t g_kill_buf = 0;
+std::uint32_t g_ref = 0;           /* scratch reference used by object_of */
 float g_speed_set = 0.0f;           /* what we left in the clock, 0 if nothing */
 bool g_waves_held = false;
 std::atomic<bool> g_skip_request{false};
@@ -172,6 +173,41 @@ std::vector<std::uint32_t> zombies(std::uint32_t board) {
     if (a == 0 || b < a || ((b - a) & 3u) != 0 || b - a > 4096u) return out;
     out.resize((b - a) / 4);
     if (!out.empty() && !read(a, out.data(), b - a)) out.clear();
+    return out;
+}
+
+std::uint32_t cell(int column, int row);
+
+/* The game object behind a reference of its (see first_food.cpp). Returns 0 if none. */
+std::uint32_t object_of(std::uint32_t ref) {
+    if (g_ref == 0) g_ref = pvz2native::call_guest_between_frames(so() + kNewVa, 16, 0);
+    if (g_ref == 0 || (pvz2native::call_guest_between_frames(so() + 0x74f5c0, ref, 0) & 0xffu) == 0) return 0;
+    const std::uint32_t all = pvz2native::call_guest_between_frames(so() + 0x1fc3e1c, 0, 0);
+    const std::uint32_t make[3] = {g_ref, all, ref};
+    pvz2native::call_guest_between_frames_n(so() + 0x1fca728, make, 3);
+    const std::uint32_t store = (pvz2native::call_guest_between_frames(so() + 0x1fb34b4, g_ref, 0) & 0xffu) == 0
+                                    ? pvz2native::call_guest_between_frames(so() + 0x1fc9a7c, all, pvz2native::call_guest_between_frames(so() + 0x1fb33b8, g_ref, 0))
+                                    : 0;
+    std::uint32_t found = 0;
+    if (store != 0) found = pvz2native::call_guest_between_frames(so() + 0x1fc6bf4, store, g_ref);
+    pvz2native::call_guest_between_frames(so() + 0x1fb3384, g_ref, 0);
+    return found;
+}
+
+/* Every plant standing in a cell, resolved from its reference list. */
+std::vector<std::uint32_t> plants_in_cell(int column, int row) {
+    std::vector<std::uint32_t> out;
+    const std::uint32_t planter = u32(so() + kPlanterVa);
+    const std::uint32_t at = cell(column, row);
+    if (planter == 0 || at == 0) return out;
+    const std::uint32_t container = pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at);
+    if (container == 0) return out;
+    const std::uint32_t from = u32(container + 0x70), to = u32(container + 0x74);
+    if (from == 0 || to < from || to - from > 64u) return out;
+    for (std::uint32_t ref = from; ref < to; ref += 8) {
+        const std::uint32_t plant = object_of(ref);
+        if (plant != 0) out.push_back(plant);
+    }
     return out;
 }
 
@@ -437,20 +473,17 @@ extern "C" void pvz2_level_tools_tick(void) {
     }
     if (g_remove_all_plants.exchange(false) && g_on_lawn) {
         if (g_kill_buf == 0) g_kill_buf = pvz2native::call_guest_between_frames(so() + kNewVa, kDeadPart, 0);
-        const std::uint32_t planter = u32(so() + kPlanterVa);
         int removed = 0;
-        if (g_kill_buf != 0 && planter != 0) {
+        if (g_kill_buf != 0) {
             std::uint32_t zero[kDeadPart / 4] = {};
             for (int i = 0; i < kRows * kColumns; ++i) {
                 const int c = i % kColumns, r = i / kColumns;
-                const std::uint32_t at = cell(c, r);
-                if (at == 0) continue;
-                const std::uint32_t plant = pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at);
-                if (plant == 0) continue;
-                write(g_kill_buf, zero, kDeadPart);
-                const std::uint32_t args[2] = {plant, g_kill_buf};
-                pvz2native::call_guest_between_frames_n(so() + kKillPlantVa, args, 2);
-                ++removed;
+                for (std::uint32_t plant : plants_in_cell(c, r)) {
+                    write(g_kill_buf, zero, kDeadPart);
+                    const std::uint32_t args[2] = {plant, g_kill_buf};
+                    pvz2native::call_guest_between_frames_n(so() + kKillPlantVa, args, 2);
+                    ++removed;
+                }
             }
         }
         pvz2_event_log_printf("MODS", "remove_all_plants", "removed=%d", removed);
@@ -470,20 +503,17 @@ extern "C" void pvz2_level_tools_tick(void) {
             }
         }
         // then plants
-        const std::uint32_t planter = u32(so() + kPlanterVa);
         int removed = 0;
-        if (g_kill_buf != 0 && planter != 0) {
+        if (g_kill_buf != 0) {
             std::uint32_t zero[kDeadPart / 4] = {};
             for (int i = 0; i < kRows * kColumns; ++i) {
                 const int c = i % kColumns, r = i / kColumns;
-                const std::uint32_t at = cell(c, r);
-                if (at == 0) continue;
-                const std::uint32_t plant = pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at);
-                if (plant == 0) continue;
-                write(g_kill_buf, zero, kDeadPart);
-                const std::uint32_t args[2] = {plant, g_kill_buf};
-                pvz2native::call_guest_between_frames_n(so() + kKillPlantVa, args, 2);
-                ++removed;
+                for (std::uint32_t plant : plants_in_cell(c, r)) {
+                    write(g_kill_buf, zero, kDeadPart);
+                    const std::uint32_t args[2] = {plant, g_kill_buf};
+                    pvz2native::call_guest_between_frames_n(so() + kKillPlantVa, args, 2);
+                    ++removed;
+                }
             }
         }
         pvz2_event_log_printf("MODS", "clear_map", "plants=%d", removed);

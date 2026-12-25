@@ -73,10 +73,12 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <cmath>
 
 #include <pvz2native/config.h>
 #include <pvz2native/dependencies/dependency.h>
 #include <pvz2native/diagnostics/event_log.h>
+#include <pvz2native/diagnostics/screen_watch.h>
 #include <pvz2native/game/symbols.h>
 #include <pvz2native/mods/first_boss.h>
 #include <pvz2native/mods/first_rules.h>
@@ -103,7 +105,7 @@ constexpr std::uint32_t kPutNamedVa = 0xcca97c, kRemoveVa = 0xb7f0a0, kGatlingTa
 constexpr std::uint32_t kComponent = 0x64, kFlags = 0x24, kState = 0x7c, kInFood = 0xf8, kLevel = 0xfc, kMastery = 0x100, kLayer = 0x110, kItself = 8, kHealth = 0x84, kWhole = 0x88;
 constexpr std::uint32_t kThrowVa = 0x1458e20, kMayPlantVa = 0xcc9df8, kMineTable = 0x2929a10;
 constexpr std::uint32_t kAddZombieVa = 0xe2a3bc, kSideVa = 0x186a528, kTeamVa = 0x106cecc, kPutVa = 0x7e2d94, kGiveVa = 0x106f114, kThingX = 0x14;
-constexpr std::uint32_t kBoardZombies = 0x3a0, kZombieHitpoints = 0x100, kZombieMowed = 0x321, kMoveSlot = 0x34;
+constexpr std::uint32_t kBoardZombies = 0x3a0, kZombieHitpoints = 0x100, kZombieMowed = 0x321, kMoveSlot = 0x34, kTakeDamageVa = 0x106fb44;
 constexpr float kWaterY = 222.0f + 76.0f * 2.0f, kWaterGap = 24.0f, kFarX = 900.0f;
 constexpr std::uint32_t kStartFoodVa = 0x1aee3d0, kCanEatVa = 0x1aef43c, kDrawnVa = 0xa41ea8, kNothingVa = 0xa9eeb0, kGivesFood = 0xac;
 constexpr std::uint32_t kAnimation = 0x18, kSprite = 0x48, kFrame = 8, kFrames = 0x14, kFirstFrame = 0x10, kEndFrame = 0x14, kFrameSize = 28, kStops = 0xc;
@@ -130,9 +132,10 @@ struct Fed { std::uint32_t plant; bool ours; };
 std::vector<Fed> g_fed;                              /* plants fed since the last frame, and whether we did it */
 std::map<std::uint32_t, std::vector<int>> g_mines;   /* the cells a fed potato mine has yet to fill */
 std::vector<std::uint32_t> g_throwing;               /* those that began in this frame */
-struct Hypno { std::uint64_t itself; int row; float x; bool fed; };
+struct Hypno { std::uint64_t itself; int row; float x; bool fed; std::uint32_t gargantuar; };
 struct Summon { int row; float x; int frames; };
 std::map<std::uint32_t, Hypno> g_hypno;              /* our hypno-shrooms on the lawn: fed ones already brought their gargantuar */
+std::uint32_t g_damage = 0;                          /* guest buffer for a DamageInfo (32 bytes: +0x10 amount, +0x18 flags) */
 std::vector<Hypno> g_dancers;                        /* those eaten without food: their dancing zombie still has to come out */
 std::vector<Summon> g_summon;                        /* its backup dancers, each at its frame */
 int g_look = 0;                                      /* frames since our hypno-shrooms were last looked for */
@@ -207,6 +210,16 @@ std::string kind_of(std::uint32_t plant) {
     return name + 8;
 }
 
+/* The zombies on the board (port of level_tools::zombies). */
+std::vector<std::uint32_t> zombies(std::uint32_t board) {
+    std::vector<std::uint32_t> out;
+    const std::uint32_t a = word(board + kBoardZombies), b = word(board + kBoardZombies + 4);
+    if (a == 0 || b < a || (b - a) > 1024u) return out;
+    for (std::uint32_t ref = a; ref < b; ref += 4)
+        if (std::uint32_t z = word(ref); z != 0) out.push_back(z);
+    return out;
+}
+
 /* What holds the plants of a cell, or 0. */
 std::uint32_t plants_at(int i) {
     const std::uint32_t planter = word(so() + kPlanterVa);
@@ -276,11 +289,12 @@ std::uint32_t bring_in(const char *name, int row, float x) {
 }
 
 /* A zombie of the first game, on the plants' side, where the plant is. */
-void bring(const char *name, std::uint32_t plant, int row) {
+std::uint32_t bring(const char *name, std::uint32_t plant, int row) {
     float x = 0;
     read(plant + kThingX, &x, 4);
     const std::uint32_t zombie = bring_in(name, row, x + 20);
     pvz2_event_log_printf("MODS", "first_food", "brings=%s row=%d x=%d done=%d", name, row, (int)x, zombie != 0 ? 1 : 0);
+    return zombie;
 }
 
 /* Our hypno-shrooms on the lawn, found as the game finds a plant behind a reference. */
@@ -298,7 +312,7 @@ void look_at_hypnos() {
             if (g_hypno.count(plant) != 0) continue;
             std::uint64_t itself = 0;
             float x = 0;
-            if (read(plant + kItself, &itself, 8) && read(plant + kThingX, &x, 4)) g_hypno[plant] = Hypno{itself, cell / kColumns, x, false};
+            if (read(plant + kItself, &itself, 8) && read(plant + kThingX, &x, 4)) g_hypno[plant] = Hypno{itself, cell / kColumns, x, false, 0};
         }
     }
     for (auto it = g_hypno.begin(); it != g_hypno.end();)
@@ -459,9 +473,12 @@ void fed(std::uint32_t plant, bool ours, std::vector<int> &done) {
             float x = 0;
             read(plant + kItself, &itself, 8);
             read(plant + kThingX, &x, 4);
-            g_hypno[plant] = Hypno{itself, row, x, true};
+            const std::uint32_t gz = bring(after->second.brings.c_str(), plant, row);
+            g_hypno[plant] = Hypno{itself, row, x, true, gz};
+            pvz2_event_log_printf("MODS", "first_food", "hypno gargantuar=%u row=%d", gz, row);
+        } else {
+            bring(after->second.brings.c_str(), plant, row);
         }
-        bring(after->second.brings.c_str(), plant, row);
     }
     if (after != g_after.end() && after->second.now) {
         toughen(plant, kind, after->second.health, row, column);
@@ -625,8 +642,49 @@ extern "C" void pvz2_first_food_tick(void) {
         g_look = 0;
         look_at_hypnos();
     }
-    if (g_dancers.empty() && g_summon.empty() && g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_mines.empty() && g_hard.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
+    if (g_dancers.empty() && g_summon.empty() && g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_mines.empty() && g_hard.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0 && g_hypno.empty()) return;
     load();
+    /* Gargantua damage: the binary does not make a zombie on the plants' side damage other zombies,
+       so the host applies TakeDamage to enemy zombies near each fed hypno-shroom's gargantuar. */
+    if (g_damage == 0) g_damage = pvz2native::call_guest_between_frames(so() + 0x2896d80, 32, 0);
+    if (g_damage != 0) {
+        const std::uint32_t board = word(word(so() + kAppVa) + kAppBoard);
+        for (const auto &kv : g_hypno) {
+            const Hypno &h = kv.second;
+            if (!h.fed || h.gargantuar == 0) continue;
+            float ghp = 0;
+            if (!read(h.gargantuar + kZombieHitpoints, &ghp, 4) || ghp <= 0.0f) continue;
+            float gx = h.x;
+            read(h.gargantuar + kThingX, &gx, 4);
+            int damaged = 0;
+            for (const std::uint32_t z : zombies(board)) {
+                if (z == h.gargantuar) continue;
+                float zhp = 0;
+                if (!read(z + kZombieHitpoints, &zhp, 4) || zhp <= 0.0f) continue;
+                std::uint8_t mowed = 0;
+                if (read(z + kZombieMowed, &mowed, 1) && mowed != 0) continue;
+                const std::string cn = pvz2_guest_class_name(z);
+                if (cn.find("Dancer") != std::string::npos || cn.find("dancer") != std::string::npos) continue;
+                if (cn.find("Gargantuar") != std::string::npos || cn.find("gargantuar") != std::string::npos) continue;
+                float zx = 0;
+                if (!read(z + kThingX, &zx, 4)) continue;
+                if (std::fabs(zx - gx) > 250.0f) continue;
+                /* build DamageInfo: amount at +0x10, flags at +0x18 (flag 1 = past armour) */
+                std::uint8_t zero[32] = {};
+                write(g_damage, zero, 32);
+                float amount = 25.0f;
+                std::uint32_t flags = 1;
+                write(g_damage + 0x10, &amount, 4);
+                write(g_damage + 0x18, &flags, 4);
+                const std::uint32_t args[2] = {h.gargantuar, g_damage};
+                pvz2native::call_guest_between_frames_n(so() + kTakeDamageVa, args, 2);
+                ++damaged;
+                if (damaged >= 1) break;   /* one zombie per tick to spread damage */
+            }
+            if (damaged > 0)
+                pvz2_event_log_printf("MODS", "first_food", "gargantuar=%u damaged=%d", h.gargantuar, damaged);
+        }
+    }
     std::vector<Hypno> dancers;
     dancers.swap(g_dancers);
     for (const Hypno &h : dancers) answer_the_hypno(h);
