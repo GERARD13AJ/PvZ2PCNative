@@ -1,3 +1,24 @@
+## 0.3.16-alfa (Motor M0.9.9) — 2026-12-25 *(Borrador / Draft, no publicado)*
+
+### Nuevo
+
+- **Mod Menu (F8):** nuevos botones «Quitar todas las plantas» y «Limpiar todo el mapa».
+- **Diagnóstico de «Matar a todos los zombis»:** ahora registra found, bosses, mowed, dead y killed.
+- **Seta solar:** su nutriente da ahora 450 soles (antes 150).
+- **Nutriente del Cactus:** disparos y globos 5× más rápidos, pinchos cercanos a 0,2 s y ×2, daño y velocidad ×1,5.
+- **Música del mundo infinito:** la música por defecto solo se desactiva si la nueva música se carga bien.
+- **Selector de plantas arreglado en el mundo infinito.**
+- **kWaterGap** aumentado de 20 a 24 puntos.
+- **Ficha del Zombot clásico** en 6 idiomas.
+- **Aviso de Hz/VSync** y `--video-selftest`.
+
+### Lo que aún no está comprobado
+
+- Los nuevos botones del Mod Menu no se han probado dentro del juego por el agente; se entregan para prueba del usuario.
+- Los orígenes y el mundo infinito siguen siendo experimentales.
+
+No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.
+
 # Historial de versiones — PvZ2 PC Native
 
 ## 0.3.15-alfa (Motor M0.9.1) — 2026-12-25 *(Pre-release)*

@@ -35,9 +35,9 @@
 |---|---|
 | <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1, y el mundo infinito" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
 
-| La grieta (mundo infinito) | Mods en el launcher |
+| El mundo infinito | Mods en el launcher |
 |---|---|
-| <img src="assets/juego_la_grieta.png" alt="Mapa de La grieta" width="400"> | <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> |
+| <img src="assets/juego_la_grieta.png" alt="Mapa del mundo infinito" width="400"> | <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> |
 
 *Capturas reales. Las del juego son de versiones de desarrollo, así que algún menú puede verse un poco distinto.*
 
@@ -97,11 +97,11 @@
 
 ## 📦 Instalación y descarga oficial
 
-El único archivo oficial adjunto a cada Release es el instalador ejecutable:
+Los archivos oficiales adjuntos a cada Release son el instalador ejecutable y, en las versiones que lo incluyen, un archivo ZIP con el contenido del paquete:
 
 - **Versión:** `0.3.15-alfa` *(Pre-release · Motor `M0.9.1`)*
-- **Archivo:** `Instalar_PvZ2PCNative_0.3.15-alfa.exe`
-- **SHA-256:** `aa8e7f615872af50731294c92581101180b221fa76ff1cd0a16d8cfb9e5f6aa5`
+- **Instalador:** `Instalar_PvZ2PCNative_0.3.15-alfa.exe` — SHA-256 `aa8e7f615872af50731294c92581101180b221fa76ff1cd0a16d8cfb9e5f6aa5`
+- **ZIP (contenido del paquete):** `PvZ2PCNative_0.3.15-alfa.zip` — SHA-256 `d2d6aecf221896f215a6d87511d831050e64ef8e3fd02b7f92a35bc317c34b7d`
 - **Descarga:** **[Ir a Releases](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.15-alfa)**
 
 1. Ejecuta `Instalar_PvZ2PCNative_0.3.15-alfa.exe`.
