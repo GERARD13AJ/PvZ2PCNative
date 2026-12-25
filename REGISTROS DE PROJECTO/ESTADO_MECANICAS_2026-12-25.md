@@ -31,6 +31,7 @@ Leyenda: INV=Investigado, DC=Diagnóstico confirmado, IMP=Implementado, CMP=Comp
 | Tripitidora | INV | Pendiente. |
 | Nuez Cascarrabias | INV | Pendiente. |
 | Calabaza (capas/transparencia) | INV | Pendiente. |
+| Ajo (comportamiento PvZ1) | INV | PvZ 2 base hace cambio de fila (GarlicSubsystem, GarlicAffectedZombieRecord). Comportamiento PvZ1 (parar, girar, envenenar) no está en el invitado; requiere código host. Investigación en investigacion/INVESTIGACION_AJO_2026-12-25.md. |
 | Auditoría completa de inventario y nutrientes | INV | Comparar catálogo, identificadores, recursos, plantas disponibles. No desbloquear/añadir plantas automáticamente. |
 
 ## Sistemas
