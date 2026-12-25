@@ -25,6 +25,12 @@ void pvz2_frame_limit_init(void);
  * iteration of the frame loop, after the swap. A no-op when uncapped. */
 void pvz2_frame_limit_wait(void);
 
+/* The FPS the player really sees: the cap, or the display's refresh rate when
+ * vsync is on and the refresh rate is lower. 0 means no cap. Pure function. */
+int pvz2_frame_limit_effective_fps(int fps, int refresh, int vsync);
+/* Checks the above and exits 0 on success. Needs no SDL. */
+int pvz2_frame_limit_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

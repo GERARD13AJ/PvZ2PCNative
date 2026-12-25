@@ -1,3 +1,11 @@
+## 2026-12-25 — Motor M0.9.7 entregado (espera la prueba del usuario)
+
+- **Motor M0.9.7**: exe `1e15d48d1166146c6f3defa014edd30a4513e8d997b3711cdba808d125ace9b2`; datos de 295 archivos y 75 dibujos (0 cambios frente a M0.9.5); entregado en `D:/PVZ2PC/PROBAR_GRIETA` y copiado a `D:/PVZ2PC/PVZ2PCNative/JUGAR` (copia del motor M0.9.6 guardada; también hay M0.9.1, M0.9.2, M0.9.4 y M0.9.5). `VERSION.txt` y `LEEME.txt`: M0.9.7. Launcher 0.3.15-alfa. Sin commit, sin release, sin publicar. Backups de datos reales en `D:/PVZ2PC/DESARROLLO/Backups/mod_hotpackage_real_pre_m0904_20261225` y `...pre_m0905_20261225`.
+- **Comprobado sin abrir el juego**: `--controls-selftest` 24/0; `--worldkeys-selftest` 21/0; `pytest tools/tests` 105 passed y 14 subtests; pruebas del launcher ALL PASS; `--infinite` sola: 11 lugares y 0 orígenes.
+- **Qué incluye**: M0.9.3 almanaque de Los orígenes y arreglo de la hipnoseta; M0.9.4 lugar `origenes` en el mundo infinito solo en los datos que crean Los orígenes; M0.9.5 marea de la seta marina y rondas de `origenes` con las reglas de la zona infinita (`modern_dangerroom2`: un carril de agua, música PvZ1, plantas de Los orígenes); M0.9.6 arreglo de música (`LoadDefaultMusic=False` solo si `music()` tuvo éxito) y `kWaterGap` 20 → 24; M0.9.7 arreglo de 2 pruebas rotas de la interfaz F8 y comentario de WORLD KEYS.
+- **Espera la prueba del usuario**: rondas «Los orígenes - Ronda N» (piscina, un carril de agua, música PvZ1, zombis clásicos); seta marina con nutriente que empuja zombis del agua (registro `first_food tide=100 moved=N`); y que el mundo infinito hecho solo con PvZ 2 no muestre nada de Los orígenes.
+- **Estado completo y pendientes**: `REGISTROS DE PROJECTO/CONTINUIDAD_ACTUAL_2026-12-25.md`. El agente no abre el juego: CONSTRUIDO, espera la prueba del usuario.
+
 ## 2026-12-19 — Hotfix 0.3.5: intercambio local sin desbordamiento
 
 - **Bug del intercambio**: el juego guarda `c`/`g` como int32 con signo; el intercambio aceptaba tasas enormes y al superar 2.147.483.647 el saldo se volvía negativo (gemas mostradas como 0). `SaveExchange` ahora lee RTON `0x20`, rechaza saldos negativos y resultados > int32 max; `Models.Normalize()` limita las tasas a ese máximo.

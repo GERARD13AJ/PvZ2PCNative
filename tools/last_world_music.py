@@ -55,6 +55,9 @@ SOUNDS = {
     # PvZ 2's own song for its boss and its garden's background sounded under ours, and so did the unseen robot.
     "Play_Music_World": "", "Play_Zomboss_Music": "", "Play_Amb_Tutorial_Garden_BG_LP": "",
     "Play_Zomb_Future_Zomboss*": "", "Play_Zomb_Global_Zomboss*": "", "Play_Zomboss_Global*": "", "Play_Plant_LilyPad_Bubbles": "",
+    # The cob cannon behaves like the banana, and its framework says the banana's sounds: the first game's own coblaunch instead.
+    "Play_Plant_Banana_Attack_Activate": "", "Play_Plant_Banana_Attack_Disarm": "", "Play_Plant_Banana_Attack_Start": "coblaunch",
+    "Play_Plant_Banana_PlantFood_Start": "", "Play_Plant_Banana_PlantFood_Fire": "coblaunch", "Play_Plant_Banana_PlantFood_Reload": "",
 }
 POWERSHELL = Path(os.environ.get("SystemRoot", "C:/Windows")) / "SysWOW64/WindowsPowerShell/v1.0/powershell.exe"
 

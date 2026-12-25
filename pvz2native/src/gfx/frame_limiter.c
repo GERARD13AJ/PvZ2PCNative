@@ -26,12 +26,52 @@ static Uint64 g_perf_freq = 1;
  * the first wait anchors it. */
 static Uint64 g_next_frame = 0;
 
+/* The FPS the player really sees: the cap, or the display's refresh rate when
+ * vsync is on and the screen is slower. 0 means no cap. */
+int pvz2_frame_limit_effective_fps(int fps, int refresh, int vsync) {
+    if (fps <= 0) return 0;
+    if (vsync && refresh > 0 && refresh < fps) return refresh;
+    return fps;
+}
+
+int pvz2_frame_limit_selftest(void) {
+    struct { int fps, refresh, vsync, want; } cases[] = {
+        {144, 60, 1, 60},    /* a 60 Hz screen with vsync caps a 144 cap (the user's report) */
+        {144, 144, 1, 144},  /* a 144 Hz screen reaches 144 */
+        {144, 60, 0, 144},   /* without vsync the screen does not cap it */
+        {60, 144, 1, 60},    /* a cap below the refresh stays at the cap */
+        {144, 165, 1, 144},  /* a faster screen does not raise the cap */
+        {144, 0, 1, 144},    /* an unknown refresh does not invent a cap */
+        {0, 60, 1, 0},       /* 0 and below mean no cap */
+        {-1, 60, 1, 0},
+    };
+    int failed = 0;
+    for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        const int got = pvz2_frame_limit_effective_fps(cases[i].fps, cases[i].refresh, cases[i].vsync);
+        const int ok = got == cases[i].want;
+        if (!ok) ++failed;
+        printf("frame-limit-selftest: %s fps=%d refresh=%d vsync=%d -> %d (want %d)\n",
+               ok ? "PASS" : "FAIL", cases[i].fps, cases[i].refresh, cases[i].vsync, got, cases[i].want);
+    }
+    printf("frame-limit-selftest: %u/%d %s\n", (unsigned)(sizeof(cases) / sizeof(cases[0])) - failed,
+           (int)(sizeof(cases) / sizeof(cases[0])), failed ? "FAIL" : "PASS");
+    return failed ? 1 : 0;
+}
+
 void pvz2_frame_limit_init(void) {
     const int fps = pvz2_config()->fps_limit;
 
     g_perf_freq = SDL_GetPerformanceFrequency();
     if (g_perf_freq == 0) g_perf_freq = 1;
     g_next_frame = 0;
+
+    SDL_DisplayMode display;
+    const int has_display = SDL_GetDesktopDisplayMode(0, &display) == 0 && display.refresh_rate > 0;
+    if (has_display) {
+        printf("video: display 0 is %dx%d at %d Hz\n", display.w, display.h, display.refresh_rate);
+    } else {
+        printf("video: display refresh rate not known; the cap alone decides\n");
+    }
 
     if (fps <= 0) {
         /* "Unlimited" has to mean unlimited, so vsync goes too -- leaving it on
@@ -57,6 +97,16 @@ void pvz2_frame_limit_init(void) {
     g_frame_ticks = g_perf_freq / (Uint64)fps;
     printf("video: frame limit %d FPS (vsync %s, so the display's refresh rate can cap it lower)\n",
            fps, vsync ? "on" : "off");
+    if (has_display) {
+        const int shown = pvz2_frame_limit_effective_fps(fps, display.refresh_rate, vsync);
+        if (shown < fps) {
+            printf("video: WARNING: the limit is %d FPS but the display is at %d Hz with vsync on: "
+                   "at most %d FPS can be shown. Set the screen to %d Hz in Windows or turn vsync off.\n",
+                   fps, display.refresh_rate, shown, fps);
+        } else {
+            printf("video: with vsync %s this display allows the whole %d FPS\n", vsync ? "on" : "off", shown);
+        }
+    }
 }
 
 void pvz2_frame_limit_wait(void) {

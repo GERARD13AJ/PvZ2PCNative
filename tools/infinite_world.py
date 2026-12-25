@@ -26,6 +26,12 @@ WORLD, NUMBER, DIFFICULTY = "infinite", 14, 7       # 7: two black chiles (extra
 LEVEL, LENT = "modern_dangerroom3", "tutorial_plantlevels2"
 RULES = "InfiniteDangerRoomProps"
 PLACES = "egypt pirate cowboy iceage lostcity future dark eighties dino beach modern".split()
+# The world of the first game: one more place in the data that world makes (its endless pool, its own zombies).
+# It has no key of its own, so it only comes when its data is here (infinite_world.cpp, can_come).
+ORIGENES = "origenes"
+# The level whose rules the place plays by: the endless zone of Los orígenes (last_world_levels.ENDLESS). The engine
+# reads the level name to pick its pool, its music (the first game's pool song) and its plants (first_rules).
+ORIGENES_RULES = "modern_dangerroom2"
 # What a round starts with and what each wave adds, from three chiles to two black ones.
 # With every plant the player has, very hard (the user). The game adds the third one again every round: there is no end.
 STRENGTH = [(150, 35, 8), (200, 50, 12), (280, 70, 16), (380, 95, 22), (500, 125, 30)]
@@ -108,8 +114,9 @@ def name_of(place: str, strength: int) -> str:
     return f"DANGER_ROOM_INFINITE_{place.upper()}_{strength + 1}_LEVEL_NAME"
 
 
-def words(language: str, present: dict[str, str]) -> dict[str, str]:
-    """`present`: the texts of the game, for the names it gives its worlds."""
+def words(language: str, present: dict[str, str], origins: str | None = None) -> dict[str, str]:
+    """`present`: the texts of the game, for the names it gives its worlds. `origins`: what Los orígenes is
+    called in this language, when its place is in the mix (its data is made by that world)."""
     from last_world_text import DAVE, NAMES
     lines = list(WORDS[language])
     if len(lines) != len(NAMES):
@@ -121,6 +128,9 @@ def words(language: str, present: dict[str, str]) -> dict[str, str]:
     for place in PLACES:
         for s, how in enumerate(hard):
             texts[name_of(place, s)] = f"{present[f'WORLD_NAME_{place.upper()}']} - {turn} {{LEVEL_NUMBER}} - {how}"
+    if origins is not None:
+        for s, how in enumerate(hard):
+            texts[name_of(ORIGENES, s)] = f"{origins} - {turn} {{LEVEL_NUMBER}} - {how}"
     return texts
 
 
@@ -171,6 +181,42 @@ def rounds(obb) -> dict[str, dict]:
                 if len(found) != 3:
                     raise ValueError(f"{place}_dangerroom is not as expected: {found}")
                 out[f"levels/{WORLD}/{place}_{s}_{mix}"] = root
+    return out
+
+
+def origins(base: dict, kinds: dict, sheets: dict) -> dict[str, dict]:
+    """Los orígenes as one more place of the infinite world: the pool garden of its endless zone, with its own
+    zombies and its own way of drawing them. `base` is that zone (last_world_levels.endless); kinds and sheets are
+    the zombie files of the world, for what each of its zombies is worth. Only that world's data calls this."""
+    zprops = {o["aliases"][0]: o["objdata"] for o in sheets["objects"] if o.get("aliases")}
+    prop = {o["aliases"][0]: o["objdata"]["Properties"][5:].split("@")[0] for o in kinds["objects"] if o.get("aliases")}
+
+    def cost(z: str) -> int:
+        return int(zprops[prop[z]]["WavePointCost"])
+
+    out = {}
+    for s, (first, wave, more) in enumerate(STRENGTH):
+        for mix in range(MIXES):
+            root = copy.deepcopy(base)
+            root["#comment"] = f"{WORLD} {ORIGENES} {s} {mix}"
+            found = set()
+            for o in root["objects"]:
+                d = o["objdata"]
+                if o["objclass"] == "LevelDefinition":
+                    d.update(ForceNextLevel=LEVEL, Name=f"[{name_of(ORIGENES, s)}]")
+                elif o["objclass"] == "DangerRoomModuleProperties":
+                    d["WorldSpecificProperties"] = f"RTID({RULES}@PropertySheets)"
+                elif o["objclass"] == "DangerRoomJitteredWaveGenerator":
+                    own = [z[5:].split("@")[0] for z in d["ZombiePool"]]
+                    who, k = pool([(cost(z), z) for z in own], [], mix, random.Random(f"{ORIGENES} {s} {mix}"))
+                    d.update(StartingPoints=round(first * k), BasePointIncrementPerWave=round(wave * k), BasePointIncrementPerLevel=more,
+                             ZombiePool=[f"RTID({z}@ZombieTypes)" for z in own if z in who])
+                else:
+                    continue
+                found.add(o["objclass"])
+            if found != {"LevelDefinition", "DangerRoomModuleProperties", "DangerRoomJitteredWaveGenerator"}:
+                raise ValueError(f"the endless zone of Los orígenes is not as expected: {found}")
+            out[f"levels/{WORLD}/{ORIGENES}_{s}_{mix}"] = root
     return out
 
 
@@ -246,14 +292,15 @@ def guests(kinds: dict) -> list[str]:
             if (name := o.get("objdata", {}).get("TypeName", "")).startswith("classic_") and not name.endswith("_fed") and name not in ("classic_flowerpot", "classic_gravebuster")]
 
 
-def notes(won: list[tuple[int, int, str]], place: str, prize: list[str]) -> str:
-    """textures/infinite.txt, for infinite_world.cpp. place: the picture its island is painted over, or - if it has one of its own."""
+def notes(won: list[tuple[int, int, str]], place: str, prize: list[str], origins: bool = False) -> str:
+    """textures/infinite.txt, for infinite_world.cpp. place: the picture its island is painted over, or - if it has one of its own.
+    origins: Los orígenes is one more place (only its own world's data has its levels)."""
     return "\n".join(["# the infinite world: its level, and the unused one that lends it its place in the game's list", f"level {LEVEL} {LENT}",
                       "# whose pictures it uses: the island's, and those of its map", f"island {place}", "maps MODERN",
                       "# its two buttons between rounds: go on, and leave it there", f"buttons [{GO}] [{STOP}]",
                       "# what a round won gives while the player has not got it: number, plant, and its name in each language", *prize,
                       "# a key for each: number of the world and of its last day in the save", *(f"key {w} {e} {n}" for w, e, n in won),
-                      "# a place, how many strengths, how many mixes, and a level whose rules it has", *(f"place {p} {len(STRENGTH)} {MIXES} -" for p in PLACES)]) + "\n"
+                      "# a place, how many strengths, how many mixes, and a level whose rules it has", *(f"place {p} {len(STRENGTH)} {MIXES} {ORIGENES_RULES if p == ORIGENES else '-'}" for p in (*PLACES, ORIGENES) if origins or p != ORIGENES)]) + "\n"
 
 
 # ---- the island ----------------------------------------------------------------------------------------------

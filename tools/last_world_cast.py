@@ -1,6 +1,8 @@
 """Zombies and plants of the first game as PvZ 2 animations (see last_world_anim)."""
 from __future__ import annotations
 
+import re
+
 import last_world_anim as L
 from last_world_better import BETTER, FLAME, HALO, halo
 
@@ -169,6 +171,50 @@ def imp(pak) -> L.Anim:
     return zombie_from(pak, "zombie_imp", names, spans(pak, "zombie_imp", ("idle", (0, 0.5)), ("walk", "anim_walk"), ("eat", "anim_eat"), ("die", "anim_death"),
                        ("land", "anim_land"), ("fly", (90, 90.2))), still=0,
                        parts=[("particle_head", [(f + "JAW", (1, 0, 0, 1, 4, 26)), (f + "HEAD", I)]), ("particle_arm", [(f + "ARM2", I)])])
+
+
+class _OneText:
+    """The first game's package, with the text of one of its reanims changed."""
+
+    def __init__(self, pak, file: str, text: str) -> None:
+        self.pak, self.name, self.text = pak, f"reanim/{file}.reanim", text
+
+    @property
+    def index(self):
+        return self.pak.index
+
+    def data(self, name: str) -> bytes:
+        return self.text.encode("latin-1") if name.lower() == self.name else self.pak.data(name)
+
+    def image(self, name: str):
+        return self.pak.image(name)
+
+
+def dancer(pak) -> L.Anim:
+    """The dancing zombie of the first game: it never walks in a line."""
+    names = {"anim_head1": "zombie_skull", "anim_head2": "zombie_jaw", "anim_hair": "zombie_hair", "anim_earing": "zombie_earing"}
+    return zombie_from(pak, "zombie_dancer", names, spans(pak, "zombie_dancer", ("idle", (0, 0.5)), ("walk", "anim_walk"), ("eat", "anim_eat"), ("die", "anim_death")),
+                       still="anim_walk", parts=[("particle_head", HEAD_JAW), ("particle_arm", ARM)])
+
+
+def backup(pak) -> L.Anim:
+    """The backup dancers of the first game. Its reanim names one arm twice: the one it dances with and the bone it
+    leaves on dying. The second one gets a name of its own."""
+    text = pak.data("reanim/zombie_backup.reanim").decode("latin-1")
+    seen, out, last = {}, [], 0
+    for m in re.finditer(r"<track>.*?</track>", text, re.S):
+        block = m.group(0)
+        track = re.search(r"<name>(.*?)</name>", block, re.S)[1]
+        k = seen.get(track, 0)
+        seen[track] = k + 1
+        if k:
+            block = block.replace(f"<name>{track}</name>", f"<name>{track}_{k + 1}</name>", 1)
+        out += [text[last:m.start()], block]
+        last = m.end()
+    fixed = _OneText(pak, "zombie_backup", "".join(out) + text[last:])
+    return zombie_from(fixed, "zombie_backup", {"anim_head1": "zombie_skull", "anim_head2": "zombie_jaw"},
+                       spans(fixed, "zombie_backup", ("idle", (0, 0.5)), ("walk", "anim_walk"), ("eat", "anim_eat"), ("die", "anim_death")),
+                       still="anim_walk", parts=[("particle_head", HEAD_JAW)])
 
 
 def gargantuar(pak) -> L.Anim:

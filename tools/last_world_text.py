@@ -54,11 +54,16 @@ WORDS = {
               "Estas são as boas-vindas à Sobrevivência: Infinita!", "A Sobrevivência: Infinita está disponível!",
               "Olá, vizinho! Esta é a Sobrevivência: Infinita!", "É a piscina de sempre, com os zumbis de sempre... mas eles NUNCA acabam!"),
 }
-# The game has a name for all of the cast but these three; the rest take the one of the zombie they behave like.
+# The game has a name for all of the cast but these five; the rest take the one of the zombie they behave like.
 DOOR = {"es-es": "Zombi con puerta mosquitera", "en-us": "Screen Door Zombie", "fr-fr": "Zombie porte-grillagée", "de-de": "Fliegengitter-Zombie",
         "it-it": "Zombi con zanzariera", "pt-br": "Zumbi com Porta de Tela"}
 FOOTBALL = {"es-es": "Zombi de fútbol", "en-us": "Football Zombie", "fr-fr": "Zombie footballeur", "de-de": "Football-Zombie", "it-it": "Zombi giocatore di football",
             "pt-br": "Zumbi Jogador de Futebol Americano"}
+
+DANCER = {"es-es": "Zombi bailón", "en-us": "Dancing Zombie", "fr-fr": "Zombie danseur", "de-de": "Tanz-Zombie", "it-it": "Zombi ballerino",
+          "pt-br": "Zumbi dançarino"}
+BACKUPDANCER = {"es-es": "Zombi extra", "en-us": "Backup Dancer", "fr-fr": "Zombie remplaçant", "de-de": "Ersatz-Tänzer", "it-it": "Zombi di riserva",
+               "pt-br": "Zumbi reserva"}
 
 ZOMBOT = {"es-es": "Zombot del Dr. Zomboss", "en-us": "Dr. Zomboss's Zombot", "fr-fr": "Zombot du Dr Zomboss", "de-de": "Dr. Zomboss' Zombot",
           "it-it": "Zombot del Dr. Zomboss", "pt-br": "Zombot do Dr. Zomboss"}

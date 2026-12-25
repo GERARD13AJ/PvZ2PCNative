@@ -25,7 +25,9 @@
  * - Each round won gives a prize: the round in the record goes up by one when it is. While the player lacks any plant of the
  *   shop (the numbers in infinite.txt against player+0x11c) it is the next of them; with none left the second part begins:
  *   only coins and gems, and harder. The coins are the game's own table for its endless zones (CashOutRanks).
- * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is. */
+ * - The days won are at player+0x140: 20 bytes a world, its number and then where its list is.
+ * - Los orígenes comes as one more place (its endless pool and its zombies) when its world's data is here: a place
+ *   with no key of its own can come (can_come). */
 #include <pvz2native/mods/infinite_world.h>
 
 #include <algorithm>
@@ -422,12 +424,13 @@ void read_pick() {
     if (p.place >= 0 && p.round > 0 && p.strength >= 0 && p.strength < g_places[p.place].strengths && p.mix >= 0 && p.mix < g_places[p.place].mixes) g_pick = p;
 }
 
-/* Whether a place can come: its world is finished. */
+/* Whether a place can come: its world is finished. A place with no key of its own comes whenever the data has
+ * it: Los orígenes is one of those, and only the data its own world makes brings it. */
 bool can_come(int place) {
     if (g_no_keys) return true;
     for (std::size_t i = 0; i < g_needs.size() && i < 32; ++i)
         if (g_needs[i].name == g_places[place].name) return (g_have >> i & 1u) != 0;
-    return false;
+    return true;
 }
 
 void draw_lots(int round) {

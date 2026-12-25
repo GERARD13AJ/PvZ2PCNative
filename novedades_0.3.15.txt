@@ -1,0 +1,29 @@
+- Maceta: con nutriente ya crea macetas del primer juego en las casillas de al lado, no nenúfares.
+- Mazorca cañón: al disparar suena el lanzamiento del primer juego, y cada mazorca hace 1800 de daño en tres por tres
+  como en el primer juego (antes 1200). Con nutriente, 1950 de daño y más área.
+- Ajustes, «Extras de PC Native»: todo lo que hemos añadido, junto, para encenderlo o apagarlo. Con un solo
+  clic, también desde Inicio, pasas del juego original al modificado.
+- Los orígenes: un mundo más para la 13.5.2. Se crea en tu ordenador desde Ajustes,
+  con tu primer Plants vs. Zombies de PC (GOTY) o con su demo oficial, gratis en Steam. Experimental.
+- El mundo infinito: otro mundo más para la 13.5.2, que se abre con la primera llave que ganas al terminar un mundo, y crece con cada una de las demás.
+  Se activa en Ajustes y no necesita nada más que tu propio juego. Experimental.
+- Actualizar con un archivo elegido a mano: si no es de una versión publicada, sale un aviso con el
+  nombre completo del archivo, la versión que dice ser y los
+  riesgos y tú decides si instalarlo. La búsqueda en el PC ya no propone archivos de Windows.
+- Varias ventanas a la vez: puedes abrir la 13.5.2 y la 8.8.1 juntas, o la misma versión con dos
+  perfiles. Solo se impide abrir dos veces la misma partida, porque se estropearía.
+- El instalador espera si un archivo está ocupado, en vez de dejar la actualización a medias.
+- Arreglado el botón de actualizar: desde la 0.3.8 el launcher descargaba la versión nueva y luego la
+  rechazaba. Desde la 0.3.14 las siguientes versiones se instalan con el botón.
+- World Keys en el mapa (solo 13.5.2): la llave se usa tocando el mundo, como en las versiones
+  antiguas del juego, y el mundo se abre al momento.
+- Trucos en directo en el menú F8 (solo 13.5.2, para jugar sin conexión): monedas y gemas, plantas
+  invencibles, nutrientes, velocidad, saltar nivel, plantar y dar nutrientes en horizontal, vertical
+  o todo el campo, y poderes gratis o infinitos.
+- Controles: arrastrar con el ratón va suave, la rueda mueve listas y mapas, y se puede jugar con
+  teclado. El mando está hecho, pero falta probarlo con uno de verdad.
+- Botón «Enviar registro» en el launcher: deja en el Escritorio un solo archivo con lo que ha pasado
+  en tus últimas partidas, para informar de fallos. No lleva el juego ni tus guardados.
+- El programa y el acceso directo ya tienen icono.
+- Mummy Memory (experimental, apagado de serie): las últimas cartas ya se reparten contando las que
+  faltan, para que siempre tengan pareja. Falta jugar los Días 7, 16 y 23 hasta el final con este cambio.

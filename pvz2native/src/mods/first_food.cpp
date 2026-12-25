@@ -49,7 +49,17 @@
  * Ours, on top: a pad or a pot also feeds the plants standing on the ones around it, and the
  * chomper, once it has eaten, the rest of its row. What we feed does not feed anybody else.
  * The potato mine fills the cells around it, and what PvZ 2 throws beyond those goes where it did.
- * Whoever bites a fed hypno-shroom is only hypnotised: its gargantuar came with the food. */
+ * Whoever bites a fed hypno-shroom is only hypnotised: its gargantuar came with the food.
+ * Whoever bites one without food is hypnotised too, and a dancing zombie of the first game comes out where the plant
+ * was, on the plants' side, with five of its backup dancers around it, one after another. Our hypno-shrooms are known
+ * by looking for them on the lawn (+0xe0 is their type, a reference, so only 0x1bdf054 finds it).
+ * The Zombistein of the food neither eats nor smashes plants while it is on the plants' side: the game only smashes
+ * on its own side, and a zombie it meets is eaten. Its own sheet, ClassicGargantuarFriendDefault in
+ * build_last_world.py, has EatDPS 1500: the SmashDamage of its pole, so the zombies die as a smash would kill them.
+ * The sea-shroom's tide (`<type> tide <n>`): the zombies walking in the water lane go back n units, each moved by the
+ * +0x34 of its table as the boss moves its zombies (first_boss.cpp: it takes a place{x,y,z} and updates the lane and
+ * the shots). A zombie's lane y is 222 + 76 * row, as 0xe2a3bc gives it; the water lane of our pool is the second
+ * one, y 374 (textures/pool.txt: first 2, one lane). Only living zombies that still walk are moved. */
 #include <pvz2native/mods/first_food.h>
 
 #include <cstdint>
@@ -77,14 +87,14 @@ namespace {
 
 constexpr const char *kVersion = "13.5.2-row-arm32";
 struct Word { std::uint32_t va, value; };
-constexpr Word kCode[] = {{0x1ae7884, 0xe92d4800}, {0x1ae788c, 0xe5900064}, {0x1ae7894, 0xe59110ac}, {0x14042ec, 0xe5981004}, {0x14042f0, 0xe5d100fa}, {0x14043dc, 0xe2841020}, {0x14043e0, 0xe28d0050}, {0x1bdefe0, 0xe92d4ff0}, {0x1bdf004, 0xe1c047d0}, {0xcc9800, 0xe92d4830}, {0x74f5c0, 0xe92d4c70}, {0x1fc3e1c, 0xe92d4c70}, {0x1fca728, 0xe92d4ff0}, {0x1fb34b4, 0xe92d4800}, {0x1fb33b8, 0xe92d4800}, {0x1fc9a7c, 0xe3110a02}, {0x1fc6bf4, 0xe92d4df0}, {0x1fb3384, 0xe92d4c10}, {0x1aef078, 0xe92d48f0}, {0x1aef07c, 0xe28db010}, {0x1aef0a4, 0xe5c450f8}, {0xcca97c, 0xe92d4bf0}, {0xcca984, 0xe24dd020}, {0xcca898, 0xeb4ba2ee}, {0xcca89c, 0xe5990004}, {0xb7f0a0, 0xe92d4830}, {0xb7f0ac, 0xe1a05000}, {0x1503988, 0xe5c41010}, {0x166f810, 0xe3a02004}, {0x166f814, 0xe1c424f0}, {0x166ffa4, 0xe5980040},
+constexpr Word kCode[] = {{0x1ae7884, 0xe92d4800}, {0x1ae788c, 0xe5900064}, {0x1ae7894, 0xe59110ac}, {0x14042ec, 0xe5981004}, {0x14042f0, 0xe5d100fa}, {0x14043dc, 0xe2841020}, {0x14043e0, 0xe28d0050}, {0x1404810, 0xe28d3028}, {0x140481c, 0xebe31856}, {0x1bdefe0, 0xe92d4ff0}, {0x1bdf004, 0xe1c047d0}, {0xcc9800, 0xe92d4830}, {0x74f5c0, 0xe92d4c70}, {0x1fc3e1c, 0xe92d4c70}, {0x1fca728, 0xe92d4ff0}, {0x1fb34b4, 0xe92d4800}, {0x1fb33b8, 0xe92d4800}, {0x1fc9a7c, 0xe3110a02}, {0x1fc6bf4, 0xe92d4df0}, {0x1fb3384, 0xe92d4c10}, {0x1aef078, 0xe92d48f0}, {0x1aef07c, 0xe28db010}, {0x1aef0a4, 0xe5c450f8}, {0xcca97c, 0xe92d4bf0}, {0xcca984, 0xe24dd020}, {0xcca898, 0xeb4ba2ee}, {0xcca89c, 0xe5990004}, {0xb7f0a0, 0xe92d4830}, {0xb7f0ac, 0xe1a05000}, {0x1503988, 0xe5c41010}, {0x166f810, 0xe3a02004}, {0x166f814, 0xe1c424f0}, {0x166ffa4, 0xe5980040},
                           {0x1458e20, 0xe92d4ff0}, {0x1458eac, 0xe1c789d8}, {0x1458ee8, 0xe1c520d0}, {0x1458eec, 0xe58d2018}, {0xcc9df8, 0xe92d4c70},
                           {0x15085b8, 0xe590007c}, {0x15085bc, 0xe3500005}, {0xe2a3bc, 0xe92d48f0}, {0x186a528, 0xe92d4800}, {0x106cecc, 0xe92d48f0}, {0x7e2d94, 0xe92d4c10}, {0x106f114, 0xe92d4bf0},
                           {0x1ae7890, 0xe5901000}, {0xa9eea0, 0xe92d4800}, {0xa9eea8, 0xe3a00000}, {0xa9eeac, 0xe8bd8800}, {0xa9eeb0, 0xe92d4800}, {0xa9eeb8, 0xe3a00000}, {0x14f9524, 0xe5940004}, {0x15eee5c, 0xe5940004},
                           {0x105dc18, 0xe92d48f0}, {0x1aee3d0, 0xe92d48f0}, {0x1aee3f4, 0xe5d400f8}, {0x1aef43c, 0xe92d4830}, {0xa41ea8, 0xe92d4830}, {0xd025cc, 0xe5900018}, {0x2030464, 0xe0827103}, {0x2030468, 0xe5d7300c}};
-enum { kNone, kFedPlant, kPad, kPadType, kEnded, kThrower, kThrown, kBitten, kGiven, kAsked, kTakes, kBurstA, kBurstB, kInHand };
+enum { kNone, kFedPlant, kPad, kPadType, kPadName, kEnded, kThrower, kThrown, kBitten, kGiven, kAsked, kTakes, kBurstA, kBurstB, kInHand };
 struct Hook { std::uint32_t va; int reg; bool answers; };
-constexpr Hook kHooks[] = {{0, 0, false}, {0x1ae7884, 0, false}, {0x14042f0, 1, false}, {0x14043e0, 1, true}, {0x1aef078, 0, false}, {0x1458eac, 7, false}, {0x1458ee8, 5, true}, {0x15085b8, 0, true},
+constexpr Hook kHooks[] = {{0, 0, false}, {0x1ae7884, 0, false}, {0x14042f0, 1, false}, {0x14043e0, 1, true}, {0x140481c, 3, true}, {0x1aef078, 0, false}, {0x1458eac, 7, false}, {0x1458ee8, 5, true}, {0x15085b8, 0, true},
                           {0x1ae7890, 0, true}, {0xa9eea0, 0, false}, {0xa9eeac, 0, true}, {0x14f9524, 4, false}, {0x15eee5c, 4, false}, {0x105dc18, 0, false}};
 constexpr std::uint32_t kPlantTable = 0x2979b18, kPlantCell = 0x98, kPlantType = 0xe0, kTypeName = 4, kCellPlants = 0x70;
 constexpr std::uint32_t kAppVa = 0x2a34944, kAppBoard = 0x5c4, kPlanterVa = 0x29fe59c, kNewVa = 0x2896d80;
@@ -93,16 +103,21 @@ constexpr std::uint32_t kPutNamedVa = 0xcca97c, kRemoveVa = 0xb7f0a0, kGatlingTa
 constexpr std::uint32_t kComponent = 0x64, kFlags = 0x24, kState = 0x7c, kInFood = 0xf8, kLevel = 0xfc, kMastery = 0x100, kLayer = 0x110, kItself = 8, kHealth = 0x84, kWhole = 0x88;
 constexpr std::uint32_t kThrowVa = 0x1458e20, kMayPlantVa = 0xcc9df8, kMineTable = 0x2929a10;
 constexpr std::uint32_t kAddZombieVa = 0xe2a3bc, kSideVa = 0x186a528, kTeamVa = 0x106cecc, kPutVa = 0x7e2d94, kGiveVa = 0x106f114, kThingX = 0x14;
+constexpr std::uint32_t kBoardZombies = 0x3a0, kZombieHitpoints = 0x100, kZombieMowed = 0x321, kMoveSlot = 0x34;
+constexpr float kWaterY = 222.0f + 76.0f * 2.0f, kWaterGap = 24.0f, kFarX = 900.0f;
 constexpr std::uint32_t kStartFoodVa = 0x1aee3d0, kCanEatVa = 0x1aef43c, kDrawnVa = 0xa41ea8, kNothingVa = 0xa9eeb0, kGivesFood = 0xac;
 constexpr std::uint32_t kAnimation = 0x18, kSprite = 0x48, kFrame = 8, kFrames = 0x14, kFirstFrame = 0x10, kEndFrame = 0x14, kFrameSize = 28, kStops = 0xc;
 /* Our words in the game's memory: nothing at all, which is also an empty text, then a cell, a place
  * and a component that does nothing with its food, with its table. */
-constexpr std::uint32_t kRoomCell = 0x80, kRoomPlace = 0x90, kRoomNobody = 0xa0, kRoomTable = 0xa8, kRoom = kRoomTable + kGivesFood + 4;
+constexpr std::uint32_t kRoomCell = 0x80, kRoomPlace = 0x90, kRoomNobody = 0xa0, kRoomTable = 0xa8;
+/* Its name, a short text of the game's, for the pot its food plants (0x140481c): the game's own there says "lilypad". */
+constexpr std::uint32_t kRoomName = kRoomTable + kGivesFood + 4, kRoom = kRoomName + 24;
+constexpr char kPotName[] = "classic_flowerpot";
 constexpr int kRows = 5, kColumns = 9;
 constexpr int kHandLasts = 3;
 constexpr int kPadWait = 20, kChomperWait = 200;     /* frames: the chomper pulls, eats and swallows first */
 
-struct After { std::string become, brings; int peas = 0, health = 0, waits = 0, goes = 0, rushes = 0; bool now = false; };
+struct After { std::string become, brings; int peas = 0, health = 0, waits = 0, goes = 0, rushes = 0, tide = 0; bool now = false; };
 std::map<std::string, After> g_after;                /* by plant, without its "classic_" */
 std::vector<std::uint32_t> g_ended;                  /* plants whose food has ended since the last frame */
 std::uint32_t g_new = 0;
@@ -115,7 +130,13 @@ struct Fed { std::uint32_t plant; bool ours; };
 std::vector<Fed> g_fed;                              /* plants fed since the last frame, and whether we did it */
 std::map<std::uint32_t, std::vector<int>> g_mines;   /* the cells a fed potato mine has yet to fill */
 std::vector<std::uint32_t> g_throwing;               /* those that began in this frame */
-std::set<std::uint32_t> g_hypno;                     /* fed hypno-shrooms: their gargantuar is already here */
+struct Hypno { std::uint64_t itself; int row; float x; bool fed; };
+struct Summon { int row; float x; int frames; };
+std::map<std::uint32_t, Hypno> g_hypno;              /* our hypno-shrooms on the lawn: fed ones already brought their gargantuar */
+std::vector<Hypno> g_dancers;                        /* those eaten without food: their dancing zombie still has to come out */
+std::vector<Summon> g_summon;                        /* its backup dancers, each at its frame */
+int g_look = 0;                                      /* frames since our hypno-shrooms were last looked for */
+constexpr int kLookFrames = 12, kAround = 5, kRightmost = 860, kFirstBackup = 12;   /* frames between backups: a fifth of a second each */
 std::set<std::uint64_t> g_hard;                      /* the ones that already have their health for good */
 std::vector<std::uint32_t> g_bursting;               /* components about to burst, seen since the last frame */
 std::set<std::uint32_t> g_open;                      /* plants about to burst that still take their food */
@@ -123,7 +144,7 @@ int g_hand = 0;                                      /* frames since the plant f
 std::uint32_t g_room = 0, g_thrower = 0, g_asked = 0;
 std::vector<Waiting> g_waiting;
 std::uint32_t g_pad = 0, g_cell = 0, g_ref = 0;
-bool g_feeding = false;
+bool g_feeding = false, g_pot = false;               /* the pad being fed is the first game's pot, not PvZ 2's lily pad */
 
 const pvz2_elf_image_t *image() { return pvz2native::runtime::g_image; }
 std::uint32_t so() { return static_cast<std::uint32_t>(image()->so_base); }
@@ -218,8 +239,12 @@ void wait_for(int cell, int frames, bool pads) {
 bool room() {
     if (g_room != 0) return true;
     const std::uint8_t nothing[kRoom] = {};
+    std::uint8_t name[24] = {};
+    name[0] = (std::uint8_t)((sizeof(kPotName) - 1) << 1);
+    std::memcpy(name + 1, kPotName, sizeof(kPotName));
     const std::uint32_t at = call(kNewVa, kRoom), table = at + kRoomTable, does = so() + kNothingVa;
-    if (at != 0 && write(at, nothing, kRoom) && write(at + kRoomNobody, &table, 4) && write(table + kGivesFood, &does, 4)) g_room = at;
+    if (at != 0 && write(at, nothing, kRoom) && write(at + kRoomNobody, &table, 4) && write(table + kGivesFood, &does, 4)
+        && write(at + kRoomName, name, sizeof(name))) g_room = at;
     return g_room != 0;
 }
 
@@ -229,15 +254,15 @@ bool may_plant(std::uint32_t plant, int cell) {
     return planter != 0 && write(g_room + kRoomCell, at, sizeof(at)) && (pvz2native::call_guest_between_frames_n(so() + kMayPlantVa, args, 4) & 0xffu) != 0;
 }
 
-/* A zombie of the first game, on the plants' side, where the plant is. */
-void bring(const char *name, std::uint32_t plant, int row) {
+/* A zombie of the first game, on the plants' side, at x of this row. */
+std::uint32_t bring_in(const char *name, int row, float x) {
     const std::uint32_t board = word(word(so() + kAppVa) + kAppBoard), type = pvz2_first_boss_type_named(name);
     const std::uint32_t add[6] = {board, type, (std::uint32_t)row, (std::uint32_t)-5, 2, (std::uint32_t)-1};
-    const std::uint32_t zombie = type != 0 ? pvz2native::call_guest_between_frames_n(so() + kAddZombieVa, add, 6) : 0;
-    float place[3] = {}, x = 0;
-    const bool there = zombie != 0 && read(zombie + kThingX, place, sizeof(place)) && read(plant + kThingX, &x, 4);
+    const std::uint32_t zombie = type != 0 && g_room != 0 ? pvz2native::call_guest_between_frames_n(so() + kAddZombieVa, add, 6) : 0;
+    float place[3] = {};
+    const bool there = zombie != 0 && read(zombie + kThingX, place, sizeof(place));
     if (there) {
-        place[0] = x + 20;
+        place[0] = x;
         call(kSideVa, zombie, 1);
         call(kTeamVa, zombie, 1);
         write(g_room + kRoomPlace, place, sizeof(place));
@@ -247,7 +272,52 @@ void bring(const char *name, std::uint32_t plant, int row) {
             pvz2native::call_guest_between_frames_n(so() + kGiveVa, give, 6);
         }
     }
-    pvz2_event_log_printf("MODS", "first_food", "brings=%s row=%d x=%d done=%d", name, row, (int)x, there ? 1 : 0);
+    return there ? zombie : 0;
+}
+
+/* A zombie of the first game, on the plants' side, where the plant is. */
+void bring(const char *name, std::uint32_t plant, int row) {
+    float x = 0;
+    read(plant + kThingX, &x, 4);
+    const std::uint32_t zombie = bring_in(name, row, x + 20);
+    pvz2_event_log_printf("MODS", "first_food", "brings=%s row=%d x=%d done=%d", name, row, (int)x, zombie != 0 ? 1 : 0);
+}
+
+/* Our hypno-shrooms on the lawn, found as the game finds a plant behind a reference. */
+void look_at_hypnos() {
+    std::set<std::uint32_t> seen;
+    for (int cell = 0; cell < kRows * kColumns; ++cell) {
+        const std::uint32_t plants = plants_at(cell);
+        if (plants == 0) continue;
+        const std::uint32_t from = word(plants + kCellPlants), to = word(plants + kCellPlants + 4);
+        if (from == 0 || to < from || to - from > 64u) continue;
+        for (std::uint32_t ref = from; ref < to; ref += 8) {
+            const std::uint32_t plant = object_of(ref);
+            if (plant == 0 || kind_of(plant) != "hypnoshroom") continue;
+            seen.insert(plant);
+            if (g_hypno.count(plant) != 0) continue;
+            std::uint64_t itself = 0;
+            float x = 0;
+            if (read(plant + kItself, &itself, 8) && read(plant + kThingX, &x, 4)) g_hypno[plant] = Hypno{itself, cell / kColumns, x, false};
+        }
+    }
+    for (auto it = g_hypno.begin(); it != g_hypno.end();)
+        it = seen.count(it->first) == 0 ? g_hypno.erase(it) : std::next(it);
+}
+
+/* The dancing zombie and its backup dancers come out where the hypno-shroom was eaten. */
+void answer_the_hypno(const Hypno &h) {
+    const std::uint32_t dancer = bring_in("classic_dancer", h.row, h.x + 20);
+    static const int around[][2] = {{0, 110}, {-1, 30}, {1, 30}, {0, 210}, {-1, 130}, {1, 130}, {0, 320}, {-1, 230}, {1, 230}, {0, 430}};
+    int put = 0;
+    for (const auto &near : around) {
+        const int row = h.row + near[0];
+        if (put >= kAround) break;
+        if (row < 0 || row >= kRows || h.x + near[1] > kRightmost) continue;
+        g_summon.push_back(Summon{row, h.x + near[1], kFirstBackup * (put + 1)});
+        ++put;
+    }
+    pvz2_event_log_printf("MODS", "first_food", "dancer row=%d x=%d done=%d around=%d", h.row, (int)h.x, dancer != 0 ? 1 : 0, put);
 }
 
 /* The rest of the cells around a potato mine that has begun to throw. */
@@ -332,6 +402,31 @@ void toughen(std::uint32_t plant, const std::string &kind, int times, int row, i
     pvz2_event_log_printf("MODS", "first_food", "after plant=%s row=%d column=%d health=%d", kind.c_str(), row, column, (int)whole);
 }
 
+/* The sea-shroom's tide: the zombies of the water lane go back. */
+void tide_back(int how) {
+    const std::uint32_t board = word(word(so() + kAppVa) + kAppBoard);
+    std::uint32_t list[2] = {};
+    if (board == 0 || !room() || !read(board + kBoardZombies, list, sizeof(list)) || list[1] < list[0] || ((list[1] - list[0]) & 3u) != 0 || list[1] - list[0] > 4096u) return;
+    int moved = 0;
+    for (std::uint32_t at = list[0]; at < list[1]; at += 4) {
+        const std::uint32_t zombie = word(at);
+        float place[3] = {}, health = 0;
+        std::uint8_t mowed = 0;
+        if (zombie == 0 || !read(zombie + kThingX, place, sizeof(place)) || !read(zombie + kZombieHitpoints, &health, 4) || !(health > 0) || !read(zombie + kZombieMowed, &mowed, 1) || mowed != 0) continue;
+        const float dy = place[1] - kWaterY;
+        if (dy < -kWaterGap || dy > kWaterGap || place[0] < 90.f || place[0] >= kFarX) continue;
+        const std::uint32_t table = word(zombie), move = table == 0 ? 0 : word(table + kMoveSlot);
+        if (move < so() || !in_memory(move, 4)) continue;
+        place[0] += (float)how;
+        if (place[0] > kFarX) place[0] = kFarX;
+        if (!write(g_room + kRoomPlace, place, sizeof(place))) continue;
+        const std::uint32_t args[2] = {zombie, g_room + kRoomPlace};
+        pvz2native::call_guest_between_frames_n(move, args, 2);
+        ++moved;
+    }
+    pvz2_event_log_printf("MODS", "first_food", "tide=%d moved=%d", how, moved);
+}
+
 /* A plant has just been given Plant Food, by us or not: what it does, who else gets some, and when. */
 void fed(std::uint32_t plant, bool ours, std::vector<int> &done) {
     g_mines.erase(plant);                            /* another plant may have had its place in memory */
@@ -357,8 +452,15 @@ void fed(std::uint32_t plant, bool ours, std::vector<int> &done) {
         pvz2_event_log_printf("MODS", "first_food", "plant=potatomine row=%d column=%d free=%d", row, column, (int)cells.size());
     }
     const auto after = g_after.find(kind);
+    if (after != g_after.end() && after->second.tide > 0) tide_back(after->second.tide);
     if (after != g_after.end() && !after->second.brings.empty() && room()) {
-        if (kind == "hypnoshroom") g_hypno.insert(plant);
+        if (kind == "hypnoshroom") {                /* its gargantuar comes now, so the one who bites it brings nothing */
+            std::uint64_t itself = 0;
+            float x = 0;
+            read(plant + kItself, &itself, 8);
+            read(plant + kThingX, &x, 4);
+            g_hypno[plant] = Hypno{itself, row, x, true};
+        }
         bring(after->second.brings.c_str(), plant, row);
     }
     if (after != g_after.end() && after->second.now) {
@@ -400,6 +502,7 @@ void load() {
         if (what == "peas") a.peas = std::atoi(value.c_str());
         if (what == "health") a.health = std::atoi(value.c_str());
         if (what == "brings") a.brings = value;
+        if (what == "tide") a.tide = std::atoi(value.c_str());
         if (what == "now") a.now = value == "1";
         if (what == "rushes") a.rushes = std::atoi(value.c_str());
         if (what == "waits") {
@@ -461,7 +564,10 @@ extern "C" void pvz2_first_food_on_hook(int hook, unsigned value, unsigned sp) {
     std::uint32_t answer = value;
     if (hook == kFedPlant && g_fed.size() < 64) g_fed.push_back(Fed{value, g_feeding});
     if (hook == kEnded && g_ended.size() < 64) g_ended.push_back(value);
-    if (hook == kPad) g_pad = value;
+    if (hook == kPad) {
+        g_pad = value;
+        g_pot = false;
+    }
     if (hook == kThrower) g_thrower = value;
     if (hook == kThrown) {
         const auto it = g_mines.find(g_thrower);     /* gone by the time we throw the rest ourselves */
@@ -472,18 +578,32 @@ extern "C" void pvz2_first_food_on_hook(int hook, unsigned value, unsigned sp) {
             g_throwing.push_back(g_thrower);
         }
     }
-    if (hook == kBitten && g_hypno.erase(value) != 0) answer = g_room;
+    if (hook == kBitten) {
+        const auto it = g_hypno.find(value);
+        if (it != g_hypno.end()) {
+            std::uint64_t itself = 0;
+            const bool same = read(value + kItself, &itself, 8) && itself == it->second.itself;
+            if (g_room != 0) answer = g_room;        /* only hypnotised: PvZ 2's gargantuar of the food does not come */
+            if (same && !it->second.fed && g_dancers.size() < 8) g_dancers.push_back(it->second);
+            g_hypno.erase(it);
+        }
+    }
     if (hook == kGiven && g_room != 0 && g_open.count(word(value + 4)) != 0) answer = g_room + kRoomNobody;
     if (hook == kAsked) g_asked = value;
     if (hook == kTakes && !g_open.empty() && g_open.count(word(g_asked + 4)) != 0) answer = 1;
     if ((hook == kBurstA || hook == kBurstB) && g_bursting.size() < 64) g_bursting.push_back(value);
     if (hook == kInHand) g_hand = kHandLasts;
-    if (hook == kPadType && word(g_pad) == so() + kPlantTable) answer = g_pad + kPlantType;
+    if (hook == kPadType && word(g_pad) == so() + kPlantTable) {
+        answer = g_pad + kPlantType;
+        std::uint64_t theirs = 0, ours = 0;                  /* its own type against the lily pad the nutrient names */
+        g_pot = read(value, &theirs, 8) && read(g_pad + kPlantType, &ours, 8) && theirs != ours;
+    }
+    if (hook == kPadName && g_pot && g_room != 0) answer = g_room + kRoomName;
     write(sp - 4, &answer, 4);
 }
 
 extern "C" void pvz2_first_food_tick(void) {
-    if (g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_mines.empty() && g_hypno.empty() && g_hard.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
+    if (g_room == 0 && supported() && word(word(so() + kAppVa) + kAppBoard) != 0) room();   /* the pot's name, ready before its food */
     if (!supported() || word(word(so() + kAppVa) + kAppBoard) == 0) {
         g_fed.clear();
         g_waiting.clear();
@@ -492,14 +612,34 @@ extern "C" void pvz2_first_food_tick(void) {
         g_throwing.clear();
         g_mines.clear();
         g_hypno.clear();
+        g_dancers.clear();
+        g_summon.clear();
+        g_look = 0;
         g_hard.clear();
         g_bursting.clear();
         g_open.clear();
         g_hand = 0;
         return;
     }
-    if (g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
+    if (++g_look >= kLookFrames) {                   /* what eats a hypno-shroom may be any zombie: they are looked for before it does */
+        g_look = 0;
+        look_at_hypnos();
+    }
+    if (g_dancers.empty() && g_summon.empty() && g_fed.empty() && g_waiting.empty() && g_watched.empty() && g_ended.empty() && g_throwing.empty() && g_mines.empty() && g_hard.empty() && g_bursting.empty() && g_open.empty() && g_hand == 0) return;
     load();
+    std::vector<Hypno> dancers;
+    dancers.swap(g_dancers);
+    for (const Hypno &h : dancers) answer_the_hypno(h);
+    for (std::size_t i = 0; i < g_summon.size();) {
+        if (--g_summon[i].frames > 0) {
+            ++i;
+            continue;
+        }
+        const Summon s = g_summon[i];
+        g_summon.erase(g_summon.begin() + (std::ptrdiff_t)i);
+        const std::uint32_t zombie = bring_in("classic_backupdancer", s.row, s.x);
+        pvz2_event_log_printf("MODS", "first_food", "backup row=%d x=%d done=%d", s.row, (int)s.x, zombie != 0 ? 1 : 0);
+    }
     std::vector<std::uint32_t> over;
     over.swap(g_ended);
     for (std::uint32_t plant : over) {

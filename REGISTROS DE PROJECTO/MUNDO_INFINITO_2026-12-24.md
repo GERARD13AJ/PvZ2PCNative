@@ -70,3 +70,13 @@ CONSTRUIDO (motor M0.8.96, launcher 0.3.15; con el M0.8.95 la isla no salía en 
 - **Hacen falta las 11 llaves para entrar** (corrección del usuario; ya no vale con una). Los orígenes no tiene llave. En la isla, las 11 originales: oscuras hasta terminar cada mundo.
 - Premios: una planta de la tienda por ronda superada, de las más comunes a las más raras; sin plantas por ganar, monedas y gemas y más dificultad.
 - Cartel de madera al superar la ronda. Faltan las cinco plantas del 1 (van primero cuando existan).
+
+## Motor M0.9.4 — Los orígenes en la mezcla (2026-12-25), esperando la prueba del usuario
+
+- Hecho: lugar `origenes` (jardín de la piscina de Los orígenes, sus zombis y sus mezclas) en los datos que hace Los orígenes; 12 lugares en total; `can_come` admite lugares sin llave propia. Ver `IMPLEMENTATION_LOG.md` M0.9.4.
+- Falta todavía: las cinco plantas del 1 como primeros premios (no existen) y el resto de lo apuntado en los registros.
+- M0.9.5: las rondas de origenes usan las reglas de nuestra zona infinita (`modern_dangerroom2`): un carril de agua, música de la piscina del primer juego y plantas de Los orígenes disponibles.
+
+- M0.9.6 (arreglos): las rondas de origenes solo van sin música propia si la música del primer juego se pudo hacer (antes iban sin música propia siempre, y sin canción del 1 habrían quedado en silencio). Comprobado que el mundo infinito hecho solo (`--infinite`) sigue igual: 11 lugares, ninguna ronda, texto ni archivo de origenes (232 archivos, 62 dibujos, borrado después).
+
+- M0.9.8 (arreglo del selector): en el mundo infinito TODOS los lugares (Mares Piratas, los demas mundos y Los origenes) ofrecen todas las plantas de Los origenes, igual que las rondas de origenes. Antes `known_day()` en `g_visit` solo las daba con dias ganados de Los origenes en la partida o con el truco F8 sin llaves, asi que Mares Piratas y los demas lugares mostraban un catalogo reducido. Los niveles normales de PvZ 2 siguen igual. Explicado en `IMPLEMENTATION_LOG.md` M0.9.8.

@@ -108,6 +108,7 @@ constexpr std::uint32_t kLawnAppPtrVa = 0x2a34944, kAppBoard = 0x5c4, kBoardZomb
 /* The board's own state: 3 while plants are chosen, 5 while the level is played. */
 constexpr std::uint32_t kBoardState = 0x9c, kStateChoosing = 3, kStateLastPlaying = 6;
 constexpr std::uint32_t kPlantType = 0xe0, kPlantCell = 0x98;
+constexpr std::uint32_t kKillPlantVa = 0x1aefd14, kDeadPart = 0x60;
 constexpr int kRows = 5, kColumns = 9;
 constexpr std::uint32_t kZombieHitpoints = 0x100, kZombieMowed = 0x321;
 constexpr std::uint32_t kInfoAmount = 0x10, kInfoFlags = 0x18, kPastArmour = 1;
@@ -131,6 +132,9 @@ int g_forced_at = 0;
 int g_board_frames = 0;
 std::atomic<float> g_speed{1.0f};
 std::atomic<bool> g_kill_all{false};
+std::atomic<bool> g_remove_all_plants{false};
+std::atomic<bool> g_clear_map{false};
+std::uint32_t g_kill_buf = 0;
 float g_speed_set = 0.0f;           /* what we left in the clock, 0 if nothing */
 bool g_waves_held = false;
 std::atomic<bool> g_skip_request{false};
@@ -356,6 +360,8 @@ extern "C" void pvz2_level_tools_set_speed(float speed) {
     pvz2_event_log_printf("MODS", "speed", "x=%.2f", speed);
 }
 extern "C" void pvz2_level_tools_kill_all(void) { g_kill_all = true; }
+extern "C" void pvz2_level_tools_remove_all_plants(void) { g_remove_all_plants = true; }
+extern "C" void pvz2_level_tools_clear_map(void) { g_clear_map = true; }
 extern "C" void pvz2_level_tools_skip_level(void) { g_skip_request = true; }
 extern "C" void pvz2_level_tools_end_power(void) { g_end_power = true; }
 extern "C" int pvz2_level_tools_skip_state(void) { return g_skip; }
@@ -415,16 +421,72 @@ extern "C" void pvz2_level_tools_tick(void) {
         }
     }
     if (g_kill_all.exchange(false) && g_on_lawn) {
-        int killed = 0;
+        int killed = 0, found = 0, bosses = 0, mowed_n = 0, dead = 0;
         for (const std::uint32_t z : zombies(board)) {
+            ++found;
             const std::vector<std::uint32_t> now = zombies(board);
             std::uint8_t mowed = 0;
-            if (std::find(now.begin(), now.end(), z) == now.end() || !(f32(z + kZombieHitpoints) > 0.0f) || is_boss(z) ||
-                !read(z + kZombieMowed, &mowed, 1) || mowed != 0) continue;
+            if (std::find(now.begin(), now.end(), z) == now.end()) continue;
+            if (!(f32(z + kZombieHitpoints) > 0.0f)) { ++dead; continue; }
+            if (is_boss(z)) { ++bosses; continue; }
+            if (!read(z + kZombieMowed, &mowed, 1) || mowed != 0) { ++mowed_n; continue; }
             pvz2native::call_guest_between_frames(so() + kMowDownVa, z, 0);
             ++killed;
         }
-        pvz2_event_log_printf("MODS", "kill_all", "killed=%d", killed);
+        pvz2_event_log_printf("MODS", "kill_all", "found=%d killed=%d bosses=%d mowed=%d dead=%d", found, killed, bosses, mowed_n, dead);
+    }
+    if (g_remove_all_plants.exchange(false) && g_on_lawn) {
+        if (g_kill_buf == 0) g_kill_buf = pvz2native::call_guest_between_frames(so() + kNewVa, kDeadPart, 0);
+        const std::uint32_t planter = u32(so() + kPlanterVa);
+        int removed = 0;
+        if (g_kill_buf != 0 && planter != 0) {
+            std::uint32_t zero[kDeadPart / 4] = {};
+            for (int i = 0; i < kRows * kColumns; ++i) {
+                const int c = i % kColumns, r = i / kColumns;
+                const std::uint32_t at = cell(c, r);
+                if (at == 0) continue;
+                const std::uint32_t plant = pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at);
+                if (plant == 0) continue;
+                write(g_kill_buf, zero, kDeadPart);
+                const std::uint32_t args[2] = {plant, g_kill_buf};
+                pvz2native::call_guest_between_frames_n(so() + kKillPlantVa, args, 2);
+                ++removed;
+            }
+        }
+        pvz2_event_log_printf("MODS", "remove_all_plants", "removed=%d", removed);
+    }
+    if (g_clear_map.exchange(false) && g_on_lawn) {
+        if (g_kill_buf == 0) g_kill_buf = pvz2native::call_guest_between_frames(so() + kNewVa, kDeadPart, 0);
+        // zombies first
+        {
+            int killed = 0;
+            for (const std::uint32_t z : zombies(board)) {
+                const std::vector<std::uint32_t> now = zombies(board);
+                std::uint8_t mowed = 0;
+                if (std::find(now.begin(), now.end(), z) == now.end() || !(f32(z + kZombieHitpoints) > 0.0f) || is_boss(z) ||
+                    !read(z + kZombieMowed, &mowed, 1) || mowed != 0) continue;
+                pvz2native::call_guest_between_frames(so() + kMowDownVa, z, 0);
+                ++killed;
+            }
+        }
+        // then plants
+        const std::uint32_t planter = u32(so() + kPlanterVa);
+        int removed = 0;
+        if (g_kill_buf != 0 && planter != 0) {
+            std::uint32_t zero[kDeadPart / 4] = {};
+            for (int i = 0; i < kRows * kColumns; ++i) {
+                const int c = i % kColumns, r = i / kColumns;
+                const std::uint32_t at = cell(c, r);
+                if (at == 0) continue;
+                const std::uint32_t plant = pvz2native::call_guest_between_frames(so() + kCellPlantsVa, planter, at);
+                if (plant == 0) continue;
+                write(g_kill_buf, zero, kDeadPart);
+                const std::uint32_t args[2] = {plant, g_kill_buf};
+                pvz2native::call_guest_between_frames_n(so() + kKillPlantVa, args, 2);
+                ++removed;
+            }
+        }
+        pvz2_event_log_printf("MODS", "clear_map", "plants=%d", removed);
     }
     if (g_skip_request.exchange(false) && board != 0 && g_skip != PVZ2_SKIP_RUNNING) {
         g_skip = PVZ2_SKIP_RUNNING;

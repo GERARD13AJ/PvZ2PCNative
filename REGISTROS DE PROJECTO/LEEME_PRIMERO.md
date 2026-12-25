@@ -154,3 +154,14 @@ PROMPT_MAESTRO_CONTINUIDAD_PVZ2PC_2026-11-08.md.
 Es el prompt de continuidad e investigación más completo. Incluye el estado M0815/M0816, las direcciones y hashes conocidos, las reglas de integridad, el método de experimentos de máxima información, la división de carriles de trabajo, el protocolo para recibir archivos uno a uno y los criterios de aceptación del primer juego jugable.
 
 El prompt maestro prevalece sobre las notas breves antiguas cuando estas digan que falta el fingerprint 13.5.2 o que el lifecycle aún no se ejecuta. El estado actual sigue siendo NO JUGABLE.
+
+
+## Continuidad más reciente — 2026-12-25 (motor M0.9.8)
+
+Esta sección sustituye a todos los estados anteriores de este archivo. Las notas que dicen «NO JUGABLE», «falta el fingerprint 13.5.2» o «la sonda no pasa de los constructores» son historial de noviembre de 2026.
+
+- **Leer primero `CONTINUIDAD_ACTUAL_2026-12-25.md`** (en esta misma carpeta). Tiene el estado completo, lo pendiente, la receta de compilar/entregar y las rutas.
+- El juego ya arranca y se juega (13.5.2 y 8.8.1). El USUARIO juega y prueba; el agente compila y NO abre el juego.
+- Último motor entregado: M0.9.8, exe `5343e1aae031aa549d82347a8db51dffe38583f240d23337bec04f5caeff83e0`; datos de 295 archivos y 75 dibujos (6 `lawnstrings-*.rton` nuevos); copia SOLO en `D:/PVZ2PC/PROBAR_GRIETA` (VERSION.txt y LEEME.txt M0.9.8); la copia real `JUGAR` sigue en M0.9.7 sin tocar en esta misión. Launcher 0.3.15-alfa. Sin commit, sin push, sin release, sin publicar.
+- Espera la prueba del usuario: mundo infinito con rondas «Los orígenes - Ronda N» (piscina, un carril de agua, música PvZ1, zombis clásicos), seta marina con nutriente que empuja zombis del agua (registro `first_food tide=100 moved=N`) y que el mundo infinito hecho solo con PvZ 2 no muestre nada de Los orígenes.
+- Detalle de lo hecho: `IMPLEMENTATION_LOG.md` y `TEST_REPORT.md`, secciones M0.9.3 a M0.9.8. M0.9.8: selector del mundo infinito igual en Mares Piratas y demás lugares, ficha del Zombot clásico en 6 idiomas, aviso de Hz/tope de VSync y `--video-selftest`. Pendientes: `NUTRIENTES_ORIGENES_2026-12-24.md`, `MUNDO_INFINITO_2026-12-24.md`, `IDEAS_PARA_APROBAR_2026-12-23.md`, `FUNCIONES_DESEADAS.md`.

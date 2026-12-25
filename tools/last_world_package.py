@@ -30,7 +30,8 @@ SPARE = ["Free", "Sun", "Ice", "Nuts", "Greens", "Fruit", "Electricity", "Mushro
          "Summernights", "Valenbrainz", "Zcorp"]
 ZOMBIE_GROUP = {"classic": BIRTHDAY, "classic_flag": BIRTHDAY, "classic_cone": BIRTHDAY, "classic_bucket": BIRTHDAY, "classic_gargantuar": "PrizePinataExplosives",
                 "classic_door": "PrizePinataFire", "classic_football": "PrizePinataZomboss", "classic_newspaper": "PrizePinataPremiummint",
-                "classic_imp": "PrizePinataMushrooms", "classic_zomboss": "PrizePinataZcorp"}
+                "classic_imp": "PrizePinataMushrooms", "classic_zomboss": "PrizePinataZcorp", "classic_dancer": "PrizePinataEnchantmint",
+                "classic_backupdancer": "PrizePinataArmamint"}
 # Zombies of old online events: no level, arena or Penny's quest of 13.5.2 has them.
 OLD = {f"Zombie{group}Group": f"POPANIM_ZOMBIE_{pop}" for group, pop in {
     "HolidayImp": "ZOMBIE_HOLIDAY_IMP", "Halloween": "HALLOWEEN_ZOMBIE_BASIC", "HalloweenFlag": "HALLOWEEN_ZOMBIE_BASIC_FLAG", "HalloweenGargantuar": "HALLOWEEN_GARGANTUAR",
@@ -41,7 +42,9 @@ OLD = {f"Zombie{group}Group": f"POPANIM_ZOMBIE_{pop}" for group, pop in {
     "BigHeadNewspaper": "ZOMBIE_BIGHEAD_NEWSPAPER", "BigHeadSuperfan": "ZOMBIE_BIGHEAD_SUPERFAN", "BigHeadFlag": "ZOMBIE_BIGHEAD_FLAG",
     "BigHeadGargantuar": "ZOMBIE_BIGHEAD_GARGANTUAR", "BigHeadImp": "ZOMBIE_BIGHEAD_IMP", "BigHeadBasic": "ZOMBIE_BIGHEAD", "LNYSuperfanImp": "LNY_SUPERFAN_ZOMBIE",
     "LNYDragonWall": "LNY_WALL_ZOMBIE", "SportzballBasic": "ZOMBIE_SPORTZBALL_BUCKETHEAD", "SportzballBalloon": "ZOMBIE_SPORTZBALL_BALLOON"}.items()}
-_left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GROUP.values()] + list(OLD)
+# Old piñata groups of the power mints that no level, arena or quest of 13.5.2 has: the dancing zombie and its backups.
+EXTRA = ["PrizePinataEnchantmint", "PrizePinataArmamint"]
+_left = [f"PrizePinata{n}" for n in SPARE if f"PrizePinata{n}" not in ZOMBIE_GROUP.values()] + list(OLD) + EXTRA
 if len(_left) < len(C.PLANT):
     raise ValueError(f"{len(C.PLANT)} plants and only {len(_left)} free groups")
 PLANT_GROUP = dict(zip(C.PLANT, _left))
@@ -51,7 +54,7 @@ if len(FED_GROUP) < len(C.BETTER):
 if C.COB[0] not in _left[len(C.PLANT):]:
     raise ValueError("the cob has no group of its own")
 MAKE = {"classic_door": lambda pak: C.basic(pak, "door"), "classic_football": C.football, "classic_newspaper": C.newspaper, "classic_imp": C.imp,
-        "classic_gargantuar": C.gargantuar}
+        "classic_gargantuar": C.gargantuar, "classic_dancer": C.dancer, "classic_backupdancer": C.backup}
 PACKET = "IMAGE_UI_PACKETS_"
 
 
@@ -65,7 +68,7 @@ def pop_of(name: str) -> str:
 
 
 ODD = {"LawnOfDoom": "LAWN_OF_DOOM", "LunarNewYear": "LUNAR_NEW_YEAR", "Roman": "ROMAN_WORLD"}
-POPS = {f"PrizePinata{n}": f"POPANIM_EFFECTS_PRIZE_PINATA_{ODD.get(n, n.upper())}" for n in SPARE} | OLD
+POPS = {f"PrizePinata{n}": f"POPANIM_EFFECTS_PRIZE_PINATA_{ODD.get(n, n.upper())}" for n in SPARE} | OLD | {n: f"POPANIM_EFFECTS_PRIZE_PINATA_{n.removeprefix('PrizePinata').upper()}" for n in EXTRA}
 
 
 def install(pkg: Package, group: str, anims: dict[str, L.Anim]) -> None:

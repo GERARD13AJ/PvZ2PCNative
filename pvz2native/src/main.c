@@ -1010,6 +1010,7 @@ static void print_usage(const char *argv0) {
     printf("  --config <path>  use a specific config.ini (default: next to this executable)\n");
     printf("  --worldkeys-selftest <dir>  run the Keysplosion host self-test on a disposable dir\n");
     printf("  --controls-selftest       run the wheel/pointer host self-test and exit\n");
+    printf("  --video-selftest          run the frame limit host self-test and exit\n");
     printf("  --crash-dump-test <path>  write a controlled test minidump and exit\n");
     printf("  --help, -h       show this help\n");
     printf("\n");
@@ -1043,6 +1044,7 @@ static int parse_command_line(int argc, char **argv, char *config_path, size_t c
             continue;
         }
         if (strcmp(argv[i], "--controls-selftest") == 0) exit(pvz2_controls_selftest());
+        if (strcmp(argv[i], "--video-selftest") == 0) exit(pvz2_frame_limit_selftest());
         if (strcmp(argv[i], "--worldkeys-selftest") == 0) {
             if (g_worldkeys_selftest[0] != '\0' || i + 1 >= argc || argv[i + 1][0] == '\0') {
                 fprintf(stderr, "ERROR: --worldkeys-selftest requires one disposable directory.\n");
@@ -1169,7 +1171,7 @@ int main(int argc, char **argv) {
         pvz2_event_log_path(active_event_log_path, sizeof(active_event_log_path));
         pvz2_crash_set_event_log_path(active_event_log_path, pvz2_event_log_session_id());
 #endif
-        pvz2_event_log_identity("M0.9.0 (build m0900)", exe_path, NULL, cfg->so_path);
+        pvz2_event_log_identity("M0.9.9 (build m0909)", exe_path, NULL, cfg->so_path);
         if (log_mode == PVZ2_EVENT_LOG_DEEP)
             printf("log: event_log_mode=deep -- more events and arguments are recorded; "
                    "this can cost performance\n");

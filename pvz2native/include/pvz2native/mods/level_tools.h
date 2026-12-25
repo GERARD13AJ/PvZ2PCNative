@@ -32,6 +32,8 @@ float pvz2_level_tools_speed(void);
 void pvz2_level_tools_set_speed(float speed);
 
 void pvz2_level_tools_kill_all(void); /* the zombies on the lawn now, but no Zomboss */
+void pvz2_level_tools_remove_all_plants(void); /* every plant on the lawn, leaving zombies */
+void pvz2_level_tools_clear_map(void); /* plants and zombies on the lawn */
 
 /* Ends the finger power in use (lightning, ice, throwing...): an endless one has no other end. */
 void pvz2_level_tools_end_power(void);

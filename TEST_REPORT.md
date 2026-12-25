@@ -2169,3 +2169,89 @@ Hashes de binarios usados: Launcher 0.3.7 `d9c8a1e3fc13c4c464e2cabd5b689d2cc8b6d
 - From the user's own session with M0.8.99: constructors 6758.0 ms; the infinite chooser was given 210 plants of 210.
 
 - Launcher fix (recovery engine) rebuilt: 0.3.15 installer sha256 02cffeab0568e460053566e43b3d2753e31507bee2f3b3a7d0d5f2ca39db02b8 ; results in the release script: tests rc 0 246  PASS.
+
+## 2026-12-25 - M0.9.1 (game never opened; built, waiting for the user's test)
+
+- controls selftest PASS 24/0, worldkeys selftest PASS 21/0; ConstructorMundo.exe nuevo rc 0 (274 data files, 75 pictures, 10 zombies / 44 plants / 6 lawns in juego.obb, `--infinite` rc 0); ClassicCob 1800/1950 and ActionSplashDamage 1800/1950 in the world data; `songs.txt` maps Banana events to coblaunch.wav or silence; launcher tests ALL PASS rc 0; isolated install rc 0 (engine M0.9.1, ConstructorMundo sha256 6350808c5a31c130047c4359f4ba483d6338ecaedc7980e784ee2d40a383ae40).
+- Package 0.3.15-alfa: zip sha256 d2d6aecf221896f215a6d87511d831050e64ef8e3fd02b7f92a35bc317c34b7d (87860657 B), installer sha256 aa8e7f615872af50731294c92581101180b221fa76ff1cd0a16d8cfb9e5f6aa5 (227759242 B), engine M0.9.1. Delivered to PROBAR_GRIETA. Release v0.3.15-alfa is a DRAFT, unpublished. Not tested in the game.
+- Publication: release `v0.3.15-alfa` published as pre-release at 2026-12-25T00:04:53Z; tag `v0.3.15-alfa` at public commit `5ef0317`; Releases API lists it first with digest sha256:aa8e7f61…; download URL and the 3 new raw screenshots return HTTP 206; launcher tests with `PVZ2_TEST_INSTALLER=Instalar_PvZ2PCNative_0.3.15-alfa.exe` ALL PASS rc 0 (251 PASS). Real user installation not updated yet (launcher and game still open). Still NOT TESTED in the game by the user.
+- Real user installation updated on 2026-12-25 01:16: installer --instalar-en rc 0; engine M0.9.1, launcher 0.3.15-alfa, z.dll and ConstructorMundo hashes match the package. New world data copied: 448 files hash-equal to the verified build, plus 3 Mummy Memory levels kept (451 files); juego.obb unchanged (sha256 eb05b23…). Game not opened by the agent; waiting for the user's test (maceta, Mazorca Canon).
+
+## 2026-12-25 - M0.9.2 (game never opened; built, waiting for the user's test)
+
+- Hypno-shroom of Los orígenes: the fed Zombistein is now `classic_gargantuar_friend` (EatDPS 1500, its smash damage) so it bites zombies to death; without food the bitten plant brings a `classic_dancer` and 5 `classic_backupdancer` around it, one each 12 frames; the biter is still hypnotised. NOT TESTED in the game.
+- controls selftest PASS 24/0; worldkeys selftest PASS 21/0; full world build rc 0: 274 data files, 75 pictures, 12 zombies / 44 plants / 6 lawns in juego.obb (sha256 8847914a…); `zombietypes.rton` sha256 2305180a… equal in build, PROBAR_GRIETA and real install; launcher tests ALL PASS rc 0 (`dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release`).
+- Engine M0.9.2 (build m0902) sha256 3dcb8087b8e763052c4636199f8738c6a2fc5f30412e74dc473943775908a82d, z.dll c8ca2ba0b43eff89a4bb0886d31266415633ed55d48f69b0c2d1ead6f7c8bf6b. Delivered to PROBAR_GRIETA (engine, z.dll, VERSION/LEEME, mod_hotpackage, origenes.obb). Real install updated with the game and launcher closed; backup `DESARROLLO\Backups\mod_hotpackage_real_pre_m0902_20261225`; 451 files (448 + egypt7/16/23).
+- Not published: no commit, no release; launcher stays 0.3.15-alfa.
+
+## 2026-12-25 - M0.9.3 (game never opened; built, waiting for the user's test)
+
+- Almanac of Los orígenes: `DefaultGameProps.ZombieAlmanacOrder` gets the 12 `CAST` zombie types (224 names, no duplicates, no `classic_gargantuar_friend`); `plantalmanacdata.rton` gets 44 `classic_*` cards copied from their PvZ 2 like (`LIKE`), marigold from lilypad without Family (264 cards); `kTypeHidden` hook hides classic plants only inside other worlds' levels (board != 0); strings ZOMBIE_CLASSIC*/CLASSIC_* already present. NOT TESTED in the game.
+- controls selftest PASS 24/0; worldkeys selftest PASS 21/0; full world build rc 0: 275 data files, 75 pictures, 12 zombies / 44 plants / 6 lawns in juego.obb (sha256 8847914a…, unchanged); launcher tests ALL PASS rc 0.
+- Engine M0.9.3 (build m0903) sha256 2af8a8082dea5279c537a22aa891e9a9b8595f473050d758a680c4f155ca5ef7, z.dll c8ca2ba0b43eff89a4bb0886d31266415633ed55d48f69b0c2d1ead6f7c8bf6b; propertysheets.rton sha256 2fb6bffe1169970ea4d1a0cecb3e27b872ce4cd9d6b506db2c29ac46f2d1eee1, plantalmanacdata.rton sha256 37c58fe9e577ec7b94f8a8d144518d99c2d6abb08b518eacae5a447abe689930. Delivered to PROBAR_GRIETA; real install updated with the game and launcher closed (452 files = 449 + egypt7/16/23; backup `DESARROLLO\Backups\mod_hotpackage_real_pre_m0903_20261225`).
+- Not published: no commit, no release; launcher stays 0.3.15-alfa.
+## 2026-12-25 — M0.9.4: Los orígenes en la mezcla del mundo infinito
+
+- Cambio: lugar nuevo `origenes` en el mundo infinito cuando los datos son los de Los orígenes (20 niveles `levels/infinite/origenes_<s>_<m>` desde su zona infinita de piscina, con sus 8 zombis y las mezclas de los otros lugares); `can_come` admite lugares sin llave propia; `--infinite` sola no cambia.
+- Motor: compila (sha256 exe `9ea61a7bad3cd9709f26f88069f343e0885fd4da86d062ce8bd4b11ba6a6eb47`); `--controls-selftest`: PASS 24/0; `--worldkeys-selftest`: PASS 21/0.
+- Datos: build completo rc 0 (295 archivos, 75 dibujos); diferencia con M0.9.3: +20 niveles, 6 lawnstrings y `textures/infinite.txt`; `infinite.txt` con 12 lugares, 42 guest, 147 prize, 11 key; textos `DANGER_ROOM_INFINITE_ORIGENES_1..5_LEVEL_NAME` en es/en/fr/de/it/pt; `--infinite` sola rc 0 con 11 lugares y sin origenes.
+- Launcher: `dotnet run … Pvz2Pc.Launcher.Tests` ALL PASS rc 0.
+- Entregado a PROBAR_GRIETA e instalado en la copia real (juego y launcher cerrados); respaldo de los 7 archivos sustituidos del mod_hotpackage real. No se abrió el juego: pendiente de la prueba del usuario.
+## 2026-12-25 — M0.9.5: marea de la seta marina; reglas de las rondas de Los orígenes del infinito
+
+- Motor: `tide_back` en `first_food.cpp` (orden `tide <n>`); compila (sha256 exe `49c29031cab01574d8da17067c8a0d862bcf3d1c06af1dab547fa604294f2522`); `--controls-selftest` PASS 24/0; `--worldkeys-selftest` PASS 21/0.
+- Datos: build completo rc 0 (295 archivos, 75 dibujos); frente a M0.9.4: 28 cambiados (6 lawnstrings, 20 niveles origenes, food.txt, infinite.txt), 0 nuevos, 0 borrados; `classic_seashroom tide 100`; `place origenes 5 4 modern_dangerroom2`; `LoadDefaultMusic=False` en origenes; texto de la seta marina en 6 idiomas.
+- Launcher: pruebas ALL PASS rc 0.
+- Entregado a PROBAR_GRIETA e instalado en la copia real (cerrada); copia del motor M0.9.4 y de los 28 archivos sustituidos guardada. No se abrió el juego: pendiente de la prueba del usuario.
+## 2026-12-25 — M0.9.6: arreglos de música de origenes en el infinito y del margen de la marea
+
+- Motor: compila (sha256 exe `55cd779d0ce9444e048da6e3b6ca2dad09e322328f3d392e9fcb9907a252f57e`); `--controls-selftest` PASS 24/0; `--worldkeys-selftest` PASS 21/0.
+- Datos: build completo rc 0 (295 archivos); 0 archivos cambiados frente a M0.9.5; `origenes_2_1` con `LoadDefaultMusic=False` solo cuando la música existe.
+- Launcher: pruebas ALL PASS rc 0. `py_compile` ok.
+- Entregado a PROBAR_GRIETA e instalado en la copia real; copia del motor M0.9.5 guardada. No se abrió el juego: pendiente de la prueba del usuario.
+
+- Extra M0.9.6: mundo infinito hecho solo (`--infinite`) rc 0: 11 `place`, 0 origenes en `infinite.txt`, 0 niveles de origenes, ningun texto ORIGENES (232 archivos, 62 dibujos). Carpeta temporal borrada. Revision a mano de `first_food.cpp` (marea, hipnoseta, maceta, papapum, fin del nutriente): sin mas bugs a la vista.
+## 2026-12-25 — M0.9.7: arreglo de 2 pruebas rotas de la interfaz F8 (WORLD KEYS y GAMEPLAY)
+
+- `python -m pytest tools/tests -q`: antes 2 fallidas y 103 pasadas (mas 14 subtests). Fallos: `test_sandbox_f8_wiring.py::...::test_world_keys_page_uses_the_real_module` (pedia `pvz2_worldkeys_open_world(worlds[i].id)` y «ABRIR (1 LLAVE)») y `::test_unverified_gameplay_is_labeled_not_faked` (pedia «no se simula»). Eran pruebas viejas: la pagina WORLD KEYS es de solo lectura (las llaves se gastan en el mapa del juego) y los trucos de GAMEPLAY ya son reales.
+- Corregidas las dos pruebas y el comentario de cabecera de WORLD KEYS en `sandbox_toolkit.cpp` (solo comentario). `python -m pytest tools/tests/test_sandbox_f8_wiring.py -q` -> 12 passed.
+- Motor M0.9.7 compila (sha256 exe `1e15d48d1166146c6f3defa014edd30a4513e8d997b3711cdba808d125ace9b2`); `--controls-selftest` PASS 24/0; `--worldkeys-selftest` PASS 21/0. Datos sin cambios frente a M0.9.6. Entregado a PROBAR_GRIETA e instalado en la copia real (copia del motor M0.9.6 guardada). No se abrio el juego: pendiente de la prueba del usuario.
+
+## 2026-12-25 — M0.9.8: selector del mundo infinito, ficha del Zombot, aviso de refresco
+
+- Comandos y resultados reales (juego nunca abierto por el agente):
+  - `cmake --build build-win64 --config Release --target pvz2native` -> rc 0; exe sha256 `5343e1aae031aa549d82347a8db51dffe38583f240d23337bec04f5caeff83e0`, 9.449.984 bytes.
+  - `pvz2native.exe --video-selftest` -> 8/8 PASS rc 0 (nuevo).
+  - `pvz2native.exe --controls-selftest` -> 24 checks, 0 failures rc 0.
+  - `pvz2native.exe --worldkeys-selftest <carpeta temporal>` -> 21 checks, 0 failures rc 0.
+  - `python -m pytest tools/tests -q` -> **112 passed, 14 subtests passed** en 82.53 s rc 0 (antes 105 + 14; +7 pruebas en `tools/tests/test_last_world_helpers.py`: musica/silencio de origenes, orden y textos de los 12 zombis en 6 idiomas, constantes de marea contra `pool.txt`, catalogo de invitadas del mundo infinito).
+  - `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` -> ALL PASS rc 0 (linea base, launcher sin cambios).
+- Datos: build completo a carpeta temporal rc 0 (295 archivos, 75 dibujos, 8 canciones para 33 niveles); comparado con `PROBAR_GRIETA/mod_hotpackage`: 469 archivos, 0 nuevos, 0 borrados, solo 6 cambiados (`lawnstrings-*.rton`). Validacion de los nuevos: 6 idiomas x 12 zombis x (nombre, descripcion, cabecera) = 0 faltantes; `ZombieAlmanacOrder` 224 unicos; 264 fichas de planta (44 `classic_*`); `classic_seashroom tide 100`; `pool.txt` carril 2 en `modern_dangerroom2` y `twister15..26`; `infinite.txt` 42 `guest` y `place origenes 5 4 modern_dangerroom2`.
+- Entregado solo en `PROBAR_GRIETA` (nada en `JUGAR`): exe `5343e1aa…`, `pvz2native.M0.9.7.exe` guardado, 6 lawnstrings nuevos, VERSION/LEEME M0.9.8, configs `fps_limit = 144`. Backups de los 6 lawnstrings anteriores en `DESARROLLO/Backups/mod_hotpackage_pre_m0908_20261226`.
+- NO probado jugando: el agente no abre el juego. Queda para el usuario: selector en una ronda de Mares Piratas del mundo infinito, ficha del Zombot en el almanaque, aviso de Hz en el registro, y todo lo de M0.9.2-M0.9.7 (hipnoseta, marea, musica).
+
+
+## 2026-12-26 — M0.9.9: nutriente del cactus (datos)
+
+- Comandos y resultados reales (el agente no abrio el juego):
+  - `cmake --build build-win64 --config Release --target pvz2native` -> rc 0; `pvz2native.exe` 9.449.984 bytes, sha256 `e677f48b204e124e09325205993c119931fd0df53500dc163f17370bf9157d77` (solo cambio `main.c`: identidad M0.9.9 build m0909).
+  - `pvz2native.exe --video-selftest` -> 8/8 PASS rc 0.
+  - `pvz2native.exe --controls-selftest` -> 24 checks, 0 failures rc 0.
+  - `pvz2native.exe --worldkeys-selftest <carpeta temporal>` -> 21 checks, 0 failures rc 0.
+  - `python -m pytest tools/tests -q` -> **113 passed, 14 subtests passed** en 80,68 s rc 0 (antes 112 + 14; nueva `CactusNutrientTests` en `tools/tests/test_last_world_helpers.py`; solo ese archivo: 8 passed en 0,37 s).
+  - `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` -> ALL PASS rc 0 (launcher sin cambios).
+- Datos: `tools/build_last_world.py` (backup `DESARROLLO/Backups/build_last_world_pre_m0909_20261226.py`) anade `FED["cactus"]`. Mundo completo en carpeta temporal `D:/PVZ2PC/DESARROLLO/_m0909_world` rc 0: 295 archivos de datos, 75 dibujos, 8 canciones para 33 niveles. Frente a `PROBAR_GRIETA/mod_hotpackage`: 469 archivos, 0 nuevos, 0 borrados, 4 cambiados (`plantlevels.rton`, `plantproperties.rton`, `planttypes.rton`, `textures/food.txt`). Verificado en los RTON generados: `ClassicCactusFedDefault` con `Actions` normal (0,4/0,4), nutriente (0,4/0,4), globos (0,24/0,3), `SpikeCooldown` 0,2 y `PFSpikeCooldown` 0,2; `classic_cactus_fed` con `ActionDamageNormal` 45-180, `ActionXVelocity` 499,5-1099,5, `Cactus_SpikeDamage` 20-80, `Cactus_BonusDamage` 90-360, `Cactus_PFSpikeDamage` 80-320; `food.txt` con `classic_cactus become classic_cactus_fed`.
+- Entregado solo en `PROBAR_GRIETA` (nada en `JUGAR`): exe `e677f48b…` y copia del anterior `pvz2native.M0.9.8.exe`; 4 archivos de datos sustituidos (copia de los 4 anteriores en `DESARROLLO/Backups/mod_hotpackage_pre_m0909_20261226`); `VERSION.txt` M0.9.9 (build m0909); `LEEME.txt` M0.9.9; configs `fps_limit = 144` sin cambio.
+- NO probado jugando: queda para el usuario dar nutriente a un cactus en Los origenes y ver que dispara mucho mas rapido, que pincha globos y zombis cercanos, y que conserva la mejora al acabar el nutriente. No se pudo medir si el estiramiento visual acompana a los disparos.
+
+
+## 2026-12-26 (continuación) — corrección del nutriente de la seta solar (datos)
+
+- `tools/build_last_world.py` línea 140: `sunshroom` `PlantFoodSunCount` 6 -> 18 (450 soles abonados, antes 150).
+- `python -m pytest tools/tests -q` -> **113 passed, 14 subtests passed** en 80,83 s rc 0 (sin cambio de número de pruebas; el cambio es de datos).
+- `cmake --build build-win64 --config Release --target pvz2native` -> rc 0 (motor sin cambios; exe sha256 `e677f48b204e124e09325205993c119931fd0df53500dc163f17370bf9157d77`).
+- `pvz2native.exe --video-selftest` -> 8/8 PASS rc 0.
+- `pvz2native.exe --controls-selftest` -> 24 checks, 0 failures rc 0.
+- `pvz2native.exe --worldkeys-selftest <carpeta temporal>` -> 21 checks, 0 failures rc 0.
+- `dotnet run --project Launcher/Pvz2Pc.Launcher.Tests/Pvz2Pc.Launcher.Tests.csproj -c Release` -> ALL PASS rc 0.
+- NO probado jugando: queda para el usuario dar abono a una seta solar y comprobar que suelta ~450 soles.

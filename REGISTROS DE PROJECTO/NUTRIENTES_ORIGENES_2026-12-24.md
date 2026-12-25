@@ -22,7 +22,7 @@ animación nueva. **?** = por decidir.
 | Seta desesporada | Crece como una humoseta, pero con sus propios disparos (no atraviesan) | Se queda con el alcance de una humoseta (4 casillas), el doble de daño y de vida, y ya no caduca: CONSTRUIDO (M0.8.93), por probar. En el 2, dar nutriente a una anima a todas las del jardín, así que mejoran todas. DIBUJO: que crezca |
 | Seta solar | Crece al instante y suelta un montón de sol muy seguido | DATOS: 450 |
 | Humoseta | Un solo disparo a toda la línea que quita el 75 % de un Zombistein | DATOS: 2250 de 3000 |
-| Hipnoseta | Al ponerlo, un solo Zombistein hipnotizado (confirmado). Después, cuando se la comen, un zombi bailón de los nuestros | El Zombistein: CONSTRUIDO (M0.8.92), por probar. El bailón no existe todavía en nuestro mundo; mientras, quien la muerda queda hipnotizado, como sin nutriente |
+| Hipnoseta | Al ponerlo, un solo Zombistein hipnotizado (confirmado). Después, cuando se la comen, un zombi bailón de los nuestros | El Zombistein: CONSTRUIDO (M0.8.92); arreglado en M0.9.2 (come zombis a 1500/s), por probar. El bailón y 5 zombis extra alrededor: CONSTRUIDO (M0.9.2), por probar. Quien la muerde queda hipnotizado |
 | Seta miedica | Ráfaga un rato, sin miedo | DATOS: 90 disparos en 5 s |
 | Seta congelada y petaseta | SÍ llevan (confirmado) y son las más bestias. Petaseta, todo el jardín; congelada, todo helado mucho más rato y con daño. Se les da mientras se hinchan (ver abajo, punto 4) | CONSTRUIDO, por probar |
 | Apisonaflor | Aplasta alrededor 5 veces, una por segundo | Cinco zombis seguidos (antes dos), al ritmo del juego: CONSTRUIDO (M0.8.93), por probar |
@@ -31,8 +31,8 @@ animación nueva. **?** = por decidir.
 | Zampalga | Se zambulle y sale un zombi acuático fuerte hipnotizado | Hunde de 5 a 8 (antes de 3 a 5) y sale un caracubo hipnotizado, el más fuerte de los que saben nadar: CONSTRUIDO (M0.8.93), por probar |
 | Pinchohierba | Como en el 2, aguanta más y les tira conos, cubos y demás | Doble de daño y más rato: DATOS. Se queda con 4 veces la vida y la mitad más de daño: CONSTRUIDO, por probar. Tirar conos y cubos: MOTOR |
 | Plantorcha | Como en el 2, pero al blanco vivo; el tronco se quema un poco y queda durísimo, tipo obsidiana | Seis veces la vida para siempre, y el fuego que ya deja el 2 (guisantes de 60): CONSTRUIDO (M0.8.93), por probar. DIBUJO: el blanco vivo y la obsidiana |
-| Seta marina | Lo piensa el agente. Propuesta: marea que empuja a los zombis del agua y luego dispara más lejos para siempre | Ráfaga doble que cruza el agua; se queda con el doble de alcance, la mitad más de daño y sin caducar: CONSTRUIDO (M0.8.93), por probar. La marea: MOTOR |
-| Cactus | Ráfaga; se estira y se encoge muy deprisa para pinchar globos, zombis lejanos y los que tiene encima | Más rato y pincho doble: DATOS. Resto: MOTOR |
+| Seta marina | Lo piensa el agente. Propuesta: marea que empuja a los zombis del agua y luego dispara más lejos para siempre | Ráfaga doble que cruza el agua; se queda con el doble de alcance, la mitad más de daño y sin caducar: CONSTRUIDO (M0.8.93), por probar. La marea: CONSTRUIDA (M0.9.5), por probar |
+| Cactus | Ráfaga; se estira y se encoge muy deprisa para pinchar globos, zombis lejanos y los que tiene encima | Más rato y pincho doble: DATOS. Resto: CONSTRUIDO con datos en M0.9.9 (disparos y globos 5 veces más rápidos, pinchos cercanos 0,2 s y x2, daño normal y velocidad x1,5; `FED["cactus"]`), por probar. Que el estiramiento visual acompañe: por ver al probar |
 | Trebolador | Como el poder que lanza zombis por los aires, pero al instante. Actúa al plantarlo: ver si se puede | MOTOR |
 | Bipetidora | Más rápido; la cabeza de atrás el doble y con bola gigante de vez en cuando; al acabar, dos bolas gigantes | Velocidad: DATOS. Bolas: MOTOR |
 | Frustrella | Cae del cielo un meteorito de estrellas y estalla en un montón de estrellas (idea de PvZ Fusion) | MOTOR |
@@ -93,3 +93,29 @@ La espadaña y la melancoseta el usuario las recordaba con otro nombre; no se ha
 - El usuario vio la hoja (24-12): el fuego de la plantorcha «parece de hielo», lo quiere blanco vivo, «como una estrella de neutrones»; y la seta, más grande. Hecho: blanco incandescente con
   borde dorado y resplandor, y la seta 1,8 veces la normal.
 - La nuez alta no cambia de dibujo, solo de vida.
+
+
+## Pinchorroca: investigación de «devolver golpes» (2026-12-26, sin implementar todavía)
+
+- Punto de daño a planta: `Plant::TakeDamage` en `0x1aef584` (ya enganchado en `level_tools.cpp`, hook 4; recibe r0 = planta y r1 = puntero a `DamageInfo`).
+- `Plant::TakeDamage` pasa el `DamageInfo` al método virtual del componente de la planta (`[vtable+0x14c]`, `r0` = búfer de salida, `r1` = componente, `r2` = `DamageInfo`; `0x1aef6cc`..`0x1aef6e0`).
+  El componente de la hipnoseta (`0x150847c`) lee del `DamageInfo`:
+  - `+0x0c`: puntero al zombi que ataca (0 = sin zombi);
+  - `+0x10`: cantidad (float);
+  - `+0x18`: flags (palabra); bit 1 = pasa la coraza;
+  - `+0x1a`: byte de flags (bits 0 y 2);
+  - el estado de la planta hipnotizada está en `[planta+0x7c]` (valor 5); el hook `kBitten` (`0x15085b8`) ve en r0 la planta cargada en `0x15085b4`.
+- Punto de daño a zombi: `Zombie::TakeDamage` en `0x106fb44` (10 llamadas BL: `0xe54510`, `0xf11420`, `0xf24528`, `0xf35f90`, `0xf37840`, `0xf59ea4`, `0xf64078`, `0xff0e48`, `0xff8d08`, `0xffc4c0`).
+  Todos sus llamadores construyen o copian un `DamageInfo` con el constructor de copia `0xa9f704(destino, origen)`.
+- El `DamageInfo` no es una estructura plana: sus primeros 12 bytes se copian con lógica de variante/cadena pequeña y desde `+0x2c` tiene listas/vectores; el constructor de copia `0xa9f704` reserva memoria. Por eso no se puede fabricar a mano sin riesgo de corrupción o caída.
+- Diseño seguro pendiente: capturar (planta, `DamageInfo`) desde el hook 4 de `level_tools` y avisar a `first_food`; guardar atacante (`+0xc`) y cantidad (`+0x10`) en una cola; entre fotogramas, crear un `DamageInfo` válido con el propio juego y llamar a `Zombie::TakeDamage(atacante, info)` una sola vez por golpe. Evitar recursión, doble daño con el daño de contacto de la pinchorroca y valores raros en jefes/gargantuares. Antes hay que localizar cómo construye el `DamageInfo` el código que muerde una planta (quién llama a `Plant::TakeDamage` por la tabla virtual) y confirmar que `+0x0c` es siempre el zombi que muerde.
+- No se ha tocado código para Pinchorroca: sin prueba de juego no se deja una versión a medias. El aguante (10× vida) y el daño (1,5×) siguen como en M0.9.8.
+
+
+### Pinchorroca: avance de investigaci�n (2026-12-26, contin�a)
+
+- `Plant::TakeDamage` (0x1aef584) es un m�todo virtual: su �nico puntero en la tabla de funciones virtuales est� en 0x2975ba8 (vtable del componente de planta). Se llama por despacho de vtable, no por BL directo; por eso no hay llamadores directos que se puedan seguir con xref de c�digo.
+- Confirmado en la tabla: `+0x0c` del `DamageInfo` es el puntero al zombi que ataca (0 = sin zombi); `+0x10` la cantidad (float); `+0x18` flags (bit 1 = pasa la coraza); `+0x1a` byte de flags.
+- `Zombie::TakeDamage` (0x106fb44) copia el `DamageInfo` al entrar con el constructor de copia 0xa9f704(destino, origen) en 0x106fc18; por eso fabricar uno a mano sigue siendo inseguro.
+- Siguiente paso concreto: enganchar el hook 4 de `level_tools` (ya existente, r0=planta, r1=DamageInfo) para las plantas cuyo tipo sea `classic_spikerock`/`spikerock`, guardar atacante (`+0x0c`) y cantidad (`+0x10`) en una cola propia de `first_food`, y entre fotogramas llamar a 0x106fb44(atacante, copia profunda). La copia profunda debe hacerse con 0xa9f704 sobre memoria de invitado obtenida del asignador del juego, no con memcpy, para no compartir los vectores internos.
+- Sin implementaci�n todav�a: no se ha tocado c�digo del motor. El aguante (10� vida) y el da�o (1,5�) siguen como en M0.9.8/M0.9.9.

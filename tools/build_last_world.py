@@ -69,6 +69,8 @@ CAST = {  # new zombie: (PvZ 2 type it behaves like, changes to its properties, 
                                                "EnragedDamageScale": 1, "EnragedSpeedScale": 3}, None),
     "classic_imp": ("tutorial_imp", {}, None),
     "classic_gargantuar": ("tutorial_gargantuar", {"ImpType": "classic_imp", "Hitpoints": 3000}, None),
+    "classic_dancer": ("tutorial", {"Hitpoints": 500, "Speed": 0.3}, words.DANCER),
+    "classic_backupdancer": ("tutorial", {"Hitpoints": 270, "Speed": 0.3}, words.BACKUPDANCER),
     "classic_zomboss": ("zombossmech_modern_future", {}, words.ZOMBOT),
 }
 # What the last boss does, in its three stages: the PvZ 2 robot's own actions, but it calls the first game's zombies.
@@ -103,10 +105,12 @@ PROJECTILES = {"ClassicMegaMelon": ("MegaMelonDefault", {"BaseDamage": 260, "Spl
                                     "ImpactPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_HIT", "ImpactPAMAnimationToPlay": ["animation"]}),
                "ClassicTailSpikeFood": ("HomingThistlePlantfood", {"AttachedPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_PLANTFOOD", "AttachedPAMOffset": {"x": -116.5, "y": -100},
                                         "ImpactPAM": "POPANIM_EFFECTS_CACTUS_PROJECTILE_HIT", "ImpactPAMAnimationToPlay": ["animation"], "MaxRotationsPerSecond": 0.0}),
-               "ClassicCob": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"]}),
+               # The first game's cob: 1800 of damage in three by three (PvZ 2's banana stands 1200).
+               "ClassicCob": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"],
+                                               "SplashDamage": 1800, "SplashRadius": 1.0}),
                # The cob cannon's once it has been fed: its 150 more come from its sheet of levels.
                "ClassicCobFed": ("BananaDefault", {"AttachedPAM": COB[1], "ImpactPAM": "POPANIM_EFFECTS_CHERRYBOMB_EXPLOSION_TOP", "ImpactPAMAnimationToPlay": ["explosion"],
-                                                   "SplashDamage": 1350, "SplashRadius": 1.7})}
+                                                   "SplashDamage": 1950, "SplashRadius": 1.7})}
 # Blows of our own, one for each strength of the one they start from: (its name, how many, what changes).
 # The gloom-shroom's Plant Food: half the lawn, five blows in five seconds, and the ground shakes.
 POWERS = {"ClassicGloomFoodLvl": ("GloomVinePFDamageLvl", 6, {"RadiusInGridSquareWidths": 4.5, "PopAnimScaleX": 2.8, "PopAnimScaleY": 2.8, "ShakeBoard": {"mX": 3, "mY": 4}}),
@@ -133,7 +137,7 @@ RULES = {
     "marigold": {"Cost": 50, "PacketCooldown": 30.0, "PlantFoodCoinsToSpawn": 12},
     # Plant Food as the user wants it (REGISTROS DE PROJECTO/NUTRIENTES_ORIGENES_2026-12-24.md): what the game's own numbers can do.
     # Suns come in fifties (the shroom's, in seventy-fives): 300, 350 and 450; PvZ 2 stops at 250.
-    "sunflower": {"PlantFoodSunCount": 6}, "twinsunflower": {"PlantFoodSunCount": 7}, "sunshroom": {"PlantFoodSunCount": 6},
+    "sunflower": {"PlantFoodSunCount": 6}, "twinsunflower": {"PlantFoodSunCount": 7}, "sunshroom": {"PlantFoodSunCount": 18},
     "repeater": {"PlantFoodDurationSeconds": 20.0, "PlantFoodProjectileCount": 320},           # 16 a second
     "splitpea": {"PlantFoodDurationSeconds": 3.0, "PlantFoodForwardProjectileCount": 100, "PlantFoodBackwardProjectileCount": 200},
     "threepeater": {"PlantFoodDurationSeconds": 4.0}, "scaredyshroom": {"PlantFoodDurationSeconds": 5.0, "PlantFoodProjectileCount": 90},
@@ -170,7 +174,7 @@ SHEETS = {
     "seashroom": ("seashroom", {"SeaShroom_PFProjectileRange": lambda v: [9] * len(v), "SeaShroom_PFProjectileCount": TIMES(2)}),
     "wallnut": ("wallnut", {"WallnutShield": shield("12000", "16000", "20000")}), "tallnut": ("tallnut", {"TallnutShield": shield("", "16000", "20000", "24000", "28000")}),
     "pumpkin": ("pumpkin", {"PumpkinShield": shield("16000", "24000", "28000")}),
-    "gatlingpea": ("megagatling", {}), "cattail": ("homingthistle", {}), "cobcannon": ("banana", {}),
+    "gatlingpea": ("megagatling", {}), "cattail": ("homingthistle", {}), "cobcannon": ("banana", {"ActionSplashDamage": [1800] * 10}),
     "gloomshroom": ("gloomvine", {"GloomVinePFDamage": lambda names: [n.replace("GloomVinePFDamageLvl", "ClassicGloomFoodLvl") for n in names]}),
 }
 # What a plant stays like once its Plant Food is over, as the user wants it: "permanent". Another plant of ours,
@@ -179,8 +183,11 @@ SHEETS = {
 BECOMES = {"repeater": "gatlingpea"}
 PEAS = {"gatlingpea": 8}
 # The zombie its Plant Food calls, on the plants' side; the kelp's is the strongest that can swim.
-BRINGS = {"hypnoshroom": "classic_gargantuar", "tanglekelp": "classic_bucket"}
+# The hypno-shroom's Zombistein is one of its own: it bites zombies with 1500 of damage, the smash of its pole.
+BRINGS = {"hypnoshroom": "classic_gargantuar_friend", "tanglekelp": "classic_bucket"}
 HEALTH = {"tallnut": 2}                                                                      # as many times its own, for good
+# The sea-shroom's tide, when it is fed: how far back it pushes the zombies in the water, in the game's units (first_food.cpp).
+TIDE = {"seashroom": 100}
 # Their food is an armour of PvZ 2's that never ends as the others do: they change as soon as they are fed.
 ATONCE = ("wallnut", "tallnut", "pumpkin")
 FOREVER = 36000.0                                                                           # ten hours: no level lasts that
@@ -192,6 +199,12 @@ FED = {
     "snowpea": ({}, {"SnowPea_PercentChanceOfFreezingPea": lambda v: [max(35, n) for n in v]}),
     "spikeweed": ({}, {"Hitpoints": TIMES(4), "ActionDamage": TIMES(1.5)}),
     "spikerock": ({}, {"Hitpoints": TIMES(10), "ActionDamage": TIMES(1.5)}),
+    # The cactus stretches and shrinks very fast: its shots and air shots five times quicker, its close spikes
+    # twice as fast and hard, and its normal shots faster and stronger. All with its own sheet and numbers.
+    "cactus": ({"Actions": lambda a: [{**x, **{k: round(x[k] / 5, 2) for k in ("CooldownTimeMin", "CooldownTimeMax") if k in x}} for x in a],
+                "SpikeCooldown": 0.2, "PFSpikeCooldown": 0.2},
+               {"ActionDamageNormal": TIMES(1.5), "ActionXVelocity": TIMES(1.5), "Cactus_SpikeDamage": TIMES(2),
+                "Cactus_BonusDamage": TIMES(2), "Cactus_PFSpikeDamage": TIMES(2)}),
     # The two that fade away don't any more. A fume-shroom's reach, and twice the damage.
     "puffshroom": ({"Actions": sees(270)}, {"Puffshroom_ExpirationDurationSeconds": lambda v: [FOREVER] * len(v), "ActionDamage": TIMES(2), "Hitpoints": TIMES(2)}),
     "seashroom": ({"Actions": sees(398), "FadeStartTime": FOREVER - 60}, {"SeaShroom_Lifespan": lambda v: [FOREVER] * len(v), "SeaShroom_NormalAttackRange": lambda v: [6] * len(v),
@@ -344,7 +357,7 @@ def pictures(obb: Obb, pak: art.Pak, out: Path) -> None:
         + "# plant of the first game, and the day it comes\n" + "".join(f"plant classic_{kind} {V.met(kind)}\n" for kind in PLANT_GROUP), encoding="utf-8")
     (folder / "food.txt").write_text("# what a plant stays like when its Plant Food is over\n" + "".join(
         [f"classic_{kind} become classic_{other}\n" for kind, other in BECOMES.items()] + [f"classic_{kind} become classic_{kind}_fed\n" for kind in FED]
-        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS), ("now", dict.fromkeys(ATONCE, 1))) for kind, n in some.items()]
+        + [f"classic_{kind} {what} {n}\n" for what, some in (("peas", PEAS), ("health", HEALTH), ("brings", BRINGS), ("tide", TIDE), ("now", dict.fromkeys(ATONCE, 1))) for kind, n in some.items()]
         + [f"classic_{kind} waits {a} {b}\nclassic_{kind}_fed rushes {c}\n" for kind in HOLD for a, b, c in [waits(kind)]]), encoding="utf-8")
     (folder / "boss.txt").write_text(V.FILE[V.BOSS - 1] + "\n", encoding="utf-8")
     last_world_boss_anim.export(pak, folder / "boss.bin")
@@ -412,7 +425,8 @@ def cast(obb: Obb) -> dict[str, dict]:
     """The game's type lists with the first game's plants and zombies added at the end."""
     from last_world_cast import LIKE
     from last_world_package import FED_GROUP, PLANT_GROUP, ZOMBIE_GROUP, pop_of
-    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels", "projectiletypes", "powers")}
+    out = {n: obb.data(n) for n in ("zombietypes", "zombieproperties", "zombieactions", "armortypes", "planttypes", "plantproperties", "plantlevels", "projectiletypes", "powers",
+                                    "plantalmanacdata", "propertysheets")}
     at = {n: by_alias(root) for n, root in out.items()}
 
     def add(where: str, like: str, alias: str, **changes) -> None:
@@ -445,6 +459,16 @@ def cast(obb: Obb) -> dict[str, dict]:
         rest = [g for g in old["ResourceGroups"][1:] if g != "ZombieTutorialImpGroup"] + ([ZOMBIE_GROUP["classic_imp"]] if name == "classic_gargantuar" else [])
         add("zombietypes", like, name, TypeName=name, IntegerID=number, Properties=f"RTID({sheet}@ZombieProperties)", ResourceGroups=[group, *rest],
             PopAnim=pop_of(name), HomeWorld="tutorial")
+    # The Zombistein of the fed hypno-shroom (first_food.cpp). It neither eats nor smashes plants while on the plants'
+    # side: the game only smashes on the zombies' side, and the one the plant food brings bites zombies instead.
+    # EatDPS 1500 is the SmashDamage of its pole, so a zombie dies where a smash of the first game would kill it.
+    sheet = "ClassicGargantuarFriendDefault"
+    add("zombieproperties", "ZombieTutorialGargantuar", sheet, ImpType="classic_imp", Hitpoints=3000, EatDPS=1500)
+    number += 1
+    friend = copy.deepcopy(next(o for o in out["zombietypes"]["objects"] if o.get("aliases") == ["classic_gargantuar"]))
+    friend["aliases"] = ["classic_gargantuar_friend"]
+    friend["objdata"].update(TypeName="classic_gargantuar_friend", IntegerID=number, Properties=f"RTID({sheet}@ZombieProperties)")
+    out["zombietypes"]["objects"].append(friend)
     for like, name, zombies in BOSS:
         add("zombieactions", like, name, SpawnZombieTypes=zombies)
     # The engine plays the first game's boss (first_boss.cpp): the robot is unseen, does nothing by itself and
@@ -516,7 +540,46 @@ def cast(obb: Obb) -> dict[str, dict]:
                 raise ValueError(f"{name}: {stat} is not one of its numbers, or stays the same")
             found[0]["Values"] = change(found[0]["Values"])
         out["plantlevels"]["objects"].append(levels)
+    # The almanac shows the zombies of DefaultGameProps.ZombieAlmanacOrder, in that order. The fed hypno-shroom's
+    # Zombistein (first_food.cpp) is not one of them: it is a hidden type.
+    order = next(o for o in out["propertysheets"]["objects"] if o.get("aliases") == ["DefaultGameProps"])["objdata"]["ZombieAlmanacOrder"]
+    order[:] = zombie_almanac_order(order)
+    # Its plants are the cards of PlantAlmanacData: ours take the card of the PvZ 2 plant they behave like.
+    # The marigold has no card in the game: it takes the shortest one, without a family of its own.
+    plant_cards = out["plantalmanacdata"]
+    listed = by_alias(plant_cards)
+    for kind in PLANT_GROUP:
+        name, like = "classic_" + kind, LIKE.get(kind, kind)
+        card = copy.deepcopy(listed.get(like) or listed["lilypad"])
+        card["aliases"] = [name]
+        card["objdata"]["TypeName"] = name
+        if like not in listed:
+            card["objdata"]["AlmanacDataEntries"] = [e for e in card["objdata"]["AlmanacDataEntries"] if e.get("StatName") != "Family"]
+        plant_cards["objects"].append(card)
     return out
+
+
+def zombie_almanac_order(order: list[str]) -> list[str]:
+    """The game's zombie almanac order with the twelve of Los orígenes at the end, once each."""
+    return list(order) + [name for name in CAST if name not in order]
+
+
+def zombie_text_sources() -> dict[str, str]:
+    """The PvZ 2 zombie whose almanac texts each of ours takes. The boss reads like the game's own
+    Future Zombot (zombossmech_future, in the almanac); the robot it behaves like
+    (zombossmech_modern_future) has no strings in the game."""
+    return {name: "zombossmech_future" if name == "classic_zomboss" else like for name, (like, _, _) in CAST.items()}
+
+
+def quiet_origins(files: dict[str, dict]) -> int:
+    """The rounds of Los orígenes inside the infinite world go without PvZ 2's music only when the endless level does."""
+    level = lambda root: next(o for o in root["objects"] if o["objclass"] == "LevelDefinition")["objdata"]  # noqa: E731
+    if level(files[f"levels/{V.ENDLESS}"]).get("LoadDefaultMusic") is not False:
+        return 0
+    names = [n for n in files if n.startswith(f"levels/{infinite_world.WORLD}/{infinite_world.ORIGENES}_")]
+    for name in names:
+        level(files[name])["LoadDefaultMusic"] = False
+    return len(names)
 
 
 def music(pak: art.Pak, game: Path, out: Path, files: dict[str, dict]) -> None:
@@ -593,9 +656,9 @@ def main() -> int:
         texts = words.words(language, V.WORLD, V.LEVELS)
         texts |= {f"ZOMBIE_{name.upper()}": own[language] if own else present[f"ZOMBIE_{like.upper()}"] for name, (like, _, own) in CAST.items()}
         texts |= {f"CLASSIC_{kind.upper()}": words.PLANTS.get(kind, {}).get(language) or present.get(kind.upper(), kind) for kind in PLANT_GROUP}
-        texts |= almanac.words(language, present, LIKE, {name: like for name, (like, _, _) in CAST.items()})
+        texts |= almanac.words(language, present, LIKE, zombie_text_sources())
         texts["ADVICE_CLASSIC_NEEDS_POT"] = words.NEEDS_POT[language]
-        texts |= minigames.words(language) | infinite_world.words(language, present)
+        texts |= minigames.words(language) | infinite_world.words(language, present, texts["WORLD_NAME_TWISTER"])
         for name, text in texts.items():
             if name in present:
                 raise ValueError(f"{name} already exists in the game")
@@ -608,11 +671,17 @@ def main() -> int:
     stages = {kind: V.stage(model, kind, spec[4], spec[5]) for kind, spec in LAWNS.items()}
     for day, file in enumerate(V.FILE, 1):
         files[f"levels/{file}"] = V.level(day, stages[V.area(day)], mowers.module(V.area(day)))
-    files[f"levels/{V.ENDLESS}"] = V.endless(obb.data("levels\\modern_dangerroom"), stages["pool"], mowers.module("pool"))
+    endless = V.endless(obb.data("levels\\modern_dangerroom"), stages["pool"], mowers.module("pool"))
+    files[f"levels/{V.ENDLESS}"] = endless
+    # The pool garden and the zombies of Los orígenes, one more place of the infinite world (only this world's data has them).
+    files |= infinite_world.origins(endless, files["zombietypes"], files["zombieproperties"])
     music(pak, Path(sys.argv[2]).parent, out, files)
+    # The first game's pool song plays in the rounds of Los orígenes inside the infinite world too: their files go
+    # without the game's own music only when the songs were made (the same path as the world's endless zone).
+    quiet_origins(files)
     save(out, files)
     pictures(obb, pak, out)
-    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-", infinite_world.prizes(obb) + infinite_world.guests(files["planttypes"])), encoding="utf-8")
+    (out / "textures" / "infinite.txt").write_text(infinite_world.notes(won, "-", infinite_world.prizes(obb) + infinite_world.guests(files["planttypes"]), origins=True), encoding="utf-8")
     print(f"{len(files)} data files and {len(list((out / 'textures').glob('*.png')))} pictures in {out}")
     if len(sys.argv) == 5:
         from last_world_package import build

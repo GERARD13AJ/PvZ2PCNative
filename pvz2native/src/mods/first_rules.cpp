@@ -33,7 +33,8 @@
  *   its cell is under water, and then only what stands on it is eaten before. 0x1404f08 asks the
  *   same, at r6 by 0x1404f84.
  * - 0x10a61b4(type) says if a plant is for lists (the chooser, the almanac, what may be offered);
- *   at r2 by 0x10a61b8 is its "HideInPlantViewers". The first game's are hidden out of our levels. */
+ *   at r2 by 0x10a61b8 is its "HideInPlantViewers". The first game's are hidden inside other
+ *   worlds' levels; on the map, where the almanac opens from, they stay as their data says. */
 #include <pvz2native/mods/first_rules.h>
 #include <pvz2native/mods/extra_world.h>
 #include <pvz2native/mods/infinite_world.h>
@@ -124,9 +125,13 @@ bool supported() {
     return known != 0;
 }
 
-/* The last day the player knows the plants of: this level's or the furthest one won. */
+/* The last day the player knows the plants of: this level's or the furthest one won.
+ * In the infinite world every place gives the same plants as a round of Los origenes
+ * (g_ours, day 33): all of its 40, even when the save has no day of that world won yet.
+ * Otherwise a round of another world (Mares Piratas and the rest) showed a smaller
+ * catalogue than a round of Los origenes; the user reported this as a bug. */
 int known_day() {
-    if (g_visit && pvz2_infinite_world_has_no_keys() != 0) return kLastDay + 1;
+    if (g_visit) return kLastDay + 1;
     int day = g_day;
     std::uint32_t at = word(g_player + kDaysWon);
     const std::uint32_t end = word(g_player + kDaysWon + 4);
@@ -277,7 +282,7 @@ extern "C" void pvz2_first_rules_on_hook(int hook, unsigned value, unsigned sp) 
     if (hook == kIsland && pvz2_infinite_world_lock(word(word(so() + kWorldListVa) + 4) + word(value + kIslandRow) * kWorldRow) != 0) g_infinite_island = value;
     if (hook == kIslandState && g_island_ours) answer = value | kOpenBit;
     if (hook == kTypeAsked) g_type_asked = value;
-    if (hook == kTypeHidden && !g_ours && !first_plant(g_type_asked + kTypeName).empty() && !known(g_type_asked + kTypeName)) answer = 1;
+    if (hook == kTypeHidden && !g_ours && !g_visit && word(word(so() + kAppVa) + kAppBoard) != 0 && !first_plant(g_type_asked + kTypeName).empty()) answer = 1;
     write(sp - 4, &answer, 4);
 }
 

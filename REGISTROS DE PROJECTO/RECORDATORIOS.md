@@ -185,3 +185,19 @@ Explicar siempre qué se ha comprobado, qué es hipótesis, qué falta y cuál e
 - Build: Windows x64 Release en C: NTFS; D: exFAT no es build tree. Verificar espacio libre. Runtime y z.dll se sincronizan por SHA-256.
 - El árbol Git tiene numerosos cambios previos y no está limpio; revisar `git status --short`. No reset/clean/checkout destructivo ni pisar backups.
 - Estado global NO JUGABLE hasta menú real y una partida completada con controles/audio/persistencia probados.
+
+---
+
+## Recordatorio vigente — 2026-12-25 (motor M0.9.7)
+
+Esta sección sustituye a los resúmenes antiguos de este archivo en cuanto al estado del motor y los mods. El estado completo, el plan y la receta de compilación están en `CONTINUIDAD_ACTUAL_2026-12-25.md` (leerlo primero).
+
+- El juego ya arranca y se juega (13.5.2 y 8.8.1). Lo de «NO JUGABLE», «falta el fingerprint 13.5.2» y «la sonda no pasa de los constructores» es historial de noviembre de 2026 y está superado.
+- El USUARIO juega y prueba; el agente compila y NO abre el juego. Se entrega en `D:/PVZ2PC/PROBAR_GRIETA` + perfil PRUEBAS del launcher. Fotos en `D:/PVZ2PC/FOTOS_PRUEBAS`; log en `D:/PVZ2PC/PROBAR_GRIETA/registros/ultima_partida.log`.
+- Hasta que el usuario lo pruebe, se registra como «CONSTRUIDO, espera la prueba del usuario», nunca como que funciona.
+- Último entregado: motor M0.9.7 (exe `1e15d48d1166146c6f3defa014edd30a4513e8d997b3711cdba808d125ace9b2`), datos de 295 archivos y 75 dibujos, copia en `JUGAR` con versión M0.9.7. Launcher 0.3.15-alfa. Sin commit, sin push, sin release, sin publicar.
+- Ahora espera la prueba del usuario: (1) mundo infinito con rondas «Los orígenes - Ronda N» (piscina, un carril de agua, música PvZ1, zombis clásicos); (2) seta marina con nutriente empujando zombis del agua (registro `first_food tide=100 moved=N`); (3) mundo infinito hecho solo con PvZ 2 sin nada de Los orígenes.
+- Después: 5 plantas del 1 como primeros premios (imitadora parte de `imitater`; hoja paraguas, planterna, imán de oro y grano de café = MOTOR); nutrientes MOTOR (carnívora cabezas, tripitidora el gordo, pinchohierba conos/cubos, cactus resto, trébolador, bipetidora bolas, frustrella meteorito, ajo, pinchorroca devolver golpes); ideas aprobadas A3 trofeos, A4 tienda jugando, A6 «Yo, zombi», A7 minijuegos, A8 logros; perfiles internos, iconos/diálogo Keysplosion y saltar tutorial.
+- Los MOTOR necesitan ingeniería inversa del binario 13.5.2 (`libPVZ2.so`, VA == offset, capstone 5.0.7) y no se pueden probar sin el usuario.
+- Si el usuario dice «sigue»: pinchorroca «devolver golpes» o ajo; alternativa Imitadora (base `imitater`).
+- Reglas de siempre: no tocar datos del usuario con el juego o el launcher abiertos; hacer copia antes de cambiar scripts existentes; no descargar assets; no tocar compras, pagos ni EA; no commit/push/release sin permiso.

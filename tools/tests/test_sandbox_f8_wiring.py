@@ -77,8 +77,11 @@ class SandboxF8WiringTests(unittest.TestCase):
         self.assertIn("pvz2_worldkeys_keys_held()", TOOLKIT_SOURCE)
         self.assertIn("pvz2_worldkeys_claimed()", TOOLKIT_SOURCE)
         self.assertIn("pvz2_worldkeys_is_unlocked(worlds[i].id)", TOOLKIT_SOURCE)
-        self.assertIn("pvz2_worldkeys_open_world(worlds[i].id)", TOOLKIT_SOURCE)
-        self.assertIn("ABRIR (1 LLAVE)", TOOLKIT_SOURCE)
+        # Read only since the keys work on the game's own map, as in the original: the panel does not spend them.
+        self.assertNotIn("pvz2_worldkeys_open_world(", TOOLKIT_SOURCE)
+        self.assertNotIn("ABRIR (1 LLAVE)", TOOLKIT_SOURCE)
+        self.assertIn("Las llaves se usan en el mapa de mundos", TOOLKIT_SOURCE)
+        self.assertIn("USAR LLAVE", TOOLKIT_SOURCE)
         self.assertIn("RECURSOS DEL MOD MENU", TOOLKIT_SOURCE)
         self.assertIn("GAMEPLAY", TOOLKIT_SOURCE)
         self.assertIn("PVZ2 MOD MENU", TOOLKIT_SOURCE)
@@ -86,7 +89,7 @@ class SandboxF8WiringTests(unittest.TestCase):
         self.assertIn("DIAGNOSTICO DEL FRAME", TOOLKIT_SOURCE)
         self.assertIn("FUNCIONES INDEPENDIENTES", TOOLKIT_SOURCE)
 
-    def test_unverified_gameplay_is_labeled_not_faked(self):
+    def test_gameplay_tools_are_real_and_resources_are_not_faked(self):
         for label in (
             "PENDIENTE",
             "SOLES INFINITOS",
@@ -94,12 +97,12 @@ class SandboxF8WiringTests(unittest.TestCase):
             "CERO SOLES DE COSTE",
             "SALTAR NIVEL",
             "PASAR DE UN GOLPE",
-            "no se simula",
         ):
             self.assertIn(label, TOOLKIT_SOURCE)
         self.assertIn("pvz2_mod_menu_queue_resources", TOOLKIT_SOURCE)
         self.assertIn("PVZ2_MOD_MENU_RESOURCE_AMOUNT", TOOLKIT_SOURCE)
         self.assertIn("no es un infinito automatico", TOOLKIT_SOURCE)
+        self.assertIn("pvz2_level_tools_skip_level()", TOOLKIT_SOURCE)
         self.assertNotIn("SOL ILIMITADO", TOOLKIT_SOURCE)
         self.assertNotIn("regalar", TOOLKIT_SOURCE.lower())
 

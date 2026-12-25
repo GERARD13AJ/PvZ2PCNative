@@ -12,8 +12,9 @@
  *   - RECURSOS: real coins/gems balances from pp.dat and one-shot 99,999,999
  *     requests applied at the next start. Infinite or automatic refill and
  *     the level/plant cheats are labeled PENDIENTE, never faked.
- *   - WORLD KEYS: shows the keys held by the real Keysplosion module and
- *     opens worlds with them through the verified pp.dat/gf flow.
+ *   - WORLD KEYS: shows the keys held by the real Keysplosion module and which
+ *     worlds are open. Read only: the keys are spent on the game's own map
+ *     (worldkeys_map.cpp), as in the original.
  *   - Live frame timing, averages, maxima, slow-frame history and event log.
  *   - PNG capture of the presented frame (served by main.c).
  *   - CSV export and clearing of the measured frame intervals.
@@ -959,6 +960,16 @@ void draw_gameplay_page(float x, float &y, float width) {
             pvz2_level_tools_kill_all();
             add_event("TRUCO: MATAR A TODOS");
         }
+        if (ui_button(x + half + gap, y, half, px(34.0f), "QUITAR TODAS LAS PLANTAS", pvz2_level_tools_on_lawn() != 0, true)) {
+            pvz2_level_tools_remove_all_plants();
+            add_event("TRUCO: QUITAR PLANTAS");
+        }
+        y += px(40.0f);
+        if (ui_button(x, y, width, px(34.0f), "LIMPIAR TODO EL MAPA", pvz2_level_tools_on_lawn() != 0, true)) {
+            pvz2_level_tools_clear_map();
+            add_event("TRUCO: LIMPIAR MAPA");
+        }
+        y += px(40.0f);
         const int skip = pvz2_level_tools_skip_state();
         const bool ready = pvz2_level_tools_in_level() != 0 && skip != PVZ2_SKIP_RUNNING;
         if (ui_button(x + half + gap, y, half, px(34.0f),
