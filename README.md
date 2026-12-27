@@ -61,6 +61,7 @@
 ## ✨ Características principales
 
 ### Launcher de escritorio (`0.3.16-alfa`, self-contained `.NET 10`)
+- **Tutorial para empezar (nuevo):** guía paso a paso con capturas reales de la ventana para quien no conoce el launcher. Se abre sola la primera vez, tiene botón «Saltar» y se puede ver otra vez en **Ajustes → Ayuda y guía**; también hay un botón «TUTORIAL» en Inicio. La categoría **Ayuda y guía** incluye primeros pasos y teclas útiles.
 - **Sin instalación manual de .NET 10:** publicado como ejecutable único `win-x64` independiente.
 - **Botón «Compilar motor» (nuevo en la 0.3.16):** en *Ajustes → Avanzado* compila el código en Windows x64 con Visual Studio, guarda una copia previa en `COPIAS_SEGURIDAD\CompilacionMotor`, registra el motor compilado y lo deja listo para JUGAR.
 - **Descarga guiada y verificada del juego:** el Launcher comprueba tamaño y SHA-256 de los archivos antes de importarlos; todo queda aislado dentro de `<carpeta>\Datos\`.
@@ -102,7 +103,7 @@
 - El `ConstructorMundo.exe` del borrador 0.3.16 se regeneró con estos datos.
 
 > [!NOTE]
-> Los sonidos y las fichas están generados y validados por datos, pero **no se han probado dentro del juego**: esperan la prueba del usuario. La release 0.3.16 sigue en borrador y sin publicar.
+> Los sonidos y las fichas están generados y validados por datos, pero **no se han probado dentro del juego**: esperan la prueba del usuario. El tutorial del launcher está compilado y revisado con capturas, pero falta probarlo en una sesión real. La release 0.3.16 sigue en borrador y sin publicar.
 
 ### Sistema avanzado de logs v3 y diagnóstico
 - Modos: **`NORMAL`** (por defecto, bajo impacto), **`DETAILED`**, **`DEEP`**, **`SPECIALIZED`**, **`DISCOVERY`** y **`FORENSIC`**.
@@ -152,7 +153,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.15-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
-| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.11` | 2026-12-27 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor»; datos del 27-12: 49 sonidos originales y 10 fichas de nutrientes. Motor M0.9.11 no confirmado estable |
+| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.11` | 2026-12-27 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor», tutorial del launcher; datos del 27-12: 49 sonidos originales y 10 fichas de nutrientes. Motor M0.9.11 no confirmado estable |
 | **0.3.15-alfa** | `M0.9.1` | 2026-12-25 | Los orígenes, mundo infinito, Extras de PC Native, arreglos de maceta y Mazorca Cañón |
 | **0.3.14-alfa** | `M0.8.88` | 2026-12-24 | Arreglado el botón de actualizar, que rechazaba las descargas desde la 0.3.8 |
 | **0.3.13-alfa** | `M0.8.88` | 2026-12-24 | World Keys en el mapa, trucos en directo en `F8`, controles con rueda y teclado, botón «Enviar registro» |

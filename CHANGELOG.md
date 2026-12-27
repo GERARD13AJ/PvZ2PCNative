@@ -15,6 +15,7 @@
 
 ### Nuevo
 
+- **Tutorial del launcher (Launcher 0.3.16):** guía paso a paso con capturas reales de la ventana para quien empieza sin saber nada. Explica qué es el launcher, todas las pestañas y los botones principales. Se abre sola la primera vez, tiene botón «Saltar» y se puede ver otra vez en **Ajustes → Ayuda y guía**. También hay un botón «TUTORIAL» en Inicio y una categoría nueva **Ayuda y guía** con primeros pasos y teclas útiles; está pensada para crecer con más ayuda en el futuro.
 - **Mod Menu (F8):** nuevos botones «Quitar todas las plantas» y «Limpiar todo el mapa».
 - **Diagnóstico de «Matar a todos los zombis»:** ahora registra found, bosses, mowed, dead y killed.
 - **Seta solar:** su nutriente da ahora 450 soles (antes 150).
@@ -40,6 +41,7 @@
 
 ### Lo que aún no está comprobado
 
+- El tutorial del launcher está compilado y sus pantallas se han revisado con capturas; falta comprobar en una sesión real que se abre solo la primera vez, que «Saltar» lo cierre y que se repita desde Ajustes → Ayuda y guía.
 - Los nuevos botones del Mod Menu no se han probado dentro del juego por el agente; se entregan para prueba del usuario.
 - Los parches de rendimiento y el arreglo de la hipnoseta con nutriente están compilados y con pruebas automáticas, pero no se han probado jugando.
 - Falta probar el botón «Compilar motor» desde el launcher en Windows.
