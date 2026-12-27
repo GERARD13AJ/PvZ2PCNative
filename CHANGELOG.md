@@ -1,6 +1,17 @@
 # Historial de versiones — PvZ2 PC Native
 
-## 0.3.16-alfa (Motor M0.9.11) — 2026-12-26 *(Borrador / Draft, no publicado)*
+## 0.3.16-alfa (Motor M0.9.11) — 2026-12-27 *(Borrador / Draft, no publicado)*
+
+### Aviso importante: M0.9.11 no está confirmado estable
+
+- En una sesión de prueba, el motor M0.9.11 se quedó a **0 FPS** con errores de memoria (`[heap] EXHAUSTED`, `std::bad_alloc`, `std::length_error`) y bloqueo de `Native_onDrawFrame`. La causa raíz no está demostrada ni reparada. No se debe considerar M0.9.11 estable.
+- Los cambios de datos del 27-12 (sonidos y fichas de nutrientes) **no cambian el motor** ni corrigen esa congelación.
+
+### Datos de Los orígenes (27-12-2026)
+
+- **Sonidos originales del primer juego:** 49 asociaciones nuevas en `music/songs.txt` (131 eventos en total) para Seta Congelada, Hielaguisantes, Cactus, Puff-shroom, Espadaña, Pinchorroca, Fumoseta, Magnetoseta, Hipnoseta, Ajo, Margarita, Plantorcha, sol al salir, explosión inversa, nutrientes y otros eventos. Se reproducen en el PC del jugador desde su `main.pak`; el paquete no incluye WAV ni recursos del juego.
+- **Fichas de nutrientes en el almanaque:** textos propios en los 6 idiomas para 10 plantas: Girasol (300 de sol), Birasol (350), Seta Solar (450), Tripitidora, Coltapulta, Melonpulta, Melonpulta Congelada, Seta Miedica, Bipetidora y Cactus.
+- El constructor `herramientas/ConstructorMundo.exe` se regeneró con estos datos. Los sonidos y las fichas aún no se han probado dentro del juego: esperan la prueba del usuario.
 
 ### Nuevo
 
@@ -33,6 +44,8 @@
 - Los parches de rendimiento y el arreglo de la hipnoseta con nutriente están compilados y con pruebas automáticas, pero no se han probado jugando.
 - Falta probar el botón «Compilar motor» desde el launcher en Windows.
 - El arreglo de Mummy Memory (Días 7, 16 y 23) está compilado y con pruebas automáticas, pero no se ha probado jugando: falta la prueba del usuario.
+- Los sonidos originales de Los orígenes y las fichas de nutrientes del 27-12 están generados y validados por datos, pero no se han probado dentro del juego.
+- El motor M0.9.11 no está confirmado estable: la congelación a 0 FPS con errores de memoria y bloqueo de `Native_onDrawFrame` sigue pendiente de causa y reparación.
 - Los orígenes y el mundo infinito siguen siendo experimentales.
 
 No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.

@@ -7,6 +7,9 @@
 - Gráfica con soporte **OpenGL 3.0 o superior** (OpenGL 2.0 mínimo en el motor; recomendado 3.0+).
 - Espacio libre recomendado: **~3 GB** para la instalación y el paquete descargado del juego.
 
+> [!WARNING]
+> El motor **M0.9.11** del borrador 0.3.16 **no está confirmado estable**: se observó una congelación a 0 FPS con errores de memoria y bloqueo de `Native_onDrawFrame`. La causa no está demostrada ni reparada. Los cambios de datos de Los orígenes del 27-12 no modifican el motor.
+
 ## Dependencias incluidas
 
 - **Launcher (`0.3.16-alfa`, borrador no publicado):** compilado como aplicación **self-contained** para `win-x64` (.NET 10 incluido en un único ejecutable). No requiere instalar manualmente .NET 10.

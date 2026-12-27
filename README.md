@@ -6,12 +6,15 @@
 >
 > ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.15-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.15-alfa)**
 >
-> 🧪 **Próxima versión en preparación (borrador, aún no publicada):** `0.3.16-alfa` *(Motor `M0.9.11` · Launcher `0.3.16-alfa` · Windows x64)*. Todavía no tiene descarga pública; cuando se publique aparecerá en Releases.
+> 🧪 **Próxima versión en preparación (borrador actualizado el 2026-12-27, aún no publicada):** `0.3.16-alfa` *(Motor `M0.9.11` · Launcher `0.3.16-alfa` · Windows x64)*. Todavía no tiene descarga pública; cuando se publique aparecerá en Releases.
 
 **PvZ2 PC Native** permite ejecutar **Plants vs. Zombies 2** de Android de forma nativa en PC con **Windows x64**, sin emulador de Android. La CPU ARM/AArch64 del juego se traduce mediante Dynarmic JIT a x86-64, mientras que el entorno Android/POSIX, OpenGL ES, audio y sistema de archivos se ejecutan con APIs nativas de escritorio.
 
 > [!NOTE]
 > Este repositorio es la **página oficial de presentación, documentación y descargas** de **PvZ2 PC Native**. **No contiene código fuente** ni archivos protegidos del juego (APK, OBB, `.so`, imágenes o audio de EA/PopCap).
+
+> [!WARNING]
+> **El borrador 0.3.16-alfa no está publicado y el motor M0.9.11 no está confirmado estable.** En una sesión de prueba se quedó a 0 FPS con errores de memoria y bloqueo de `Native_onDrawFrame`. La causa no está demostrada ni reparada. Los cambios del 27-12 (sonidos y fichas de nutrientes) son solo datos de Los orígenes: no cambian el motor ni corrigen esa congelación.
 
 ---
 
@@ -93,8 +96,13 @@
 - **Tienda local (pestaña Plantas en `8.8.1`):** plantas (incluidas premium) por 100 gemas mediante el flujo y entrega originales del juego.
 - **Enviar registro:** el launcher deja en el Escritorio un solo archivo con las últimas partidas anotadas, sin el juego ni los guardados.
 
+### Datos de Los orígenes incluidos en el borrador 0.3.16 (27-12-2026)
+- **Sonidos originales del primer juego:** 49 asociaciones nuevas en `music/songs.txt` (131 eventos en total) para Seta Congelada, Hielaguisantes, Cactus, Puff-shroom, Espadaña, Pinchorroca, Fumoseta, Magnetoseta, Hipnoseta, Ajo, Margarita, Plantorcha, sol al salir, explosión inversa, nutrientes y otros eventos. Se generan en tu PC desde tu `main.pak`; el paquete no incluye WAV ni recursos del juego.
+- **Fichas de nutrientes en el almanaque:** textos propios en los 6 idiomas para Girasol (300 de sol), Birasol (350), Seta Solar (450), Tripitidora, Coltapulta, Melonpulta, Melonpulta Congelada, Seta Miedica, Bipetidora y Cactus.
+- El `ConstructorMundo.exe` del borrador 0.3.16 se regeneró con estos datos.
+
 > [!NOTE]
-> **En prueba para la próxima compilación (no incluido en el borrador 0.3.16):** sonidos originales del primer juego para 49 eventos de las plantas clásicas de Los orígenes y fichas propias de nutriente para 10 plantas. Está entregado en pruebas al usuario; el paquete 0.3.16 se regenerará cuando se confirme.
+> Los sonidos y las fichas están generados y validados por datos, pero **no se han probado dentro del juego**: esperan la prueba del usuario. La release 0.3.16 sigue en borrador y sin publicar.
 
 ### Sistema avanzado de logs v3 y diagnóstico
 - Modos: **`NORMAL`** (por defecto, bajo impacto), **`DETAILED`**, **`DEEP`**, **`SPECIALIZED`**, **`DISCOVERY`** y **`FORENSIC`**.
@@ -119,7 +127,7 @@
 
 ## 📦 Instalación y descarga oficial
 
-La última versión publicada es la `0.3.15-alfa`. La `0.3.16-alfa` está en preparación (borrador no publicado) y todavía no tiene descarga pública.
+La última versión publicada es la `0.3.15-alfa`. La `0.3.16-alfa` está en preparación (borrador no publicado, actualizado el 27-12-2026 con los datos nuevos de Los orígenes) y todavía no tiene descarga pública.
 
 Los archivos oficiales adjuntos a cada Release son el instalador ejecutable y, en las versiones que lo incluyen, un archivo ZIP con el contenido del paquete:
 
@@ -144,7 +152,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.15-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
-| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.11` | 2026-12-26 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor» |
+| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.11` | 2026-12-27 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor»; datos del 27-12: 49 sonidos originales y 10 fichas de nutrientes. Motor M0.9.11 no confirmado estable |
 | **0.3.15-alfa** | `M0.9.1` | 2026-12-25 | Los orígenes, mundo infinito, Extras de PC Native, arreglos de maceta y Mazorca Cañón |
 | **0.3.14-alfa** | `M0.8.88` | 2026-12-24 | Arreglado el botón de actualizar, que rechazaba las descargas desde la 0.3.8 |
 | **0.3.13-alfa** | `M0.8.88` | 2026-12-24 | World Keys en el mapa, trucos en directo en `F8`, controles con rueda y teclado, botón «Enviar registro» |
