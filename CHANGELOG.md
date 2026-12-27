@@ -1,4 +1,6 @@
-## 0.3.16-alfa (Motor M0.9.9) — 2026-12-25 *(Borrador / Draft, no publicado)*
+# Historial de versiones — PvZ2 PC Native
+
+## 0.3.16-alfa (Motor M0.9.11) — 2026-12-26 *(Borrador / Draft, no publicado)*
 
 ### Nuevo
 
@@ -11,15 +13,29 @@
 - **kWaterGap** aumentado de 20 a 24 puntos.
 - **Ficha del Zombot clásico** en 6 idiomas.
 - **Aviso de Hz/VSync** y `--video-selftest`.
+- **Rendimiento en PC modestos y sin GPU:** menos consultas y llamadas OpenGL por fotograma (caché del tamaño y estado de la textura de pantalla, sin repetir `glUseProgram`/`glBindTexture` con el mismo estado y sin limpiar el fondo que se va a sobrescribir).
+- **Resolución interna ajustada a la ventana:** la textura de render fuera de pantalla se recorta al tamaño real de la ventana (1920×1009 en vez de 2922×1536) sin cambiar el tamaño que ve el juego ni las texturas de móvil; `[video] cap_render_target = 0` lo desactiva.
+- **Caché JIT del hilo principal a 512 MB** por defecto (`[cpu] jit_cache_mb`, 32–1024; `PVZ2_JIT_CACHE_MB` tiene prioridad).
+- **Registro más ligero:** `[log] event_log_mode` pasa a `normal` por defecto; los reintentos a la misma dirección de red se anotan una sola vez.
+- **Diagnóstico `[stall]` y `[hitch]`:** avisos cuando el hilo principal se bloquea 250 ms o más o un fotograma pasa de 250 ms.
+- **Launcher 0.3.16: botón «Compilar motor»** en Ajustes → Avanzado: compila el código en Windows x64 con Visual Studio, guarda una copia previa en `COPIAS_SEGURIDAD\CompilacionMotor`, registra el motor compilado y lo deja listo para JUGAR.
+
+### Corregido
+
+- **Mummy Memory (Días 7, 16 y 23):** el Día 7 ya no lleva tutorial: el tutorial del juego repartía cartas sueltas y el juego las contaba dos veces (registro del usuario del 24-12: 51 cartas repartidas y dos cartas distintas sin pareja al final). Ahora los niveles tienen 46, 74 y 108 cartas (número par), el motor cuenta sus propias cartas y empareja las sueltas en la última oleada con el contador de cartas de esa oleada del propio juego (`+0xa4`), sin leer los contadores del juego; se quitó el parche `mummy_memory_tutorial` que forzaba el tutorial en los tres días.
+- **dynarmic:** el monitor exclusivo ya no se indexa fuera de rango tras crear muchos hilos (corrupción de memoria y cierres esporádicos).
+- **Ventanas maximizadas de 1366×768:** el escalado ya no lee fuera de la pantalla (área cliente de 697 px de alto con juego de 720).
+- **Hipnoseta con nutriente:** el zombi gigante ataca a los zombis enemigos de su fila, a 1500 de daño por segundo (antes el golpe se aplicaba al propio gigante aliado), y registra el objetivo.
 
 ### Lo que aún no está comprobado
 
 - Los nuevos botones del Mod Menu no se han probado dentro del juego por el agente; se entregan para prueba del usuario.
+- Los parches de rendimiento y el arreglo de la hipnoseta con nutriente están compilados y con pruebas automáticas, pero no se han probado jugando.
+- Falta probar el botón «Compilar motor» desde el launcher en Windows.
+- El arreglo de Mummy Memory (Días 7, 16 y 23) está compilado y con pruebas automáticas, pero no se ha probado jugando: falta la prueba del usuario.
 - Los orígenes y el mundo infinito siguen siendo experimentales.
 
 No incluye archivos del juego: el launcher descarga el juego oficial gratuito y comprueba su SHA-256.
-
-# Historial de versiones — PvZ2 PC Native
 
 ## 0.3.15-alfa (Motor M0.9.1) — 2026-12-25 *(Pre-release)*
 

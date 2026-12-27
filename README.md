@@ -5,6 +5,8 @@
 > **Versión actual publicada:** `0.3.15-alfa` *(Pre-release · Motor `M0.9.1` · Launcher `0.3.15-alfa` · Windows x64)*
 >
 > ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.15-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.15-alfa)**
+>
+> 🧪 **Próxima versión en preparación (borrador, aún no publicada):** `0.3.16-alfa` *(Motor `M0.9.11` · Launcher `0.3.16-alfa` · Windows x64)*. Todavía no tiene descarga pública; cuando se publique aparecerá en Releases.
 
 **PvZ2 PC Native** permite ejecutar **Plants vs. Zombies 2** de Android de forma nativa en PC con **Windows x64**, sin emulador de Android. La CPU ARM/AArch64 del juego se traduce mediante Dynarmic JIT a x86-64, mientras que el entorno Android/POSIX, OpenGL ES, audio y sistema de archivos se ejecutan con APIs nativas de escritorio.
 
@@ -19,40 +21,49 @@
 |---|---|
 | <img src="assets/juego_mapa_mundos.png" alt="Mapa de mundos con el contador de llaves" width="400"> | <img src="assets/juego_usar_llave.png" alt="Ventana para abrir un mundo con una llave" width="400"> |
 
-| Menú de trucos (F8) | Mummy Memory (experimental) |
+| Menú de trucos (F8) | Mod Menu en partida |
 |---|---|
-| <img src="assets/juego_menu_f8.png" alt="Menú de trucos dentro del juego" width="400"> | <img src="assets/juego_mummy_memory.png" alt="Minijuego Mummy Memory en Antiguo Egipto" width="400"> |
+| <img src="assets/juego_menu_f8.png" alt="Menú de trucos dentro del juego" width="400"> | <img src="assets/mod_menu_gameplay.png" alt="Mod Menu integrado durante una partida" width="400"> |
 
-| Antiguo Egipto | Launcher 0.3.14 |
+| Mummy Memory (experimental) | Plantas de Los orígenes |
 |---|---|
-| <img src="assets/juego_mapa_egipto.png" alt="Mapa de Antiguo Egipto" width="400"> | <img src="assets/launcher_inicio_0314.png" alt="Pantalla de inicio del launcher" width="400"> |
+| <img src="assets/juego_mummy_memory.png" alt="Minijuego Mummy Memory en Antiguo Egipto" width="400"> | <img src="assets/juego_plantas_los_origenes.png" alt="Plantas de Los orígenes: 44 presentes y 9 pendientes del primer juego" width="400"> |
 
-| World Keys en el launcher | Ajustes con buscador |
+| Antiguo Egipto | Menú principal |
 |---|---|
-| <img src="assets/launcher_worldkeys_0314.png" alt="Pestaña World Keys" width="400"> | <img src="assets/launcher_ajustes_0314.png" alt="Pestaña Ajustes" width="400"> |
+| <img src="assets/juego_mapa_egipto.png" alt="Mapa de Antiguo Egipto" width="400"> | <img src="assets/juego_menu_principal.png" alt="Menú principal del juego" width="400"> |
 
 | Los orígenes: Día 1 | Los orígenes: Día 32 (jefe) |
 |---|---|
 | <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
 
-| Mods en el launcher |
-|---|
-| <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> |
+| Launcher: inicio | Launcher: Descargar versiones |
+|---|---|
+| <img src="assets/launcher_inicio_0314.png" alt="Pantalla de inicio del launcher" width="400"> | <img src="assets/launcher_versiones_0314.png" alt="Catálogo de versiones del launcher" width="400"> |
+
+| Launcher: World Keys | Launcher: Ajustes |
+|---|---|
+| <img src="assets/launcher_worldkeys_0314.png" alt="Pestaña World Keys" width="400"> | <img src="assets/launcher_ajustes_0314.png" alt="Pestaña Ajustes" width="400"> |
+
+| Launcher: Mods | |
+|---|---|
+| <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> | |
 
 > La captura del mundo infinito se añadirá cuando esté disponible una captura real de la nueva compilación.
 
-*Capturas reales. Las del juego son de versiones de desarrollo, así que algún menú puede verse un poco distinto.*
+*Capturas reales. Las del juego son de versiones de desarrollo y las del launcher corresponden a la 0.3.14, así que algún menú puede verse un poco distinto.*
 
 ---
 
 ## ✨ Características principales
 
-### Launcher de escritorio (`0.3.15-alfa`, self-contained `.NET 10`)
+### Launcher de escritorio (`0.3.16-alfa`, self-contained `.NET 10`)
 - **Sin instalación manual de .NET 10:** publicado como ejecutable único `win-x64` independiente.
+- **Botón «Compilar motor» (nuevo en la 0.3.16):** en *Ajustes → Avanzado* compila el código en Windows x64 con Visual Studio, guarda una copia previa en `COPIAS_SEGURIDAD\CompilacionMotor`, registra el motor compilado y lo deja listo para JUGAR.
 - **Descarga guiada y verificada del juego:** el Launcher comprueba tamaño y SHA-256 de los archivos antes de importarlos; todo queda aislado dentro de `<carpeta>\Datos\`.
 - **Actualizador automático desde GitHub Releases:**
   - Consulta oficial por HTTPS a `GERARD13AJ/PvZ2PCNative` (`/releases?per_page=100`).
-  - Dos canales seleccionables en *Ajustes* y en *Actualizar*: **`BETA`** (incluye pre-releases como `0.3.15-alfa`) y **`ESTABLE`** (solo versiones finales).
+  - Dos canales seleccionables en *Ajustes* y en *Actualizar*: **`BETA`** (incluye pre-releases como `0.3.15-alfa` y, cuando se publique, `0.3.16-alfa`) y **`ESTABLE`** (solo versiones finales).
   - Comparación numérica y consciente de pre-releases (**SemVer**).
   - Verificación de integridad **SHA-256** (`digest` de la API de GitHub y validación cruzada con las notas de la Release), cabecera PE (`MZ`), identidad del instalador, cancelación de descarga y respaldo de `Launcher\` ante fallos.
   - Conserva las **3 opciones** en *Actualizar*: **1.** Actualizar desde GitHub · **2.** Buscar en este PC (rápida + segundo plano cancelable) · **3.** Seleccionar archivo manualmente (con advertencia y verificación).
@@ -65,22 +76,31 @@
 - **Actualizar con un archivo elegido a mano:** aviso con el nombre, la versión y los riesgos si no es de una versión publicada.
 - **Mods con tarjetas e imagen** y **Mod Menu integrado** (`F8`).
 
-### Motor nativo (`M0.9.1`, Release x64)
+### Motor nativo (`M0.9.11`, build `m0911`, Release x64)
 - Recompilado en **Windows x64 Release (MSVC 14.44)** con `z.dll` (`zlib 1.3.1.1-motley`).
 - Incluye las DLLs redistribuibles de Visual C++ (`msvcp140.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`, `14.44.35211.0`) para evitar errores de `MSVCP140.dll` en equipos limpios.
+- **Mummy Memory arreglado (Días 7, 16 y 23):** el Día 7 ya no lleva tutorial y los tres días tienen 46, 74 y 108 cartas (número par). El motor cuenta sus propias cartas y empareja las sueltas en la última oleada; ya no quedan dos cartas distintas sin pareja.
 - **Los orígenes (experimental, solo `13.5.2`):** mundo nuevo con las plantas, los zombis, el jefe Zomboss, la música, la niebla y el tejado del primer Plants vs. Zombies, creado en tu PC (32 días y zona infinita).
-- **El mundo infinito (experimental, solo `13.5.2`):** se abre con las llaves de los once mundos y crece con cada llave nueva.
+- **El mundo infinito (experimental, solo `13.5.2`):** se abre con las llaves de los once mundos y crece con cada llave nueva; música y selector de plantas corregidos.
 - **Maceta y Mazorca Cañón:** el nutriente de la maceta crea macetas del primer juego (antes nenúfares) y la Mazorca Cañón suena y hace el daño del primer juego (1800, con nutriente 1950).
+- **Mod Menu (`F8`), en directo en `13.5.2`:** monedas y gemas, plantas invencibles, nutrientes, velocidad, saltar nivel, plantar y dar nutrientes en horizontal, vertical o todo el campo, poderes gratis o infinitos y los nuevos botones **«Quitar todas las plantas»** y **«Limpiar todo el mapa»**. Solo para la partida local, sin conexión. «Matar a todos los zombis» registra `found`, `bosses`, `mowed`, `dead` y `killed`.
+- **Nutrientes clásicos:** la Seta Solar da 450 soles con su nutriente (antes 150) y el Cactus dispara 5× más rápido, con pinchos cercanos a 0,2 s y daño y velocidad ×1,5.
+- **Rendimiento en PC modestos y sin GPU:** menos consultas y llamadas OpenGL por fotograma, resolución interna ajustada a la ventana (`[video] cap_render_target = 0` lo desactiva) y caché JIT del hilo principal de 512 MB (`[cpu] jit_cache_mb`, 32–1024; `PVZ2_JIT_CACHE_MB` tiene prioridad).
+- **Corregido:** fallo de dynarmic que podía corromper la memoria tras crear muchos hilos; recorte en ventanas maximizadas de 1366×768; Hipnoseta con nutriente (el zombi gigante ataca a los enemigos de su fila a 1500 de daño por segundo).
+- **Ajustes:** `kWaterGap` de 20 a 24 puntos, ficha del Zombot clásico en 6 idiomas, aviso de Hz/VSync y `--video-selftest`.
 - **World Keys:** sistema original en `8.8.1` y reconstrucción local en `13.5.2`.
 - **Edad recordada por cuenta** (`userdata/nimble_persistence.json`).
 - **Tienda local (pestaña Plantas en `8.8.1`):** plantas (incluidas premium) por 100 gemas mediante el flujo y entrega originales del juego.
-- **Mod Menu (`F8`), en directo en `13.5.2`:** monedas y gemas, plantas invencibles, nutrientes, velocidad, saltar nivel, plantar y dar nutrientes en horizontal, vertical o todo el campo, y poderes gratis o infinitos. Solo para la partida local, sin conexión.
 - **Enviar registro:** el launcher deja en el Escritorio un solo archivo con las últimas partidas anotadas, sin el juego ni los guardados.
+
+> [!NOTE]
+> **En prueba para la próxima compilación (no incluido en el borrador 0.3.16):** sonidos originales del primer juego para 49 eventos de las plantas clásicas de Los orígenes y fichas propias de nutriente para 10 plantas. Está entregado en pruebas al usuario; el paquete 0.3.16 se regenerará cuando se confirme.
 
 ### Sistema avanzado de logs v3 y diagnóstico
 - Modos: **`NORMAL`** (por defecto, bajo impacto), **`DETAILED`**, **`DEEP`**, **`SPECIALIZED`**, **`DISCOVERY`** y **`FORENSIC`**.
 - **Deduplicación (M0.8.67):** agrupa eventos consecutivos idénticos con `LOG/repeat` y `LOG/repeat_flood` (sin agrupar nunca eventos `CRASH` ni el modo `FORENSIC`).
 - **Sello SHA-256** en cada parte rotada y en el cierre final, con eventos `VERIFY` y herramientas incluidas (`log_verify.py`, `log_inspect.py`, `log_compare.py`, `log_format.py`).
+- **Registro más ligero y avisos (M0.9.10):** `event_log_mode` es `normal` por defecto, los reintentos a la misma dirección de red se anotan una sola vez y se avisa con `[stall]`/`[hitch]` si el hilo principal o un fotograma pasan de 250 ms.
 - Consulta [`docs/LOGS_Y_DIAGNOSTICO.md`](docs/LOGS_Y_DIAGNOSTICO.md) para más detalles.
 
 ---
@@ -98,6 +118,8 @@
 ---
 
 ## 📦 Instalación y descarga oficial
+
+La última versión publicada es la `0.3.15-alfa`. La `0.3.16-alfa` está en preparación (borrador no publicado) y todavía no tiene descarga pública.
 
 Los archivos oficiales adjuntos a cada Release son el instalador ejecutable y, en las versiones que lo incluyen, un archivo ZIP con el contenido del paquete:
 
@@ -122,6 +144,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.15-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
+| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.11` | 2026-12-26 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor» |
 | **0.3.15-alfa** | `M0.9.1` | 2026-12-25 | Los orígenes, mundo infinito, Extras de PC Native, arreglos de maceta y Mazorca Cañón |
 | **0.3.14-alfa** | `M0.8.88` | 2026-12-24 | Arreglado el botón de actualizar, que rechazaba las descargas desde la 0.3.8 |
 | **0.3.13-alfa** | `M0.8.88` | 2026-12-24 | World Keys en el mapa, trucos en directo en `F8`, controles con rueda y teclado, botón «Enviar registro» |

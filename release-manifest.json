@@ -25,5 +25,24 @@
             "vc_runtime_version": "14.44.35211.0",
             "dotnet_self_contained": "net10.0-windows win-x64"
         }
+    },
+    "draft": {
+        "version": "0.3.16-alfa",
+        "tag": "v0.3.16-alfa",
+        "published": false,
+        "status": "borrador no publicado",
+        "date": "2026-12-26",
+        "engine": "M0.9.11 (build m0911)",
+        "launcher": "0.3.16-alfa",
+        "installer": {
+            "name": "Instalar_PvZ2PCNative_0.3.16-alfa.exe",
+            "sizeBytes": 227787914,
+            "sha256": "aa9b1e8b5c5f753f820f0eecf06019e81228c6eccc808e6ac3be2bd6e6ad3f89"
+        },
+        "package": {
+            "name": "PvZ2PCNative_0.3.16-alfa.zip",
+            "sizeBytes": 87888798,
+            "sha256": "137d90747ae39bc157a751b6b407e3adbc6b535063358337e1acbe9e5aa547e4"
+        }
     }
 }

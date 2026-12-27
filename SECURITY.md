@@ -6,6 +6,7 @@ Este repositorio público (`GERARD13AJ/PvZ2PCNative`) **no contiene código fuen
 
 - Descarga **únicamente** desde las [Releases oficiales de GERARD13AJ/PvZ2PCNative](https://github.com/GERARD13AJ/PvZ2PCNative/releases).
 - Los archivos propios adjuntos a cada Release son el instalador `Instalar_PvZ2PCNative_<version>.exe` y, en las versiones que lo incluyen, un ZIP `PvZ2PCNative_<version>.zip` con el contenido del paquete.
+- La última versión publicada es `0.3.15-alfa`; el bloque `latest` de `release-manifest.json` apunta siempre a ella. El bloque `draft` (si existe) es solo preparación y no es una descarga pública.
 - Comprueba siempre la huella **SHA-256** publicada en la Release (y en `release-manifest.json`):
 
 ```powershell
