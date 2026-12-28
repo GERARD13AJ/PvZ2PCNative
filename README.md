@@ -40,21 +40,35 @@
 |---|---|
 | <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
 
-| Launcher: inicio | Launcher: Descargar versiones |
+### Launcher 0.3.15-alfa (última versión publicada)
+
+| Inicio | Descargar versiones |
 |---|---|
-| <img src="assets/launcher_inicio_0314.png" alt="Pantalla de inicio del launcher" width="400"> | <img src="assets/launcher_versiones_0314.png" alt="Catálogo de versiones del launcher" width="400"> |
+| <img src="assets/launcher_inicio_0315.png" alt="Pantalla de inicio del launcher 0.3.15" width="400"> | <img src="assets/launcher_versiones_0315.png" alt="Catálogo de versiones del launcher 0.3.15" width="400"> |
 
-| Launcher: World Keys | Launcher: Ajustes |
+| Biblioteca | Perfiles |
 |---|---|
-| <img src="assets/launcher_worldkeys_0314.png" alt="Pestaña World Keys" width="400"> | <img src="assets/launcher_ajustes_0314.png" alt="Pestaña Ajustes" width="400"> |
+| <img src="assets/launcher_biblioteca_0315.png" alt="Pestaña Biblioteca del launcher 0.3.15" width="400"> | <img src="assets/launcher_perfiles_0315.png" alt="Pestaña Perfiles del launcher 0.3.15" width="400"> |
 
-| Launcher: Mods | |
+| Mods | World Keys |
 |---|---|
-| <img src="assets/launcher_mods_0314.png" alt="Pestaña Mods del launcher" width="400"> | |
+| <img src="assets/launcher_mods_0315.png" alt="Pestaña Mods del launcher 0.3.15" width="400"> | <img src="assets/launcher_worldkeys_0315.png" alt="Pestaña World Keys del launcher 0.3.15" width="400"> |
 
-> La captura del mundo infinito se añadirá cuando esté disponible una captura real de la nueva compilación.
+| Ajustes | |
+|---|---|
+| <img src="assets/launcher_ajustes_0315.png" alt="Pestaña Ajustes del launcher 0.3.15" width="400"> | |
 
-*Capturas reales. Las del juego son de versiones de desarrollo y las del launcher corresponden a la 0.3.14, así que algún menú puede verse un poco distinto.*
+### Launcher 0.3.16-alfa (borrador no publicado): tutorial
+
+| Inicio con el botón TUTORIAL | Tutorial, paso 1 |
+|---|---|
+| <img src="assets/launcher_inicio_0316.png" alt="Inicio del launcher 0.3.16 con el botón TUTORIAL" width="400"> | <img src="assets/tutorial_0316_paso_01.png" alt="Tutorial del launcher 0.3.16, paso 1: Inicio" width="400"> |
+
+El tutorial tiene 8 pasos. Puedes ver todas las pantallas en [`docs/TUTORIAL.md`](docs/TUTORIAL.md). Las capturas de todas las versiones del launcher, de la 0.3.6 a la 0.3.16, están en [`docs/CAPTURAS_VERSIONES.md`](docs/CAPTURAS_VERSIONES.md).
+
+> La captura del mundo infinito y una captura del jefe Zomboss a 1920×1080 están pendientes de una partida real.
+
+*Capturas reales. Las del juego son de versiones de desarrollo; las del launcher de la 0.3.15 son de la última versión publicada y las de la 0.3.16 son del borrador no publicado. Las capturas del launcher se hicieron con una instalación limpia, sin partidas ni archivos del juego.*
 
 ---
 
@@ -231,6 +245,8 @@ Durante su desarrollo han colaborado distintas herramientas de inteligencia arti
 
 ## 📚 Documentación adicional
 
+- [`docs/TUTORIAL.md`](docs/TUTORIAL.md) — Capturas de los 8 pasos del tutorial del launcher (borrador 0.3.16).
+- [`docs/CAPTURAS_VERSIONES.md`](docs/CAPTURAS_VERSIONES.md) — Capturas del launcher de todas las versiones, de la 0.3.6 a la 0.3.16.
 - [`docs/COMPATIBILIDAD.md`](docs/COMPATIBILIDAD.md) — Requisitos, hardware y perfiles de rendimiento.
 - [`docs/LOGS_Y_DIAGNOSTICO.md`](docs/LOGS_Y_DIAGNOSTICO.md) — Modos de log, integridad SHA-256 y herramientas.
 - [`docs/GUIA_PUBLICACION.md`](docs/GUIA_PUBLICACION.md) — Procedimiento reutilizable para futuras versiones.
