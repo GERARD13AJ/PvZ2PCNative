@@ -14,7 +14,7 @@
 > Este repositorio es la **página oficial de presentación, documentación y descargas** de **PvZ2 PC Native**. **No contiene código fuente** ni archivos protegidos del juego (APK, OBB, `.so`, imágenes o audio de EA/PopCap).
 
 > [!WARNING]
-> **El borrador 0.3.16-alfa no está publicado y el motor M0.9.11 no está confirmado estable.** En una sesión de prueba se quedó a 0 FPS con errores de memoria y bloqueo de `Native_onDrawFrame`. La causa no está demostrada ni reparada. Los cambios del 27-12 (sonidos y fichas de nutrientes) son solo datos de Los orígenes: no cambian el motor ni corrigen esa congelación.
+> **El borrador 0.3.16-alfa no está publicado y el motor M0.9.11 no está confirmado estable.** En una sesión de prueba se quedó a 0 FPS con errores de memoria y bloqueo de `Native_onDrawFrame`. La causa ya se encontró y está arreglada en el motor de desarrollo M0.9.13, pero falta probarlo jugando y los archivos del borrador todavía llevan el M0.9.11. Los cambios del 27-12 (sonidos y fichas de nutrientes) son solo datos de Los orígenes: no cambian el motor ni corrigen esa congelación.
 
 ---
 
@@ -30,15 +30,15 @@
 
 | Mummy Memory (experimental) | Plantas de Los orígenes |
 |---|---|
-| <img src="assets/juego_mummy_memory.png" alt="Minijuego Mummy Memory en Antiguo Egipto" width="400"> | <img src="assets/juego_plantas_los_origenes.png" alt="Plantas de Los orígenes: 44 presentes y 9 pendientes del primer juego" width="400"> |
+| <img src="assets/juego_mummy_memory.png" alt="Minijuego Mummy Memory en Antiguo Egipto" width="400"> | <img src="assets/juego_plantas_los_origenes.png" alt="Plantas de Los orígenes: 44 presentes y 5 pendientes del primer juego" width="400"> |
 
 | Antiguo Egipto | Menú principal |
 |---|---|
 | <img src="assets/juego_mapa_egipto.png" alt="Mapa de Antiguo Egipto" width="400"> | <img src="assets/juego_menu_principal.png" alt="Menú principal del juego" width="400"> |
 
-| Los orígenes: Día 1 | Los orígenes: Día 32 (jefe) |
+| Los orígenes: Día 1 | Los orígenes: Supervivencia infinita |
 |---|---|
-| <img src="assets/juego_los_origenes.png" alt="Los orígenes, Día 1" width="400"> | <img src="assets/juego_jefe_zomboss.png" alt="Los orígenes, Día 32, con el jefe Zomboss" width="400"> |
+| <img src="assets/juego_origenes_dia1.png" alt="Los orígenes, Día 1" width="400"> | <img src="assets/juego_origenes_infinita.png" alt="Los orígenes, Supervivencia: Infinita, nivel 1" width="400"> |
 
 ### Launcher 0.3.15-alfa (última versión publicada)
 
@@ -66,7 +66,7 @@
 
 El tutorial tiene 8 pasos. Puedes ver todas las pantallas en [`docs/TUTORIAL.md`](docs/TUTORIAL.md). Las capturas de todas las versiones del launcher, de la 0.3.6 a la 0.3.16, están en [`docs/CAPTURAS_VERSIONES.md`](docs/CAPTURAS_VERSIONES.md).
 
-> La captura del mundo infinito y una captura del jefe Zomboss a 1920×1080 están pendientes de una partida real.
+> Las capturas del mundo infinito y del jefe Zomboss están pendientes de una partida real. La del jefe que había se retiró porque enseñaba un fallo de dibujo.
 
 *Capturas reales. Las del juego son de versiones de desarrollo; las del launcher de la 0.3.15 son de la última versión publicada y las de la 0.3.16 son del borrador no publicado. Las capturas del launcher se hicieron con una instalación limpia, sin partidas ni archivos del juego.*
 
