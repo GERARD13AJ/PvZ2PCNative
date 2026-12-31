@@ -24,17 +24,17 @@
 |---|---|
 | <img src="assets/juego_mapa_mundos.png" alt="Mapa de mundos con el contador de llaves" width="400"> | <img src="assets/juego_usar_llave.png" alt="Ventana para abrir un mundo con una llave" width="400"> |
 
-| Menú de trucos (F8) | Mod Menu en partida |
+| Menú de trucos (F8) | Mummy Memory (experimental) |
 |---|---|
-| <img src="assets/juego_menu_f8.png" alt="Menú de trucos dentro del juego" width="400"> | <img src="assets/mod_menu_gameplay.png" alt="Mod Menu integrado durante una partida" width="400"> |
+| <img src="assets/juego_menu_f8.png" alt="Menú de trucos dentro del juego" width="400"> | <img src="assets/juego_mummy_memory.png" alt="Minijuego Mummy Memory en Antiguo Egipto" width="400"> |
 
-| Mummy Memory (experimental) | Plantas de Los orígenes |
+| Plantas de Los orígenes | Antiguo Egipto |
 |---|---|
-| <img src="assets/juego_mummy_memory.png" alt="Minijuego Mummy Memory en Antiguo Egipto" width="400"> | <img src="assets/juego_plantas_los_origenes.png" alt="Plantas de Los orígenes: 44 presentes y 5 pendientes del primer juego" width="400"> |
+| <img src="assets/juego_plantas_los_origenes.png" alt="Plantas de Los orígenes: 44 presentes y 5 pendientes del primer juego" width="400"> | <img src="assets/juego_mapa_egipto.png" alt="Mapa de Antiguo Egipto" width="400"> |
 
-| Antiguo Egipto | Menú principal |
-|---|---|
-| <img src="assets/juego_mapa_egipto.png" alt="Mapa de Antiguo Egipto" width="400"> | <img src="assets/juego_menu_principal.png" alt="Menú principal del juego" width="400"> |
+| Menú principal |
+|---|
+| <img src="assets/juego_menu_principal.png" alt="Menú principal del juego" width="400"> |
 
 | Los orígenes: Día 1 | Los orígenes: Supervivencia infinita |
 |---|---|
