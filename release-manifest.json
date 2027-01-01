@@ -36,19 +36,19 @@
         "launcher": "0.3.16-alfa",
         "installer": {
             "name": "Instalar_PvZ2PCNative_0.3.16-alfa.exe",
-            "sizeBytes": 153796742,
-            "sha256": "c272017f45dfedceaf6509defa0deb33e60386ba8ec3e57706e44826cf670894"
+            "sizeBytes": 153795206,
+            "sha256": "4e4ee356f41e23a0ef2ae7c48e74a2c1e68446439948cb4fbf895ccd6a9160ff"
         },
         "package": {
             "name": "PvZ2PCNative_0.3.16-alfa.zip",
-            "sizeBytes": 88797741,
-            "sha256": "4dfc70b4d6016a04fa7cbf9f78932089cf47cff9658581943fb035c1e4b33b96"
+            "sizeBytes": 88796185,
+            "sha256": "2a992c24a45e34843fd9eace73ba5a433591cef51e31a6ae0825d5030a322be1"
         },
         "components": {
             "pvz2native_exe_sha256": "d53c8fdd319bf8a90a7fe28dd58e92337f3f672311d2b3f2a223ad9b9e55228b",
             "z_dll_sha256": "be453d05edf451ad29238cd95c06a6a85a3b7a5b3e3f1902fe961b65d153e741",
             "launcher_exe_sha256": "aa6f8e064d8353de9a167e4f8a1cfd72b5a9bb0015ce982e35f540ce2d2e4a79",
-            "constructor_exe_sha256": "2872096f9f4c1247b8e938e5cb733066fa329b9c853b61fff30b8a8b272418b8"
+            "constructor_exe_sha256": "8927df95622e14451eba29fe6bda9f75e405dc68afa2a11d57891c8bf121a197"
         }
     }
 }
