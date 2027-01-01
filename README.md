@@ -6,7 +6,7 @@
 >
 > ⬇️ **[Descargar `Instalar_PvZ2PCNative_0.3.15-alfa.exe`](https://github.com/GERARD13AJ/PvZ2PCNative/releases/tag/v0.3.15-alfa)**
 >
-> 🧪 **Próxima versión en preparación (borrador actualizado el 2026-12-27, aún no publicada):** `0.3.16-alfa` *(Motor `M0.9.11` · Launcher `0.3.16-alfa` · Windows x64)*. Todavía no tiene descarga pública; cuando se publique aparecerá en Releases.
+> 🧪 **Próxima versión en preparación (borrador actualizado el 2027-01-01, aún no publicada):** `0.3.16-alfa` *(Motor `M0.9.18` · Launcher `0.3.16-alfa` · Windows x64)*. Todavía no tiene descarga pública; cuando se publique aparecerá en Releases.
 
 **PvZ2 PC Native** permite ejecutar **Plants vs. Zombies 2** de Android de forma nativa en PC con **Windows x64**, sin emulador de Android. La CPU ARM/AArch64 del juego se traduce mediante Dynarmic JIT a x86-64, mientras que el entorno Android/POSIX, OpenGL ES, audio y sistema de archivos se ejecutan con APIs nativas de escritorio.
 
@@ -14,7 +14,7 @@
 > Este repositorio es la **página oficial de presentación, documentación y descargas** de **PvZ2 PC Native**. **No contiene código fuente** ni archivos protegidos del juego (APK, OBB, `.so`, imágenes o audio de EA/PopCap).
 
 > [!WARNING]
-> **El borrador 0.3.16-alfa no está publicado y el motor M0.9.11 no está confirmado estable.** En una sesión de prueba se quedó a 0 FPS con errores de memoria y bloqueo de `Native_onDrawFrame`. La causa ya se encontró y está arreglada en el motor de desarrollo M0.9.13, pero falta probarlo jugando y los archivos del borrador todavía llevan el M0.9.11. Los cambios del 27-12 (sonidos y fichas de nutrientes) son solo datos de Los orígenes: no cambian el motor ni corrigen esa congelación.
+> **El borrador 0.3.16-alfa no está publicado todavía.** Lleva el motor M0.9.18, que corrige las congelaciones conocidas del M0.9.11. Lo ha probado un robot de pruebas en una copia aislada; falta la prueba de una persona.
 
 ---
 
@@ -66,7 +66,21 @@
 
 El tutorial tiene 8 pasos. Puedes ver todas las pantallas en [`docs/TUTORIAL.md`](docs/TUTORIAL.md). Las capturas de todas las versiones del launcher, de la 0.3.6 a la 0.3.16, están en [`docs/CAPTURAS_VERSIONES.md`](docs/CAPTURAS_VERSIONES.md).
 
-> Las capturas del mundo infinito y del jefe Zomboss están pendientes de una partida real. La del jefe que había se retiró porque enseñaba un fallo de dibujo.
+### Dentro del juego, versión 0.3.16-alfa (borrador)
+
+| Jefe Zomboss, Día 32 | Mundo infinito |
+|---|---|
+| <img src="assets/juego_0316_jefe.png" alt="Los orígenes, Día 32, contra el jefe Zomboss" width="400"> | <img src="assets/juego_0316_infinito.png" alt="Mapa del mundo infinito" width="400"> |
+
+| Mundo infinito, ronda 1 | Frustrella con nutriente |
+|---|---|
+| <img src="assets/juego_0316_infinito_ronda.png" alt="Ronda 1 del mundo infinito en la piscina" width="400"> | <img src="assets/juego_0316_frustrella.png" alt="Meteorito de estrellas de la Frustrella" width="400"> |
+
+| Melancoseta con nutriente | Mod Menu (F8) |
+|---|---|
+| <img src="assets/juego_0316_nutriente.png" alt="Melancoseta con nutriente" width="400"> | <img src="assets/juego_0316_mod_menu.png" alt="Página GAMEPLAY del Mod Menu" width="400"> |
+
+> Capturas del 1 de enero de 2027, tomadas del propio juego por el robot de pruebas con el motor M0.9.18.
 
 *Capturas reales. Las del juego son de versiones de desarrollo; las del launcher de la 0.3.15 son de la última versión publicada y las de la 0.3.16 son del borrador no publicado. Las capturas del launcher se hicieron con una instalación limpia, sin partidas ni archivos del juego.*
 
@@ -117,7 +131,7 @@ El tutorial tiene 8 pasos. Puedes ver todas las pantallas en [`docs/TUTORIAL.md`
 - El `ConstructorMundo.exe` del borrador 0.3.16 se regeneró con estos datos.
 
 > [!NOTE]
-> Los sonidos y las fichas están generados y validados por datos, pero **no se han probado dentro del juego**: esperan la prueba del usuario. El tutorial del launcher está compilado y revisado con capturas, pero falta probarlo en una sesión real. La release 0.3.16 sigue en borrador y sin publicar.
+> Los sonidos y las fichas están generados y validados por datos, pero **no se han probado dentro del juego**: esperan la prueba del usuario. El tutorial del launcher está compilado y revisado con capturas, pero falta probarlo en una sesión real. El 01-01-2027 un robot probó 41 plantas con su nutriente, el jefe y el mundo infinito. La release 0.3.16 sigue en borrador y sin publicar.
 
 ### Sistema avanzado de logs v3 y diagnóstico
 - Modos: **`NORMAL`** (por defecto, bajo impacto), **`DETAILED`**, **`DEEP`**, **`SPECIALIZED`**, **`DISCOVERY`** y **`FORENSIC`**.
@@ -142,7 +156,7 @@ El tutorial tiene 8 pasos. Puedes ver todas las pantallas en [`docs/TUTORIAL.md`
 
 ## 📦 Instalación y descarga oficial
 
-La última versión publicada es la `0.3.15-alfa`. La `0.3.16-alfa` está en preparación (borrador no publicado, actualizado el 27-12-2026 con los datos nuevos de Los orígenes) y todavía no tiene descarga pública.
+La última versión publicada es la `0.3.15-alfa`. La `0.3.16-alfa` está en preparación (borrador no publicado, actualizado el 01-01-2027) y todavía no tiene descarga pública.
 
 Los archivos oficiales adjuntos a cada Release son el instalador ejecutable y, en las versiones que lo incluyen, un archivo ZIP con el contenido del paquete:
 
@@ -167,7 +181,7 @@ Get-FileHash .\Instalar_PvZ2PCNative_0.3.15-alfa.exe -Algorithm SHA256
 
 | Versión | Motor | Fecha | Resumen |
 |---|---|---|---|
-| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.11` | 2026-12-27 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor», tutorial del launcher; datos del 27-12: 49 sonidos originales y 10 fichas de nutrientes. Motor M0.9.11 no confirmado estable |
+| **0.3.16-alfa** *(borrador sin publicar)* | `M0.9.18` | 2027-01-01 | Mummy Memory arreglado, nuevos botones del Mod Menu, rendimiento en PC modestos, botón «Compilar motor», tutorial del launcher; datos del 27-12: 49 sonidos originales y 10 fichas de nutrientes. corregidas las congelaciones, las estrellas de la Frustrella, los nenúfares y la cinta del jefe |
 | **0.3.15-alfa** | `M0.9.1` | 2026-12-25 | Los orígenes, mundo infinito, Extras de PC Native, arreglos de maceta y Mazorca Cañón |
 | **0.3.14-alfa** | `M0.8.88` | 2026-12-24 | Arreglado el botón de actualizar, que rechazaba las descargas desde la 0.3.8 |
 | **0.3.13-alfa** | `M0.8.88` | 2026-12-24 | World Keys en el mapa, trucos en directo en `F8`, controles con rueda y teclado, botón «Enviar registro» |

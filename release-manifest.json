@@ -31,24 +31,24 @@
         "tag": "v0.3.16-alfa",
         "published": false,
         "status": "borrador no publicado",
-        "date": "2026-12-27",
-        "engine": "M0.9.11 (build m0911)",
+        "date": "2027-01-01",
+        "engine": "M0.9.18 (build m0918)",
         "launcher": "0.3.16-alfa",
         "installer": {
             "name": "Instalar_PvZ2PCNative_0.3.16-alfa.exe",
-            "sizeBytes": 228656266,
-            "sha256": "2544c2d9c9256bd05033e754b173b422a2581388ed0dd8a8a17d10dae93d544f"
+            "sizeBytes": 153796742,
+            "sha256": "c272017f45dfedceaf6509defa0deb33e60386ba8ec3e57706e44826cf670894"
         },
         "package": {
             "name": "PvZ2PCNative_0.3.16-alfa.zip",
-            "sizeBytes": 88756405,
-            "sha256": "145f875adcf0a2fcd846676c00cfdc2f116b0a67fb43de705e8be8207b29eeac"
+            "sizeBytes": 88797741,
+            "sha256": "4dfc70b4d6016a04fa7cbf9f78932089cf47cff9658581943fb035c1e4b33b96"
         },
         "components": {
-            "pvz2native_exe_sha256": "c3f4666f740cdcfba710c72078ed5b0f36017fb36b07269a9a5e08000f62bf65",
+            "pvz2native_exe_sha256": "d53c8fdd319bf8a90a7fe28dd58e92337f3f672311d2b3f2a223ad9b9e55228b",
             "z_dll_sha256": "be453d05edf451ad29238cd95c06a6a85a3b7a5b3e3f1902fe961b65d153e741",
-            "launcher_exe_sha256": "639d412a6077d09cc3cea3ffb3ff99d19da6e995e38e041e3cabe71cd445d304",
-            "constructor_exe_sha256": "d2501d51ca85a45642ced6ac50f7d0f3295b1585f05e34d3aeaaf7ae9373fea2"
+            "launcher_exe_sha256": "aa6f8e064d8353de9a167e4f8a1cfd72b5a9bb0015ce982e35f540ce2d2e4a79",
+            "constructor_exe_sha256": "2872096f9f4c1247b8e938e5cb733066fa329b9c853b61fff30b8a8b272418b8"
         }
     }
 }
